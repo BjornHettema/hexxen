@@ -48,7 +48,7 @@ apps/rooms        Cloudflare Worker + Durable Object per room (WebSockets).
 
 ### 3D-tafel (`apps/web`)
 
-- **react-three-fiber** + **drei** voor de scène, **Rapier** (via `@react-three/rapier`) voor physics.
+- **react-three-fiber** voor de scène, **Rapier** (via `@react-three/rapier`) voor physics. Stenen-texturen en hout worden met canvas gegenereerd (geen downloads, werkt offline).
 - Tavern-tafel, stenen gaan direct over het tafelblad. Van tafel = ongeldig. Tafelvorm komt uit de tafel-editor.
 - Swipe → impuls + spin op de stenen. Na stilstand: bovenste vlak uitlezen. Van tafel → ongeldig.
 - Stenen-stijlen per speler: v1 Standaard, Casino, Steen (middeleeuws); later meer. Ogen: stippen of cijfers.
