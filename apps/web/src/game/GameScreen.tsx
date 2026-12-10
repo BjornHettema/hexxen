@@ -88,15 +88,14 @@ export function GameScreen() {
     if (seq === seenSeq.current) return;
     seenSeq.current = seq;
     const newBigs: Big[] = [];
-    let drank = false;
     for (const e of lastEvents) {
       if (e.type === 'witchAppointed') {
         newBigs.push({ id: ++toastSeq, kind: 'witch', ids: [e.playerId] });
       } else if (e.type === 'roundEnded') {
         const low = e.results.find((r) => e.lowest.includes(r.playerId));
-        newBigs.push({ id: ++toastSeq, kind: 'lowest', ids: e.lowest, ...(low ? { score: low.score } : {}) });
+        const everyone = e.results.length > 1 && e.lowest.length === e.results.length;
+        newBigs.push({ id: ++toastSeq, kind: everyone ? 'everyone' : 'lowest', ids: e.lowest, ...(low ? { score: low.score } : {}) });
       } else if (e.type === 'drink') {
-        drank = true;
         if (e.reason === 'everyoneElse') {
           newBigs.push({ id: ++toastSeq, kind: 'thirtyOne', ids: e.playerIds, ...(e.causedBy ? { causedBy: e.causedBy } : {}) });
         } else if (e.reason !== 'witchToast' && e.reason !== 'lowest') {
@@ -114,8 +113,6 @@ export function GameScreen() {
       setBigs((cur) => [...cur, ...newBigs]);
       if (settings.sound) chime(newBigs[0]!.kind === 'witch' ? 'witch' : 'lowest');
       hapticPreset('big');
-    } else if (drank) {
-      hapticPreset('drink');
     }
   }, [seq, lastEvents, pushToast, players, settings.sound, t]);
 
@@ -140,7 +137,6 @@ export function GameScreen() {
   const onRolled = (r: RollResult) => {
     setValues(r.values);
     if (r.offTable) {
-      hapticPreset('offTable');
       dispatch({ type: 'invalidThrow' });
       pushToast({ id: ++toastSeq, kind: 'text', text: t('game.offTable') });
       setInHand(r.thrown);
@@ -169,7 +165,6 @@ export function GameScreen() {
   const throwDice = (strength: number, aimX: number, swipe: { vx: number; vy: number } | null) => {
     if (phase !== 'hand') return;
     unlockAudio();
-    hapticPreset('throw');
     if (quality === 'off') {
       const prev = values ?? [1, 1];
       onRolled({
@@ -193,7 +188,6 @@ export function GameScreen() {
   const toggleDie = (i: 0 | 1) => {
     if (phase !== 'settled') return;
     if (keepMode && holdUsed) return;
-    hapticPreset('tap');
     setSelected((cur) => {
       if (holdUsed) {
         const all = !(cur[0] && cur[1]);
@@ -227,6 +221,7 @@ export function GameScreen() {
   };
 
   const nextAfterTurn = () => {
+    hapticPreset('nextPlayer');
     resetDice();
     firstTurn.current = false;
     setPhase('pass');

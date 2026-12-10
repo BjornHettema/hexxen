@@ -13,7 +13,7 @@ export type Toast =
 
 export interface Big {
   id: number;
-  kind: 'witch' | 'lowest' | 'thirtyOne';
+  kind: 'witch' | 'lowest' | 'everyone' | 'thirtyOne';
   ids: string[];
   score?: number;
   causedBy?: string;
@@ -93,6 +93,10 @@ export function BigMoment({ big, ctx, onDone }: { big: Big; ctx: Ctx; onDone: ()
     title = t('big.thirtyOneTitle');
     sub = big.causedBy === ctx.viewerId ? t('big.thirtyOneYou') : t('big.thirtyOneSub', { name: thrower });
     pointerTo = null;
+  } else if (big.kind === 'everyone') {
+    title = t('big.everyoneTitle');
+    sub = t('big.everyoneSub', { score: big.score ?? '' });
+    pointerTo = null;
   } else {
     title = isViewer
       ? `${t('game.you')}!`
@@ -110,6 +114,10 @@ export function BigMoment({ big, ctx, onDone }: { big: Big; ctx: Ctx; onDone: ()
         {big.kind === 'witch' ? (
           <div className="burst">
             <WitchArt size={210} />
+          </div>
+        ) : big.kind === 'everyone' ? (
+          <div className="burst" aria-hidden="true">
+            🍻
           </div>
         ) : big.kind === 'thirtyOne' ? (
           <div className="burst thirty-one" aria-hidden="true">

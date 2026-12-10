@@ -1,7 +1,9 @@
 import { useApp } from '../store/app.ts';
 import { useData } from '../store/data.ts';
 import { useT } from '../i18n/index.ts';
+import { useState } from 'react';
 import { Segmented, Switch, TopBar } from '../components/ui.tsx';
+import { canHaptic, haptic } from '../lib/haptics.ts';
 
 export function SettingsScreen() {
   const t = useT();
@@ -92,7 +94,32 @@ export function SettingsBody() {
         <Switch label={t('settings.sipCounter')} checked={settings.sipCounter} onChange={(sipCounter) => updateSettings({ sipCounter })} />
         <Switch label={t('settings.sound')} checked={settings.sound} onChange={(sound) => updateSettings({ sound })} />
         <Switch label={t('settings.haptics')} checked={settings.haptics} onChange={(haptics) => updateSettings({ haptics })} />
+        <HapticsTest />
       </div>
     </>
+  );
+}
+
+function HapticsTest() {
+  const t = useT();
+  const [result, setResult] = useState<string | null>(null);
+  return (
+    <div className="stack">
+      <button
+        type="button"
+        className="btn small"
+        onClick={() => {
+          const ok = canHaptic() && haptic([300, 120, 300], true);
+          setResult(ok ? t('settings.hapticsSent') : t('settings.hapticsUnsupported'));
+        }}
+      >
+        📳 {t('settings.hapticsTest')}
+      </button>
+      {result && (
+        <p className="muted small" role="status" style={{ margin: 0 }}>
+          {result}
+        </p>
+      )}
+    </div>
   );
 }

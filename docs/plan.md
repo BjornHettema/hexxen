@@ -1,6 +1,6 @@
 # Hexxen app: plan
 
-Status: M0 + M1 klaar, M2 speelbaar (10 dec 2026). Beslissingen uit de vragenrondes met Bjorn. **Details van de speelervaring: [`ontwerp-v1.md`](ontwerp-v1.md).**
+Status: M0–M2 klaar (10 dec 2026), M3 multi-device in voorbereiding. Beslissingen uit de vragenrondes met Bjorn. **Details van de speelervaring: [`ontwerp-v1.md`](ontwerp-v1.md).**
 
 ## Waarom
 
@@ -79,8 +79,8 @@ apps/rooms        Cloudflare Worker + Durable Object per room (WebSockets).
 | **M0** | Repo, docs, engine-basis (score, rangorde, magische worpen). ✅ 10 dec |
 | **M1** | Engine compleet: beurt/ronde-state machine, alle slok-events, Heks, fair play, in/uitloop. Volledige tests. ✅ 10 dec |
 | **M2** | **Eerste speelbare versie (1 telefoon, 3D).** Web-schil (PWA, NL/EN), profielen, setup (spelers → tafel → stoelen), tafels opslaan, 3D-tafel + 3 stenen-stijlen, hand-worp + highlight/opnieuw/stop, camera, kwaliteit hoog/laag/uit, scorebord, meldingen, regels-scherm. Daarna: online via Cloudflare Pages en **eerste test op telefoon**. |
-| **M3** | Tracker (getal-invoer) + lokale stats en geschiedenis. |
-| **M4** | Multi-device rooms op Cloudflare: QR-join, host plaatst stoelen, worp-replay, 4th-wall-meldingen tussen telefoons, herverbinden. |
+| **M3** | Multi-device rooms op Cloudflare: QR-join, host plaatst stoelen, worp-replay, 4th-wall-meldingen tussen telefoons, herverbinden. (Naar voren gehaald op verzoek van Bjorn, 10 dec.) |
+| **M4** | Tracker (getal-invoer) + lokale stats en geschiedenis. |
 | **M5** | Polish: omgeving/sfeer, meer stenen-stijlen, glazen op tafel + scheve stenen, easter eggs. Later misschien: AR (Android), Play Store-versie. |
 
 ## Skills en tools per fase
@@ -90,7 +90,7 @@ apps/rooms        Cloudflare Worker + Durable Object per room (WebSockets).
 | Altijd bij code | `headroom`, `code-graph`, `engineering:code-review` |
 | M1 engine | `engineering:testing-strategy` |
 | M2 UI/3D | `modern-web-guidance` (verplicht bij HTML/CSS/JS), `frontend-design`, `design-taste-frontend`, `ui-ux-pro-max`, `design-motion-principles`, `design:ux-copy` (NL/EN teksten), `design:accessibility-review` (contrast in donkere bar) |
-| M3 stats | `dataviz` |
-| M4 rooms | `engineering:system-design`, `engineering:architecture` (ADR voor sync); Cloudflare-plugin (geïnstalleerd: durable-objects, wrangler, workers-best-practices); ook voor Pages-deploy in M2 |
+| M4 stats | `dataviz` |
+| M3 rooms | `engineering:system-design`, `engineering:architecture` (ADR voor sync); Cloudflare-plugin (geïnstalleerd: durable-objects, wrangler, workers-best-practices); ook voor Pages-deploy in M2 |
 | Docs | `engineering:documentation` |
 | Werkwijze | `skill-creator`: maak een `hexxen-dev`-skill (setup, testen, push-workflow) zodra M1 staat |

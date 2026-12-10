@@ -1,7 +1,6 @@
 import { useData } from '../store/data.ts';
 
 let iosLabel: HTMLLabelElement | null = null;
-let lastPulse = 0;
 
 function iosSwitch(): HTMLLabelElement | null {
   if (iosLabel) return iosLabel;
@@ -26,31 +25,26 @@ function canVibrate(): boolean {
   return typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function';
 }
 
-export function haptic(pattern: number | number[]): void {
-  if (!useData.getState().settings.haptics) return;
-  const now = performance.now();
-  if (now - lastPulse < 60) return;
-  lastPulse = now;
-  if (canVibrate()) {
-    navigator.vibrate(pattern);
-    return;
-  }
+export function haptic(pattern: number | number[], force = false): boolean {
+  if (!force && !useData.getState().settings.haptics) return false;
+  if (canVibrate()) return navigator.vibrate(pattern);
   const label = iosSwitch();
-  if (!label) return;
+  if (!label) return false;
   const pulses = Array.isArray(pattern) ? Math.ceil(pattern.length / 2) : 1;
   for (let i = 0; i < Math.min(pulses, 4); i++) setTimeout(() => label.click(), i * 110);
+  return true;
+}
+
+export function canHaptic(): boolean {
+  if (canVibrate()) return true;
+  return typeof navigator !== 'undefined' && /iPhone|iPad/.test(navigator.userAgent);
 }
 
 export const HAPTIC = {
-  tap: 10,
-  throw: 18,
-  land: 8,
-  drink: [40, 50, 40],
-  big: [90, 60, 180],
-  offTable: [30, 40, 30, 40, 30],
-} as const satisfies Record<string, number | readonly number[]>;
+  nextPlayer: [160, 90, 160],
+  big: [250, 120, 320],
+} as const satisfies Record<string, readonly number[]>;
 
 export function hapticPreset(name: keyof typeof HAPTIC): void {
-  const p = HAPTIC[name];
-  haptic(typeof p === 'number' ? p : [...p]);
+  haptic([...HAPTIC[name]]);
 }

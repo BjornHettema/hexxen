@@ -28,4 +28,4 @@ _Laatst bijgewerkt: 10 dec 2026_
 
 ## Volgende stap
 
-M2 afronden (telefoontest + feedback verwerken), dan M3: tracker (getal-invoer) + stats.
+M2 is getest door Bjorn op Android en akkoord ("satisfied for now"). Volgende: **M3 multi-device** (eerder dan de tracker, op zijn verzoek).

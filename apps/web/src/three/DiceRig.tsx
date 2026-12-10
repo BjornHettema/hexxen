@@ -8,7 +8,6 @@ import { DIE_SIZE, FACES, bodyMaterial, decalGeometry, decalMaterial, dieGeometr
 import { DieGlow } from './DieGlow.tsx';
 import type { Finger, Focus, RollResult, ScenePhase, ThrowCommand, WorldSeat } from './types.ts';
 import { clack } from '../lib/sound.ts';
-import { hapticPreset } from '../lib/haptics.ts';
 
 const G = 98.1;
 const HALF = DIE_SIZE / 2;
@@ -293,7 +292,6 @@ export function DiceRig(props: DiceRigProps) {
     const v = b.linvel();
     const speed = Math.hypot(v.x, v.y, v.z);
     if (p.current.sound) clack(speed / 18);
-    if (speed > 4) hapticPreset('land');
   };
 
   return (
