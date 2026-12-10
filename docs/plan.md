@@ -14,7 +14,7 @@ Iemand is de dobbelstenen vergeten, of je wilt stats bijhouden. Hexxen op je tel
 | Onderwerp | Keuze |
 |-----------|-------|
 | Platform | Web-app (PWA). Openen via link/QR, op beginscherm zetten, geen app store. |
-| 3D | Echte physics. Stenen kunnen van tafel vallen of scheef liggen (= incapabelheid). |
+| 3D | Echte physics. Stenen kunnen van tafel vallen (= incapabelheid). Scheef liggen komt later (met glazen op tafel). |
 | Apparaten | **Standaard: iedereen eigen telefoon**, live gesynct. Alternatief: 1 telefoon rondgeven. |
 | Gooien | Stenen zweven "in je hand"; vasthouden trekt ze naar je vinger, swipe omhoog gooit. Daarna stenen highlighten → "Opnieuw", of niets → "Stop". |
 | Camera | **Stoel-modus** (jouw scherm kijkt vanaf jouw echte plek aan tafel) en **bovenaanzicht**. |
@@ -50,8 +50,8 @@ apps/rooms        Cloudflare Worker + Durable Object per room (WebSockets).
 
 - **react-three-fiber** + **drei** voor de scène, **Rapier** (via `@react-three/rapier`) voor physics.
 - Tavern-tafel, stenen gaan direct over het tafelblad. Van tafel = ongeldig. Tafelvorm komt uit de tafel-editor.
-- Swipe → impuls + spin op de stenen. Na stilstand: bovenste vlak uitlezen. Te scheef of van tafel → ongeldig.
-- Stenen-stijlen per speler (hout, bot, metaal, kristal, obsidiaan, gegraveerd …). Tafelmateriaal/-kleur instelbaar.
+- Swipe → impuls + spin op de stenen. Na stilstand: bovenste vlak uitlezen. Van tafel → ongeldig.
+- Stenen-stijlen per speler: v1 Standaard, Casino, Steen (middeleeuws); later meer. Ogen: stippen of cijfers.
 - Camera: stoel-modus (camera op de stoelpositie van de stip, kijkt naar het midden van de tafel) en bovenaanzicht. Bij rondgeven schuift de camera naar de stoel van wie aan de beurt is.
 
 ### Multi-device (`apps/rooms`)
@@ -63,7 +63,7 @@ apps/rooms        Cloudflare Worker + Durable Object per room (WebSockets).
 
 ### Opslag (lokaal)
 
-- IndexedDB: spelersprofielen (naam, kleur, stenen-stijl), tafels (vorm, stoelen), avonden (events-log).
+- IndexedDB: spelersprofielen (naam, kleur, stenen-stijl, ogen), tafels (naam, vorm, formaat, stoelposities), avonden (events-log).
 - Stats worden uit de events-log berekend: slokken per reden, keren laagste, Heks-benoemingen en -rondes, 21's, 31's, 32-reeksen, lafheid, incapabel, gemiddelde score, dubbels.
 - Export/import als JSON.
 
