@@ -1,9 +1,5 @@
-/**
- * Stats afgeleid uit de events-log. De log is de bron; stats zijn altijd opnieuw te berekenen.
- */
 import type { DrinkReason, GameEvent, PlayerId } from './types.ts';
 
-/** Totaal aantal slokken per speler. */
 export function sipsByPlayer(events: readonly GameEvent[]): Record<PlayerId, number> {
   const out: Record<PlayerId, number> = {};
   for (const e of events) {
@@ -13,7 +9,6 @@ export function sipsByPlayer(events: readonly GameEvent[]): Record<PlayerId, num
   return out;
 }
 
-/** Slokken per speler, uitgesplitst per reden. */
 export function sipsByReason(events: readonly GameEvent[]): Record<PlayerId, Partial<Record<DrinkReason, number>>> {
   const out: Record<PlayerId, Partial<Record<DrinkReason, number>>> = {};
   for (const e of events) {

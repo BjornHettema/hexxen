@@ -1,0 +1,92 @@
+import { Suspense, useMemo, useRef } from 'react';
+import * as THREE from 'three';
+import { Canvas } from '@react-three/fiber';
+import { Physics } from '@react-three/rapier';
+import type { DiceStyle, PipStyle, Quality, TableConfig } from '../lib/types.ts';
+import { extent, seatWorld } from '../lib/table.ts';
+import { TableMesh } from './TableMesh.tsx';
+import { DiceRig } from './DiceRig.tsx';
+import { CameraRig } from './CameraRig.tsx';
+import type { Finger, RollResult, ScenePhase, SeatInfo, ThrowCommand } from './types.ts';
+
+export interface SceneProps {
+  table: TableConfig;
+  seats: SeatInfo[];
+  viewerId: string;
+  camMode: 'seat' | 'top';
+  phase: ScenePhase;
+  inHand: [boolean, boolean];
+  selected: [boolean, boolean];
+  diceStyle: DiceStyle;
+  pipStyle: PipStyle;
+  quality: Exclude<Quality, 'off'>;
+  throwCmd: ThrowCommand | null;
+  finger: React.MutableRefObject<Finger>;
+  sound: boolean;
+  onRolled: (r: RollResult) => void;
+  onDieTap: (i: 0 | 1) => void;
+}
+
+export default function Scene(props: SceneProps) {
+  const { table, seats, viewerId, quality } = props;
+  const high = quality === 'high';
+  const focus = useRef({ point: new THREE.Vector3(), valid: false });
+  const viewerT = seats.find((s) => s.id === viewerId)?.t ?? 0;
+  const viewer = useMemo(() => seatWorld(table, viewerT), [table, viewerT]);
+  const { w, h } = extent(table);
+  const tableSize = Math.max(w, h) / 10;
+
+  return (
+    <Canvas
+      shadows={high}
+      dpr={high ? [1, 2] : 1}
+      gl={{ antialias: high, powerPreference: 'high-performance' }}
+      camera={{ fov: 50, near: 0.1, far: 250, position: [0, 8, 12] }}
+      onCreated={({ gl }) => {
+        gl.toneMapping = THREE.ACESFilmicToneMapping;
+        gl.toneMappingExposure = 1.05;
+      }}
+    >
+      <color attach="background" args={['#0d0906']} />
+      <fog attach="fog" args={['#0d0906', 30, 90]} />
+      <hemisphereLight args={['#ffe2b8', '#1a0f08', 0.55]} />
+      <directionalLight
+        position={[5, 16, 7]}
+        intensity={2}
+        color="#fff1dc"
+        castShadow={high}
+        shadow-mapSize={[1024, 1024]}
+        shadow-camera-left={-22}
+        shadow-camera-right={22}
+        shadow-camera-top={22}
+        shadow-camera-bottom={-22}
+        shadow-camera-near={1}
+        shadow-camera-far={60}
+        shadow-bias={-0.0004}
+      />
+      <pointLight position={[0, 6, 0]} intensity={60} distance={40} decay={1.6} color="#ffb366" />
+      <Suspense fallback={null}>
+        <Physics gravity={[0, -98.1, 0]} timeStep={1 / 90}>
+          <TableMesh table={table} seats={seats} quality={quality} />
+          <DiceRig
+            phase={props.phase}
+            inHand={props.inHand}
+            selected={props.selected}
+            style={props.diceStyle}
+            pips={props.pipStyle}
+            quality={quality}
+            table={table}
+            viewer={viewer}
+            throwCmd={props.throwCmd}
+            finger={props.finger}
+            focus={focus}
+            sound={props.sound}
+            onRolled={props.onRolled}
+            onDieTap={props.onDieTap}
+          />
+        </Physics>
+      </Suspense>
+      <CameraRig phase={props.phase} mode={props.camMode} viewer={viewer} tableSize={tableSize} focus={focus} />
+    </Canvas>
+  );
+}

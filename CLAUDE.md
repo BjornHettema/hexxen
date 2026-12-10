@@ -14,17 +14,21 @@ Telefoon-app (PWA) voor het drankspel Hexxen: digitale 3D-stenen op een gedeelde
 
 ## Conventies
 
+- **Geen comments in code.** Ook geen JSDoc. Bjorn leest de code niet; uitleg hoort in `docs/` of in de commit.
+- **Alle code in het Engels**: identifiers, strings, foutmeldingen, testnamen, commit-berichten. Het spelbegrip "Heks" heet in code `witch`.
+- **Nederlands alleen in UI-teksten**: de `nl`-vertaling in `apps/web/src/i18n/index.ts` en `apps/web/src/content/rules.ts`. Docs in `docs/` mogen Nederlands blijven.
+- Regelcodes staan in testnamen (bv. `'D4: rolling 11 makes the thrower the witch'`), niet in comments.
 - TypeScript strict. Engine is puur: geen DOM, geen netwerk, geen `Math.random` (randomness wordt van buiten aangeleverd).
 - Engine-state is serialiseerbare data. Acties in, state + events uit.
-- Comments verwijzen naar regelcodes, bv. `// D4: 11 → toost, geen losse dubbel-slok`.
 - Teksten in de UI altijd via i18n (NL + EN), nooit hardcoded.
 - Kleine commits, duidelijke boodschap.
 
 ## Checks vóór push
 
 ```bash
-npm test
 npm run typecheck
+npm test
+cd apps/web && npx vite build
 ```
 
 ## Pushen vanuit een cloud-sessie

@@ -17,7 +17,7 @@ Een lokale, gezellige doch gevaarlijke variant op Mexxen, nu op je telefoon.
 
 ```
 packages/engine   spelregels in pure TypeScript (met tests)
-apps/web          PWA met 3D-tafel (komt in M2/M3)
+apps/web          PWA met 3D-tafel
 apps/rooms        Cloudflare Worker voor multi-device rooms (komt in M5)
 docs/             regels, plan, beslissingen
 ```
@@ -29,6 +29,8 @@ nvm use            # Node 22
 npm install
 npm test           # alle tests
 npm run typecheck
+npm run dev        # app lokaal
+npm run build      # productie-build in apps/web/dist
 ```
 
 Speel verantwoord. Water mag ook.

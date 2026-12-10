@@ -1,0 +1,42 @@
+import type { DieFace } from '@hexxen/engine';
+
+export type ScenePhase = 'idle' | 'hand' | 'rolling' | 'settled';
+
+export interface ThrowCommand {
+  id: number;
+
+  strength: number;
+
+  aimX: number;
+  mode: 'assisted' | 'physics';
+
+  swipe: { vx: number; vy: number } | null;
+}
+
+export interface RollResult {
+  values: [DieFace, DieFace];
+  thrown: [boolean, boolean];
+  offTable: boolean;
+  cocked: boolean;
+}
+
+export interface SeatInfo {
+  id: string;
+  name: string;
+  color: string;
+  t: number;
+  isWitch: boolean;
+}
+
+export interface Finger {
+  active: boolean;
+  x: number;
+  y: number;
+}
+
+export interface WorldSeat {
+  x: number;
+  z: number;
+  nx: number;
+  nz: number;
+}

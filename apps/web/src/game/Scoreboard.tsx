@@ -1,0 +1,64 @@
+import type { GameState } from '@hexxen/engine';
+import type { ScoreboardSettings } from '../lib/types.ts';
+import { useT } from '../i18n/index.ts';
+import type { PlayerLook } from './players.ts';
+
+export function Scoreboard({
+  state,
+  players,
+  sips,
+  sb,
+  showSips,
+}: {
+  state: GameState;
+  players: Record<string, PlayerLook>;
+  sips: Record<string, number>;
+  sb: ScoreboardSettings;
+  showSips: boolean;
+}) {
+  const t = useT();
+  const round = state.round;
+  const order = round?.order ?? state.seatOrder.filter((id) => state.players[id]?.status === 'active');
+  const results = new Map(round?.results.map((r) => [r.playerId, r.score]) ?? []);
+  const current = round?.turn.playerId;
+  const turn = round?.turn;
+  const roundNo = round?.number ?? state.completedRounds;
+
+  return (
+    <section className="scoreboard" aria-label={t('settings.scoreboard')}>
+      <div className="muted small" style={{ marginBottom: 2 }}>
+        {t('game.round', { n: roundNo })}
+      </div>
+      <ol>
+        {order.map((id) => {
+          const p = players[id];
+          const done = results.has(id);
+          const isWitch = state.witch?.playerId === id;
+          return (
+            <li key={id} className={id === current ? 'current' : done ? 'done' : ''}>
+              <span className="dot" style={{ background: p?.color ?? '#999' }} aria-hidden="true" />
+              <span>
+                {p?.name ?? id}
+                {sb.witch && isWitch && (
+                  <span title={t('game.witch')} aria-label={t('game.witch')}>
+                    {' '}
+                    🧙
+                  </span>
+                )}
+              </span>
+              <span className="score">{sb.scores ? (done ? results.get(id) : id === current ? '…' : '') : ''}</span>
+              <span className="sips">{sb.sips && showSips ? `🍺${sips[id] ?? 0}` : ''}</span>
+            </li>
+          );
+        })}
+      </ol>
+      {sb.throws && turn && (
+        <div className="turn-info small">
+          {t('game.throwOf', { n: Math.min(3, turn.countedThrows + 1) })} ·{' '}
+          {turn.holdUsed ? t('game.holdGone') : t('game.holdAvailable')}
+          {turn.lastScore === 32 && <strong style={{ color: 'var(--gold-2)' }}> · {t('game.freeThrow')}</strong>}
+        </div>
+      )}
+    </section>
+  );
+}

@@ -13,7 +13,6 @@ export type EngineErrorCode =
   | 'HOLD_USED'
   | 'HOLD_INVALID';
 
-/** Ongeldige actie. De state blijft dan ongewijzigd. */
 export class EngineError extends Error {
   readonly code: EngineErrorCode;
 

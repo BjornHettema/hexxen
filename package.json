@@ -12,6 +12,8 @@
   },
   "scripts": {
     "test": "npm run test --workspaces --if-present",
-    "typecheck": "npm run typecheck --workspaces --if-present"
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "build": "npm run build -w @hexxen/web",
+    "dev": "npm run dev -w @hexxen/web"
   }
 }

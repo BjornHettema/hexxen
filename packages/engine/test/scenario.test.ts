@@ -2,59 +2,56 @@ import { describe, expect, it } from 'vitest';
 import { replay, sipsByPlayer, sipsByReason } from '../src/index.ts';
 import { invalid, ofType, players, start, stop, t } from './helpers.ts';
 
-/**
- * Twee volledige rondes met bijna elke regel erin. Slokken met de hand nageteld.
- */
-describe('scenario: 2 rondes, 4 spelers', () => {
+describe('scenario: 2 rounds, 4 players', () => {
   const game = replay([
     ...players('A', 'B', 'C', 'D'),
-    // Ronde 1: B begint → B, C, D, A
+
     start('B'),
-    t(3, 1), // B: 31 → C, D, A +1
+    t(3, 1),
     t(6, 4),
-    stop, // B: 64
-    t(1, 1), // C: 11 → Heks C, toost B C D A +1
-    t(2, 2), // C: dubbel → Heks C +1
-    t(5, 3), // C: 3e worp → 53, beurt voorbij
-    t(6, 6), // D: dubbel → Heks C +1
-    stop, // D: laf op 66 → D +1
-    invalid, // A: incapabel → A +1
-    t(3, 2), // A: gratis worp
+    stop,
+    t(1, 1),
+    t(2, 2),
+    t(5, 3),
+    t(6, 6),
+    stop,
+    invalid,
+    t(3, 2),
     t(4, 1),
-    t(4, 2, 4), // A: 4 vasthouden → 42
-    stop, // A: 42 → laagste → A +1
-    // Ronde 2: A was laatst → A, B, C, D
+    t(4, 2, 4),
+    stop,
+
     start(),
     t(2, 1),
-    stop, // A: 21 in 1 worp, geen lafheid
-    t(5, 5), // B: dubbel → Heks C +1
-    t(1, 1), // B: 11 → Heks B, toost A B C D +1
-    stop, // B: 11
-    t(3, 3), // C: dubbel → Heks B +1
+    stop,
+    t(5, 5),
+    t(1, 1),
+    stop,
+    t(3, 3),
     t(6, 1),
-    stop, // C: 61
+    stop,
     t(4, 3),
-    stop, // D: laf op 43 → D +1; ronde eindigt, B laagst (11) → B +1
+    stop,
   ]);
 
-  it('slokken per speler', () => {
+  it('sips per player', () => {
     expect(sipsByPlayer(game.events)).toEqual({ A: 5, B: 4, C: 6, D: 5 });
   });
 
-  it('slokken per reden', () => {
+  it('sips per reason', () => {
     expect(sipsByReason(game.events)).toEqual({
-      A: { everyoneElse: 1, heksToast: 2, incapable: 1, lowest: 1 },
-      B: { heksToast: 2, heksDouble: 1, lowest: 1 },
-      C: { everyoneElse: 1, heksToast: 2, heksDouble: 3 },
-      D: { everyoneElse: 1, heksToast: 2, coward: 2 },
+      A: { everyoneElse: 1, witchToast: 2, incapable: 1, lowest: 1 },
+      B: { witchToast: 2, witchDouble: 1, lowest: 1 },
+      C: { everyoneElse: 1, witchToast: 2, witchDouble: 3 },
+      D: { everyoneElse: 1, witchToast: 2, coward: 2 },
     });
   });
 
-  it('eindstand', () => {
+  it('final standings', () => {
     expect(game.state).toMatchObject({
       completedRounds: 2,
       lastRoundFinalPlayer: 'D',
-      heks: { playerId: 'B', appointedInRound: 2 },
+      witch: { playerId: 'B', appointedInRound: 2 },
       round: null,
     });
     const ends = ofType(game.events, 'roundEnded');

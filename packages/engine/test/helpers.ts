@@ -22,10 +22,8 @@ export const invalid: Action = { type: 'invalidThrow' };
 export const leave = (playerId: PlayerId): Action => ({ type: 'leave', playerId });
 export const rejoin = (playerId: PlayerId): Action => ({ type: 'rejoin', playerId });
 
-/** Beurt zonder bijzonderheden: tussenworp 54, dan eindscore ab, stoppen. */
 export const scoreTurn = (a: DieFace, b: DieFace): Action[] => [t(5, 4), t(a, b), stop];
 
-/** Iedereen in de ronde een saaie beurt; geef de eindscores in beurtvolgorde. */
 export const fullRound = (...finals: [DieFace, DieFace][]): Action[] => finals.flatMap(([a, b]) => scoreTurn(a, b));
 
 export function drinks(events: GameEvent[], reason?: DrinkReason) {
@@ -44,7 +42,6 @@ export function ofType<T extends GameEvent['type']>(events: GameEvent[], type: T
   return events.filter((e): e is Extract<GameEvent, { type: T }> => e.type === type);
 }
 
-/** Speelt acties af en geeft de EngineError-code terug, of undefined als alles lukt. */
 export function errorCode(actions: Action[]): string | undefined {
   try {
     replay(actions);

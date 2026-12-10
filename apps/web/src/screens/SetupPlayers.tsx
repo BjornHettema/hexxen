@@ -1,0 +1,119 @@
+import { useState } from 'react';
+import type { Profile } from '../lib/types.ts';
+import { useApp } from '../store/app.ts';
+import { useData } from '../store/data.ts';
+import { useGame } from '../store/game.ts';
+import { joinNames, useT } from '../i18n/index.ts';
+import { DieSvg, TopBar } from '../components/ui.tsx';
+import { ProfileDialog } from '../components/ProfileDialog.tsx';
+import { fillSeats } from '../lib/table.ts';
+
+export function SetupPlayers() {
+  const t = useT();
+  const { go, draftPlayers, setDraftPlayers, setDraftTable } = useApp();
+  const { profiles, tables, lastSetup, settings, setLastSetup } = useData();
+  const startGame = useGame((s) => s.start);
+  const [editing, setEditing] = useState<Profile | null | undefined>(undefined);
+
+  const selected = draftPlayers.filter((id) => profiles.some((p) => p.id === id));
+  const toggle = (id: string) =>
+    setDraftPlayers(selected.includes(id) ? selected.filter((x) => x !== id) : [...selected, id]);
+
+  const lastTable = lastSetup?.tableId ? tables.find((x) => x.id === lastSetup.tableId) : undefined;
+  const lastPlayers = (lastSetup?.profileIds ?? [])
+    .map((id) => profiles.find((p) => p.id === id))
+    .filter((p): p is Profile => !!p);
+  const canQuick =
+    !!lastTable && lastPlayers.length >= 2 && lastPlayers.every((p) => lastTable.seats[p.id] !== undefined);
+
+  const quickStart = () => {
+    if (!lastTable) return;
+    const table = { ...lastTable, seats: fillSeats(lastTable.seats, lastPlayers.map((p) => p.id)) };
+    setLastSetup({ profileIds: lastPlayers.map((p) => p.id), tableId: lastTable.id });
+    startGame(lastPlayers, table);
+    go('game');
+  };
+
+  return (
+    <main className="screen">
+      <TopBar title={t('setup.players.title')} onBack={() => go('home')} />
+      <p className="muted small" style={{ margin: 0 }}>
+        {t('setup.step', { n: 1 })}
+      </p>
+
+      {canQuick && lastTable && (
+        <button type="button" className="card btn block" style={{ textAlign: 'left', display: 'block' }} onClick={quickStart}>
+          <strong>⚡ {t('setup.same')}</strong>
+          <div className="muted small">
+            {t('setup.sameHint', {
+              players: joinNames(settings.lang, lastPlayers.map((p) => p.name)),
+              table: lastTable.name,
+            })}
+          </div>
+        </button>
+      )}
+
+      <ul className="list" role="group" aria-label={t('setup.players.title')}>
+        {profiles.map((p) => {
+          const on = selected.includes(p.id);
+          return (
+            <li key={p.id}>
+              <div
+                role="checkbox"
+                aria-checked={on}
+                tabIndex={0}
+                className="player-row selectable"
+                onClick={() => toggle(p.id)}
+                onKeyDown={(e) => {
+                  if (e.key === ' ' || e.key === 'Enter') {
+                    e.preventDefault();
+                    toggle(p.id);
+                  }
+                }}
+              >
+                <span className="dot" style={{ background: p.color }} aria-hidden="true" />
+                <span className="grow">{p.name}</span>
+                <DieSvg value={3} style={p.diceStyle} pips={p.pipStyle} size={30} />
+                <span aria-hidden="true" style={{ width: 24, textAlign: 'center' }}>
+                  {on ? '✔' : ''}
+                </span>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+
+      <button type="button" className="btn block" onClick={() => setEditing(null)}>
+        + {t('profiles.new')}
+      </button>
+
+      <div className="grow" />
+      <div className="bottom-actions" style={{ flexDirection: 'column' }}>
+        <p className="muted small" style={{ margin: 0, textAlign: 'center' }}>
+          {selected.length < 2 ? t('setup.players.min') : t('setup.players.selected', { n: selected.length })}
+        </p>
+        <button
+          type="button"
+          className="btn primary big block"
+          disabled={selected.length < 2}
+          onClick={() => {
+            setDraftTable(null);
+            go('setupTable');
+          }}
+        >
+          {t('common.next')}
+        </button>
+      </div>
+
+      {editing !== undefined && (
+        <ProfileDialog
+          profile={editing}
+          onClose={(saved) => {
+            setEditing(undefined);
+            if (saved && !selected.includes(saved.id)) setDraftPlayers([...selected, saved.id]);
+          }}
+        />
+      )}
+    </main>
+  );
+}

@@ -4,33 +4,27 @@ _Laatst bijgewerkt: 10 dec 2026_
 
 ## Stand
 
-- **M0 klaar:** repo, docs, CI (typecheck + tests op elke push/PR).
-- **M1 klaar:** engine compleet in `packages/engine`, 92 tests groen.
-  - `apply(state, action) → { state, events }`, `replay(actions)`, `createGame()`.
-  - Acties: `addPlayer`, `leave`, `rejoin`, `setSeatOrder`, `startRound`, `throw` (met optioneel `heldValue`), `invalidThrow`, `stop`.
-  - Events: worpen, slokken (`drink` met reden), Heks, beurt/ronde-einde, fair-play-waarschuwing, statuswijzigingen.
-  - Stats-hulpjes: `sipsByPlayer`, `sipsByReason`.
-  - Alle regelcodes uit `docs/regels-engine.md` hebben tests; een mutatiecheck (3 regels bewust kapotgemaakt) werd door de tests gevangen.
-- Geen worp-bak meer in het ontwerp (besluit Bjorn 10 dec).
+- **M0 + M1 klaar:** engine compleet (`packages/engine`), 92 tests groen.
+- **M2 grotendeels klaar:** `apps/web` is speelbaar op 1 telefoon, in 3D en met 3D uit.
+  - Schermen: home, spelers (profielen), setup stap 1 (spelers) en stap 2 (tafel + stoelen slepen + opslaan), spel, instellingen, regels (NL/EN).
+  - 3D: react-three-fiber + Rapier. Tafel rond/rechthoek, 3 stenen-stijlen (standard, casino, stone), stippen/cijfers, hand-worp (vasthouden → stenen naar vinger, swipe omhoog), camera naar de stenen, tikken = highlighten, Opnieuw/Stop, stoel- en bovenaanzicht.
+  - Kwaliteit hoog/laag/3D uit. Scorebord met aan/uit-onderdelen, slokteller, meldingen (toasts met 4th-wall-pijl, grote animatie bij Heks en einde ronde), geluid (WebAudio) en trillen.
+  - PWA: manifest + service worker (offline).
+  - End-to-end getest in headless Chrome (setup → hele ronde → ronde 2 → menu), ook met 3D uit.
+- Code-conventies aangescherpt (zie `CLAUDE.md`): geen comments, alles in het Engels, Nederlands alleen in UI-vertalingen. "Heks" heet in code `witch`.
 
-## Ontwerpkeuzes engine
+## Nog open in M2
 
-- Puur en deterministisch: geen randomness. Ronde 1-starter komt van de app (`startRound({ starterId })`).
-- Undo = actie-log zonder laatste actie opnieuw afspelen (`replay`).
-- Ongeldige actie → `EngineError` met `code`; input-state blijft onaangeroerd.
-- `joining`/`leaving`-status voor in- en uitloop midden in een ronde (R6/R7).
+1. Online zetten via Cloudflare Pages (Bjorn maakt account, koppelt repo; build command `npm run build`, output `apps/web/dist`).
+2. Eerste test op een echte telefoon: swipe-gevoel, camerahoogte, grootte van de stenen in de hand.
+3. Spelers toevoegen/afmelden tijdens het spel (engine kan het al, UI nog niet).
 
-## Volgende stap: M2, eerste speelbare versie (1 telefoon, 3D)
+## Bekend
 
-Lees eerst **`docs/ontwerp-v1.md`**: daar staat precies hoe setup, gooien, camera, meldingen en scorebord moeten werken.
+- 3D-bundel is groot (~1,9 MB gzip), vooral Rapier (wasm in de JS). Na de eerste keer staat alles in de cache. Later te verkleinen.
+- In headless Chrome is de swipe te traag om te meten; daar testen we met de knop "Gooi".
+- Scheve stenen worden opnieuw gegooid zonder slok (v1-afspraak).
 
-1. `apps/web`: Vite + React + TypeScript, PWA, NL/EN. Eerst `modern-web-guidance` laden.
-2. Profielen (naam, kleur, stenen-stijl, ogen) + IndexedDB.
-3. Setup: spelers → tafel (rond/rechthoek, formaat-slider, stoelen als vierkantjes, opslaan) → host sleept stoelen langs de rand → `setSeatOrder`.
-4. 3D (react-three-fiber + Rapier): tafel, 3 stenen-stijlen, stippen/cijfers, hand-worp (vasthouden → magneet naar vinger, swipe omhoog), camera naar stenen, highlight → Opnieuw/Stop.
-5. Kwaliteit hoog/laag/3D uit; scorebord met aan/uit-onderdelen; drink-meldingen; regels-scherm.
-6. Online via Cloudflare Pages (Bjorn maakt account) → eerste test op telefoon.
+## Volgende stap
 
-## Open vragen voor Bjorn
-
-Geen. Volgende keer: tussendoor laten zien hoe de stenen-stijlen en de worp aanvoelen (screenshots/korte video uit de sandbox) voordat alles af is.
+M2 afronden (deploy + telefoontest), dan M3: tracker (getal-invoer) + stats.

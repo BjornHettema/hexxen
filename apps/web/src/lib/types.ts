@@ -1,0 +1,60 @@
+import type { Action } from '@hexxen/engine';
+
+export type DiceStyle = 'standard' | 'casino' | 'stone';
+export type PipStyle = 'pips' | 'numbers';
+export type Lang = 'nl' | 'en';
+export type Quality = 'high' | 'low' | 'off';
+export type TableShape = 'round' | 'rect';
+export type Direction = 'cw' | 'ccw';
+
+export interface Profile {
+  id: string;
+  name: string;
+  color: string;
+  diceStyle: DiceStyle;
+  pipStyle: PipStyle;
+  createdAt: number;
+}
+
+export interface TableConfig {
+  id: string;
+  name: string;
+  shape: TableShape;
+  diameter: number;
+  length: number;
+  width: number;
+  seats: Record<string, number>;
+  direction: Direction;
+  updatedAt: number;
+}
+
+export interface ScoreboardSettings {
+  scores: boolean;
+  witch: boolean;
+  sips: boolean;
+  throws: boolean;
+}
+
+export interface Settings {
+  lang: Lang;
+  quality: Quality;
+  scoreboard: ScoreboardSettings;
+  sipCounter: boolean;
+  sound: boolean;
+  haptics: boolean;
+  swipeMode: 'assisted' | 'physics';
+  devOptions: boolean;
+}
+
+export interface GameRecord {
+  id: string;
+  startedAt: number;
+  profileIds: string[];
+  table: TableConfig;
+  actions: Action[];
+}
+
+export interface LastSetup {
+  profileIds: string[];
+  tableId: string | null;
+}

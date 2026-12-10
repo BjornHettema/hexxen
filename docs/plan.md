@@ -1,6 +1,6 @@
 # Hexxen app: plan
 
-Status: M0 + M1 klaar (10 dec 2026). Beslissingen uit de vragenrondes met Bjorn. **Details van de speelervaring: [`ontwerp-v1.md`](ontwerp-v1.md).**
+Status: M0 + M1 klaar, M2 speelbaar (10 dec 2026). Beslissingen uit de vragenrondes met Bjorn. **Details van de speelervaring: [`ontwerp-v1.md`](ontwerp-v1.md).**
 
 ## Waarom
 
@@ -42,7 +42,7 @@ apps/rooms        Cloudflare Worker + Durable Object per room (WebSockets).
 
 - Volgt [`regels-engine.md`](regels-engine.md) regel voor regel, met tests per regelcode.
 - State machine: spel → ronde → beurt → worp.
-- Input = acties (`addPlayer`, `leave`, `rejoin`, `setSeatOrder`, `startRound`, `throw` met optioneel `heldValue`, `invalidThrow`, `stop`). Output = nieuwe state + events (`drink`, `heksAppointed`, `roundEnded`, `fairPlayWarning`, …).
+- Input = acties (`addPlayer`, `leave`, `rejoin`, `setSeatOrder`, `startRound`, `throw` met optioneel `heldValue`, `invalidThrow`, `stop`). Output = nieuwe state + events (`drink`, `witchAppointed`, `roundEnded`, `fairPlayWarning`, …).
 - State is puur data (serialiseerbaar): makkelijk te syncen, op te slaan en terug te spelen.
 - Weet niets van 3D of netwerk. Krijgt alleen "worp = 4 en 2, geldig".
 
