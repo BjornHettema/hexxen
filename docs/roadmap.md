@@ -42,7 +42,7 @@ Not tested yet: iPhone haptics (#46), iPhone home-screen app (#49).
 
 Goal: playing with several phones at the bar feels as good as one phone.
 
-- [x] **Real multi-phone test with Bjorn** (2026-12-10, 3 phones incl. an iPhone). Joining, lobby, popups, reconnect and history work; fixes are in the Inbox above. Build those before the rest of this milestone.
+- [x] **Real multi-phone test with Bjorn** (2026-12-10, 3 phones incl. an iPhone). Joining, lobby, popups, reconnect and history work; the fixes it found are built (see Done).
 - [ ] **Live throw streaming.** The thrower's phone records the dice path (position + rotation per die, e.g. 30 samples per second) and sends it with the throw; other phones replay it from their own seat instead of only showing the result. Today watchers see the dice appear at the result (`watch` phase in `three/DiceRig.tsx`). The engine result stays authoritative; the path is cosmetic.
 - [ ] **Presence per player.** Show "offline" / "reconnecting" next to a player on the scoreboard and the round screen (the room already sends `connected`). Host gets a one-tap "skip" when the current player is offline.
 - [ ] **Delta updates.** The room now broadcasts the full snapshot (all actions) after every action. Send only new actions plus a version number; fall back to a full snapshot when a client's version does not match. Server: `packages/room/src/core.ts`, `apps/worker/src/index.ts`. Client: `reconcile` in `apps/web/src/store/online.ts`.
