@@ -62,7 +62,7 @@ export function OnlineHud({ src, onMenu, loading = false }: { src: GameSource; o
         </button>
       )}
       {(kicked || ended || missing) && (
-        <section className="pass-screen" aria-labelledby="online-over">
+        <section className="pass-screen room-over" style={{ '--player': 'var(--gold)' } as React.CSSProperties} aria-labelledby="online-over">
           <h1 id="online-over" className="name" style={{ fontSize: '2rem' }}>
             {kicked ? t('online.kicked') : missing ? t('online.error.NOT_FOUND') : t('online.ended')}
           </h1>

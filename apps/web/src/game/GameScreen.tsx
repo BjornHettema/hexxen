@@ -28,6 +28,7 @@ const OWN_PHASES = new Set<Phase>(['pass', 'hand', 'rolling', 'settled', 'turnDo
 let toastSeq = 0;
 
 const SOUNDS: Record<FeedSound, () => void> = { coin, fanfare, slideWhistle };
+const WAIT_KINDS = new Set<Big['kind']>(['witch', 'lowest']);
 
 function turnKey(s: GameState | null): string {
   if (!s) return 'none';
@@ -113,8 +114,14 @@ export function GameScreen({ src }: { src: GameSource }) {
   useEffect(() => {
     if (seq === seenSeq.current) return;
     seenSeq.current = seq;
-    const feed = feedFor(lastEvents, { online: src.online, waterEvery: settings.waterEvery, controls: src.controls });
+    const feed = feedFor(lastEvents, {
+      online: src.online,
+      waterEvery: settings.waterEvery,
+      controls: src.controls,
+      base: events.length - lastEvents.length,
+    });
     if (feed.lastRound) setLastRound(feed.lastRound);
+    if (src.quiet) return;
     if (settings.sound) feed.sounds.forEach((name) => SOUNDS[name]());
     for (const x of feed.toasts) {
       pushToast(
@@ -128,6 +135,16 @@ export function GameScreen({ src }: { src: GameSource }) {
       hapticPreset('big');
     }
   }, [seq, lastEvents, pushToast, players, settings.sound, settings.waterEvery, t]);
+
+  const topKey = bigs[0]?.waitFor ? bigs[0].key : undefined;
+  useEffect(() => {
+    if (topKey && src.dismissed.includes(topKey)) setBigs((cur) => (cur[0]?.key === topKey ? cur.slice(1) : cur));
+  }, [topKey, src.dismissed]);
+
+  const closeBig = (big: Big) => {
+    if (src.online && big.key && !big.waitFor && WAIT_KINDS.has(big.kind)) src.dismiss(big.key);
+    setBigs((cur) => (cur[0]?.id === big.id ? cur.slice(1) : cur));
+  };
 
   const resetDice = () => {
     setInHand([true, true]);
@@ -359,7 +376,10 @@ export function GameScreen({ src }: { src: GameSource }) {
           : watching
             ? 'watch'
             : 'idle';
-  const watchView = watching ? (lastThrown ?? { seatId: current!, values: null, key: -1 }) : null;
+  const thrownNow = !!turn?.lastDice && lastThrown?.seatId === current;
+  const watchView = watching
+    ? { seatId: lastThrown?.seatId ?? current!, values: lastThrown?.values ?? null, key: lastThrown?.key ?? -1, focusId: current!, thrown: thrownNow }
+    : null;
   const camLocked = phase === 'hand' || phase === 'rolling' || phase === 'pass';
   const ctx = { table, viewerId, players };
   const fallbackLook = { diceStyle: 'standard' as const, pipStyle: 'pips' as const, name: '', color: '#999' };
@@ -427,7 +447,7 @@ export function GameScreen({ src }: { src: GameSource }) {
             </button>
           )}
           {settings.scoreboard.throws && turn && phase !== 'pass' && phase !== 'roundDone' && (
-            <ThrowRing n={Math.min(3, turn.countedThrows + 1)} label={t('game.throwRing', { n: Math.min(3, turn.countedThrows + 1) })} />
+            <ThrowRing n={Math.max(1, Math.min(3, turn.countedThrows))} label={t('game.throwRing', { n: Math.max(1, Math.min(3, turn.countedThrows)) })} />
           )}
         </div>
       </div>
@@ -578,7 +598,7 @@ export function GameScreen({ src }: { src: GameSource }) {
         />
       )}
 
-      {bigs[0] && <BigMoment key={bigs[0].id} big={bigs[0]} ctx={ctx} onDone={() => setBigs((cur) => cur.slice(1))} />}
+      {bigs[0] && <BigMoment key={bigs[0].id} big={bigs[0]} ctx={ctx} onDone={() => closeBig(bigs[0]!)} />}
 
       {glowIds.length > 0 && <EdgeGlows ids={glowIds} ctx={ctx} />}
 

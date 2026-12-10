@@ -38,6 +38,9 @@ interface OnlineStore {
   lastEvents: GameEvent[];
   seq: number;
   resync: number;
+  undos: number;
+  quiet: boolean;
+  dismissed: string[];
   error: OnlineError | null;
   init: () => Promise<SavedRoom | null>;
   createRoom: () => Promise<string | null>;
@@ -45,6 +48,7 @@ interface OnlineStore {
   retryColor: (color: string) => void;
   send: (msg: ClientMessage) => void;
   dispatch: (action: Action) => GameEvent[] | null;
+  dismiss: (key: string) => void;
   leave: () => void;
   clearError: () => void;
 }
@@ -58,11 +62,18 @@ let retryTimer: ReturnType<typeof setTimeout> | null = null;
 let connectTimer: ReturnType<typeof setTimeout> | null = null;
 let heartbeat: ReturnType<typeof setInterval> | null = null;
 let lastSeen = 0;
+let visibleAt = 0;
 
 const CONNECT_TIMEOUT_MS = 8000;
 const PING_EVERY_MS = 15000;
 const DEAD_AFTER_MS = 40000;
 const WAKE_PROBE_MS = 4000;
+const CATCH_UP_MS = 1500;
+
+function catchingUp(): boolean {
+  if (typeof document === 'undefined') return false;
+  return document.visibilityState !== 'visible' || Date.now() - visibleAt < CATCH_UP_MS;
+}
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -115,14 +126,21 @@ export const useOnline = create<OnlineStore>((set, get) => {
       lastEvents: [],
       seq: get().seq + 1,
       resync: get().resync + 1,
+      undos: snapshot.undos,
+      quiet: false,
+      dismissed: [],
     });
   };
 
-  const reconcile = (snapshot: RoomSnapshot) => {
+  const reconcile = (snapshot: RoomSnapshot, catchUp = false) => {
     const local = get().actions;
     const server = snapshot.actions;
     if (local.length === 0 || !get().state) {
       if (server.length > 0 || get().state) hardSync(snapshot);
+      return;
+    }
+    if (snapshot.undos !== get().undos) {
+      hardSync(snapshot);
       return;
     }
     let common = 0;
@@ -141,7 +159,14 @@ export const useOnline = create<OnlineStore>((set, get) => {
         hardSync(snapshot);
         return;
       }
-      set({ actions: server, state, events: [...get().events, ...fresh], lastEvents: fresh, seq: get().seq + 1 });
+      set({
+        actions: server,
+        state,
+        events: [...get().events, ...fresh],
+        lastEvents: fresh,
+        seq: get().seq + 1,
+        quiet: catchUp || catchingUp(),
+      });
       return;
     }
     if (common === server.length) return;
@@ -224,7 +249,7 @@ export const useOnline = create<OnlineStore>((set, get) => {
       const { code, profile } = get();
       set({ joined: true, error: null, snapshot: msg.snapshot });
       if (code && profile) persist({ code, profile });
-      reconcile(msg.snapshot);
+      reconcile(msg.snapshot, true);
       saveFinished(msg.snapshot);
       return;
     }
@@ -233,6 +258,10 @@ export const useOnline = create<OnlineStore>((set, get) => {
       set({ snapshot: msg.snapshot });
       reconcile(msg.snapshot);
       saveFinished(msg.snapshot);
+      return;
+    }
+    if (msg.t === 'dismiss') {
+      set({ dismissed: [...get().dismissed.slice(-30), msg.key] });
       return;
     }
     const error: OnlineError = msg.takenColors
@@ -335,6 +364,10 @@ export const useOnline = create<OnlineStore>((set, get) => {
         if (socket === s && lastSeen === before) fail(s);
       }, WAKE_PROBE_MS);
     };
+    visibleAt = document.visibilityState === 'visible' ? 0 : Date.now();
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') visibleAt = Date.now();
+    });
     document.addEventListener('visibilitychange', wake);
     window.addEventListener('online', wake);
     window.addEventListener('pageshow', wake);
@@ -354,6 +387,9 @@ export const useOnline = create<OnlineStore>((set, get) => {
     lastEvents: [],
     seq: 0,
     resync: 0,
+    undos: 0,
+    quiet: false,
+    dismissed: [],
     error: null,
 
     async init() {
@@ -393,6 +429,8 @@ export const useOnline = create<OnlineStore>((set, get) => {
         error: null,
         seq: get().seq + 1,
         resync: get().resync + 1,
+        quiet: false,
+        dismissed: [],
       });
       connect();
     },
@@ -443,9 +481,14 @@ export const useOnline = create<OnlineStore>((set, get) => {
         events: [...get().events, ...fresh],
         lastEvents: fresh,
         seq: get().seq + 1,
+        quiet: false,
       });
       rawSend({ t: 'action', action });
       return fresh;
+    },
+
+    dismiss(key) {
+      rawSend({ t: 'dismiss', key });
     },
 
     leave() {
@@ -463,6 +506,8 @@ export const useOnline = create<OnlineStore>((set, get) => {
         error: null,
         seq: get().seq + 1,
         resync: get().resync + 1,
+        quiet: false,
+        dismissed: [],
       });
     },
 

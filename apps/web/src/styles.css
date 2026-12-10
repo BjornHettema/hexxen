@@ -550,6 +550,10 @@ dialog:modal {
   color: var(--muted);
 }
 
+.scoreboard li.gone {
+  opacity: 0.55;
+}
+
 .scoreboard .score {
   font-variant-numeric: tabular-nums;
   min-width: 2.2em;
@@ -1086,11 +1090,11 @@ dialog:modal {
   position: absolute;
   inset: 0;
   box-shadow:
-    inset 0 0 0 3px color-mix(in srgb, var(--glow) 80%, white),
-    inset 0 0 46px 14px var(--glow),
-    inset 0 0 120px 28px color-mix(in srgb, var(--glow) 45%, transparent);
-  -webkit-mask-image: conic-gradient(from calc(var(--dir) - 80deg) at 50% 50%, transparent 0deg, #000 40deg, #000 120deg, transparent 160deg, transparent 360deg);
-  mask-image: conic-gradient(from calc(var(--dir) - 80deg) at 50% 50%, transparent 0deg, #000 40deg, #000 120deg, transparent 160deg, transparent 360deg);
+    inset 0 0 0 5px color-mix(in srgb, var(--glow) 75%, white),
+    inset 0 0 70px 26px var(--glow),
+    inset 0 0 170px 54px color-mix(in srgb, var(--glow) 60%, transparent);
+  -webkit-mask-image: conic-gradient(from calc(var(--dir) - 80deg) at 50% 50%, transparent 0deg, #000 30deg, #000 130deg, transparent 160deg, transparent 360deg);
+  mask-image: conic-gradient(from calc(var(--dir) - 80deg) at 50% 50%, transparent 0deg, #000 30deg, #000 130deg, transparent 160deg, transparent 360deg);
   animation: glow-pulse 1.1s ease-in-out infinite alternate;
 }
 
@@ -1098,14 +1102,14 @@ dialog:modal {
   -webkit-mask-image: none;
   mask-image: none;
   box-shadow:
-    inset 0 0 0 4px color-mix(in srgb, var(--glow) 75%, white),
-    inset 0 0 60px 20px var(--glow),
-    inset 0 0 150px 40px color-mix(in srgb, var(--glow) 50%, transparent);
+    inset 0 0 0 7px color-mix(in srgb, var(--glow) 70%, white),
+    inset 0 0 90px 34px var(--glow),
+    inset 0 0 210px 70px color-mix(in srgb, var(--glow) 65%, transparent);
 }
 
 @keyframes glow-pulse {
   from {
-    opacity: 0.55;
+    opacity: 0.75;
   }
   to {
     opacity: 1;
@@ -1496,4 +1500,47 @@ dialog:modal {
   font-size: 0.72rem;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
+}
+
+.big-wait {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin: 0;
+  color: var(--muted);
+}
+
+.big-count {
+  display: inline-grid;
+  place-items: center;
+  width: 2.2em;
+  height: 2.2em;
+  border-radius: 50%;
+  border: 2px solid var(--gold);
+  color: var(--gold-2);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.room-over {
+  z-index: 40;
+}
+
+.qr-figure {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.qr-figure figcaption {
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--gold-2);
+}
+
+.home-join .row {
+  flex-wrap: nowrap;
 }

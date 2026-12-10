@@ -16,6 +16,7 @@ export interface HandleResult {
   error?: { code: RoomErrorCode; message: string; takenColors?: string[] };
   events?: GameEvent[];
   kick?: string[];
+  relay?: { t: 'dismiss'; key: string };
 }
 
 export interface RoomDeps {
@@ -104,6 +105,7 @@ export class RoomCore {
 
   constructor(data: RoomData, deps: Partial<RoomDeps> = {}) {
     this.data = data;
+    this.data.undos ??= 0;
     this.deps = { ...defaultDeps, ...deps };
     this.engine = replay(data.actions).state;
   }
@@ -119,6 +121,7 @@ export class RoomCore {
       pendingSeats: [],
       kicked: [],
       version: 0,
+      undos: 0,
       createdAt: now,
       updatedAt: now,
     };
@@ -167,6 +170,10 @@ export class RoomCore {
         return isHost ? this.end() : this.remove(clientId, false);
       case 'end':
         return isHost ? this.end() : hostOnly();
+      case 'dismiss':
+        return typeof msg.key === 'string' && msg.key.length > 0 && msg.key.length <= 64
+          ? { changed: false, relay: { t: 'dismiss', key: msg.key } }
+          : fail('BAD_MESSAGE', 'Invalid dismiss key');
       default:
         return fail('BAD_MESSAGE', 'Unknown message type');
     }
@@ -350,6 +357,7 @@ export class RoomCore {
     let cut = actions.length - 1;
     if (last.type === 'startRound' && actions[cut - 1]?.type === 'setSeatOrder') cut -= 1;
     this.data.actions = actions.slice(0, cut);
+    this.data.undos += 1;
     this.engine = replay(this.data.actions).state;
     return this.touch();
   }

@@ -99,7 +99,10 @@ export function Lobby() {
       )}
 
       <div className="card lobby-code">
-        <QrCode text={link} label={t('online.scan')} />
+        <figure className="qr-figure">
+          <QrCode text={link} label={t('online.scan')} />
+          <figcaption aria-hidden="true">{t('online.scan')}</figcaption>
+        </figure>
         <div className="stack" style={{ alignItems: 'center' }}>
           <span className="muted small">{t('online.codeLabel')}</span>
           <strong className="room-code" aria-label={snapshot.code.split('').join(' ')}>

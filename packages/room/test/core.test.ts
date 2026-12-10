@@ -124,6 +124,23 @@ describe('turns', () => {
     expect(core.game.round?.turn.playerId).toBe(HOST);
     expect(core.handle(HOST, { t: 'undo' }).error?.code).toBe('WRONG_PHASE');
   });
+
+  it('every undo is counted so phones can tell it apart from a pending move', () => {
+    const core = started();
+    expect(core.snapshot([]).undos).toBe(0);
+    core.handle(HOST, { t: 'action', action: { type: 'throw', dice: [4, 1] } });
+    core.handle(HOST, { t: 'undo' });
+    expect(core.snapshot([]).undos).toBe(1);
+  });
+
+  it('a dismissed popup is relayed to the other phones without changing the room', () => {
+    const core = started();
+    const version = core.data.version;
+    expect(core.handle(BAS, { t: 'dismiss', key: 'witch:12' })).toEqual({ changed: false, relay: { t: 'dismiss', key: 'witch:12' } });
+    expect(core.data.version).toBe(version);
+    expect(core.handle(BAS, { t: 'dismiss', key: '' }).error?.code).toBe('BAD_MESSAGE');
+    expect(core.handle(null, { t: 'dismiss', key: 'witch:12' }).error?.code).toBe('NOT_JOINED');
+  });
 });
 
 describe('leaving', () => {

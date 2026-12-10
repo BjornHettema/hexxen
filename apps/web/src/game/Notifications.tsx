@@ -19,6 +19,9 @@ export interface Big {
   score?: number;
   count?: number;
   causedBy?: string;
+  key?: string;
+  quiet?: boolean;
+  waitFor?: string[];
 }
 
 interface Ctx {
@@ -78,14 +81,33 @@ export function Toasts({ toasts, ctx }: { toasts: Toast[]; ctx: Ctx }) {
   );
 }
 
+export const WAIT_SECONDS = 10;
+
 export function BigMoment({ big, ctx, onDone }: { big: Big; ctx: Ctx; onDone: () => void }) {
   const t = useT();
   const lang = useData((s) => s.settings.lang);
   const sound = useData((s) => s.settings.sound);
   const [ready, setReady] = useState(false);
+  const [left, setLeft] = useState(WAIT_SECONDS);
+  const waiting = !!big.waitFor?.length;
 
   useEffect(() => {
-    if (!sound) return;
+    if (!waiting) return;
+    setLeft(WAIT_SECONDS);
+    const started = Date.now();
+    const timer = setInterval(() => {
+      const rest = WAIT_SECONDS - Math.floor((Date.now() - started) / 1000);
+      setLeft(Math.max(0, rest));
+      if (rest <= 0) {
+        clearInterval(timer);
+        onDone();
+      }
+    }, 250);
+    return () => clearInterval(timer);
+  }, [big.id, waiting]);
+
+  useEffect(() => {
+    if (!sound || big.quiet) return;
     if (big.kind === 'witch' || big.kind === 'witchDouble') witchy();
     else if (big.kind === 'lowest' || big.kind === 'everyone') drinkTune();
     else if (big.kind === 'thirtyOne') party();
@@ -170,7 +192,15 @@ export function BigMoment({ big, ctx, onDone }: { big: Big; ctx: Ctx; onDone: ()
         <h2 id={`big-${big.id}`}>{title}</h2>
         <p>{sub}</p>
         <div className="big-actions">
-          {ready && (
+          {waiting && (
+            <p className="big-wait" role="status">
+              <span>{t('big.waitingFor', { name: joinNames(lang, (big.waitFor ?? []).map((id) => ctx.players[id]?.name ?? id)) })}</span>
+              <span className="big-count" aria-hidden="true">
+                {left}
+              </span>
+            </p>
+          )}
+          {ready && !waiting && (
             <button type="button" className="btn primary big" onClick={onDone} autoFocus>
               {big.kind === 'water' ? t('big.waterOk') : big.kind === 'lowest' || big.kind === 'coward' || big.kind === 'clumsy' ? t('big.continue') : t('big.cheers')}
             </button>

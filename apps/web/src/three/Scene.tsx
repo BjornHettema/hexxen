@@ -21,7 +21,7 @@ export interface SceneProps {
   pipStyle: PipStyle;
   quality: Exclude<Quality, 'off'>;
   throwCmd: ThrowCommand | null;
-  watch?: { seatId: string; values: WatchInfo['values']; key: number } | null;
+  watch?: { seatId: string; values: WatchInfo['values']; key: number; focusId: string; thrown: boolean } | null;
   finger: React.MutableRefObject<Finger>;
   sound: boolean;
   onRolled: (r: RollResult) => void;
@@ -36,8 +36,12 @@ export default function Scene(props: SceneProps) {
   const viewer = useMemo(() => seatWorld(table, viewerT), [table, viewerT]);
   const watchT = props.watch ? (seats.find((s) => s.id === props.watch!.seatId)?.t ?? 0) : null;
   const watchSeat = useMemo(() => (watchT === null ? null : seatWorld(table, watchT)), [table, watchT]);
+  const focusT = props.watch ? (seats.find((s) => s.id === props.watch!.focusId)?.t ?? 0) : null;
+  const focusSeat = useMemo(() => (focusT === null ? null : seatWorld(table, focusT)), [table, focusT]);
   const watch: WatchInfo | null =
-    props.watch && watchSeat ? { seat: watchSeat, values: props.watch.values, key: props.watch.key } : null;
+    props.watch && watchSeat && focusSeat
+      ? { seat: watchSeat, values: props.watch.values, key: props.watch.key, focus: focusSeat, thrown: props.watch.thrown }
+      : null;
   const { w, h } = extent(table);
   const tableSize = Math.max(w, h) / 10;
 

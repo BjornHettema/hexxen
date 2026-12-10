@@ -3,6 +3,8 @@ import type { Profile, TableConfig } from '../lib/types.ts';
 import { CHAIR_GAP, CHAIR_SIZE, LIMITS, chairCenter, extent, nearestT, seatOrder } from '../lib/table.ts';
 import { useT } from '../i18n/index.ts';
 
+const MIN_VIEW = { round: 140, rect: 220 } as const;
+
 export function TableEditor({
   table,
   players,
@@ -25,7 +27,7 @@ export function TableEditor({
 
   const { w, h } = extent(table);
   const margin = CHAIR_GAP + CHAIR_SIZE + 24;
-  const size = frozenSize ?? Math.max(w, h) + margin * 2;
+  const size = frozenSize ?? Math.max(MIN_VIEW[table.shape], w, h) + margin * 2;
   const order = seatOrder(table, players.map((p) => p.id));
 
   const toTable = (clientX: number, clientY: number) => {

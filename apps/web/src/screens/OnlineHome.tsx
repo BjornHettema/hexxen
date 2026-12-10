@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { get as idbGet, set as idbSet } from 'idb-keyval';
 import { CODE_PATTERN } from '@hexxen/room';
 import { useApp } from '../store/app.ts';
@@ -24,11 +24,17 @@ export function OnlineHome() {
   const [busy, setBusy] = useState(false);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
+  const [autoJoin] = useState(() => useApp.getState().autoJoin);
+  const [remembered, setRemembered] = useState(false);
+  const autoTried = useRef(false);
 
   useEffect(() => {
     clearError();
     void idbGet<string>('onlineProfileId').then((id) => {
-      setProfileId((cur) => cur ?? (id && profiles.some((p) => p.id === id) ? id : (profiles[0]?.id ?? null)));
+      if (id && profiles.some((p) => p.id === id)) {
+        setProfileId(id);
+        setRemembered(true);
+      } else setProfileId((cur) => cur ?? profiles[0]?.id ?? null);
     });
   }, []);
 
@@ -76,6 +82,12 @@ export function OnlineHome() {
       setLocalError(t('online.error.NETWORK'));
     }
   };
+
+  useEffect(() => {
+    if (!autoJoin || autoTried.current || !remembered || !profile || !codeOk) return;
+    autoTried.current = true;
+    void joinRoom();
+  }, [autoJoin, remembered, profile, codeOk]);
 
   const shownError = localError ?? (error ? errorText(t, error.code, error.message) : null);
 

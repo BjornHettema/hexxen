@@ -26,38 +26,15 @@ Last updated: 10 Dec 2026.
 - **M1** Complete rules engine with tests. 10 Dec 2026
 - **M2** Playable on one phone: profiles, table editor, 3D dice with physics, camera, scoreboard, popups, sounds, vibration, rules screen, PWA. 10 Dec 2026
 - **M3 step 1** Multi-phone play: rooms on Cloudflare, join by QR/code/link, lobby, extra players on any phone, host tools (skip, kick, undo, end), synced game, watch view, reconnect. 10 Dec 2026
+- **Multi-phone test fixes** (10 Dec 2026): host undo syncs to every phone, local-only sounds (11, 31, 32, drink tune), one continue button for the Witch/drinker with a 10 s "waiting for X" countdown elsewhere, Witch double popup for the Witch, quiet catch-up after unlocking, throw ring counts finished throws, watcher camera turns to the active player, join with code from home, QR caption, steady chair size, left players kept in the scoreboard, stronger glow, game-over backdrop. Details in `handoff.md`.
 - **Feedback rounds** (10 Dec 2026, all built and live): edge glow instead of arrows, Play/Continue home, playing history with sortable stats and location, end game with saved results, keep/lowest confirm, 21/32/31/witch-double/coward/clumsy/water popups and sounds, compact scoreboard with pinned lowest score, throw counter ring, flags for language, cleanup and optimization sweep. Details in `handoff.md`.
 
 ## Inbox (collected feedback, not built yet)
 
-From Bjorn's first real multi-phone test (2026-12-10: Android host, Android player with an extra player, iPhone player; 42 of 57 steps worked). Source: the Claude Sheet "Hexxen multi-phone test sheet". Not built yet: wait for "build".
+_Empty._ Add Bjorn's points here when he says not to build yet.
 
-Blocker
-- [ ] **Host undo does not reach the other phones** (test #39). Cause found: `reconcile` in `apps/web/src/store/online.ts` returns early when the server's action list is a prefix of the local one (`common === server.length`), which is meant for optimistic actions not yet acknowledged. After an undo the server list is shorter, so clients keep the undone throw until the next divergence. Fix: tell undo apart from pending optimistic actions (track pending count on the client, or a server version/undo counter in the snapshot), then hard-sync; online `onUndo` in `GameScreen.tsx` must also reset dice and phase like the local one.
-
-Sounds and popups
-- [ ] **Local-only sounds** (#19, #20, #21, #23): drink tune only on the drinker's phone; 31 tune only on the thrower's phone; Witch sound only on the phone of whoever threw 11; 32 coin only on the thrower's phone. The 21 fanfare stays on all phones.
-- [ ] **One continue button per popup** (#54, #55): the Witch popup has a continue button only for the new Witch; the end-of-round "X drinks" popup only for the drinker. On other phones the popup has no button and closes when that player taps continue. Needs a small broadcast message through the room (not an engine action). One-phone mode stays as it is.
-- [ ] **Witch double gets a big popup with sound** for the Witch every time (#22), not only at the end of a round.
-- [ ] **31 popup text** (#20): drop "Proost!/Cheers!" from `big.thirtyOneYou`; the button already says it.
-- [ ] **Stronger edge glow** on all phones (#19).
-- [ ] **No sound backlog after unlocking** (#31): when a phone catches up after being locked or offline, apply the missed actions silently (no sounds, no old popups); only new events play.
-
-Turns and camera
-- [ ] **Throw ring counts finished throws** (#16): 1/3 stays until the second throw lands; now it jumps to 2/3 right after the first throw (`ThrowRing n={countedThrows + 1}` in `GameScreen.tsx`).
-- [ ] **Watcher camera turns to the active player at turn start** (#13), not only once their dice land.
-
-Lobby and joining
-- [ ] **Join from the home screen** (#3): a direct "join with code" entry, without going through Spelen → Meerdere telefoons.
-- [ ] **Caption under the QR code**, e.g. "Scan om mee te doen" (#2).
-- [ ] **Chair size stays the same** when the table is resized a lot (#10).
-
-End of game
-- [ ] **Players who left stay in the final score sheet** and history (#42).
-- [ ] **"Het spel is afgelopen" overlay gets a dark backdrop** (#43); now it is white text over the last screen.
-
-Low priority, separate track
-- [ ] **Vibration works on no phone** (#12, #51), Android with system haptics on included. Investigate on its own later.
+Low priority, separate track (Bjorn asked to keep it apart):
+- [ ] **Vibration works on no phone** in the 3-phone test (test #12, #51), Android with system haptics on included. Investigate on its own later.
 
 Not tested yet: iPhone haptics (#46), iPhone home-screen app (#49).
 
@@ -123,7 +100,9 @@ Goal: it looks and feels like a tavern.
 - No comments in code; everything in English except the UI translation files (`CLAUDE.md`).
 - Dutch is the default UI language; English via the flag on the home screen.
 - Vibration only on hand-over, end of round and special popups.
-- Big popups wait for a tap (Continue / Cheers); small notices disappear by themselves.
+- Big popups wait for a tap (Continue / Cheers); small notices disappear by themselves. Online, the Witch popup and the lowest-score popup only have a button on the Witch's / drinker's phone; other phones wait for that tap, at most 10 s, with a countdown.
+- Sounds for 11, 31, 32 and the drink tune play only on the phone of the player concerned; 21 plays everywhere.
+- Witch double: big popup only on the Witch's phone, a small notice on the others.
 - 31: only the thrower sees "Everyone else drinks!", other phones "Take a sip!".
 - Edge glow instead of arrows: the drinker's phone glows on all edges, other phones on the edge facing the drinker.
 - Players without a phone can be added on any phone ("extra player on this phone"); the host places chairs.

@@ -110,6 +110,18 @@ _Last updated: 10 Dec 2026 (evening)_
 - `@hexxen/engine` declared as a web dependency (it was only resolved through hoisting).
 - Not done (bigger changes, would need a decision): full snapshots are broadcast on every action (could become deltas); Rapier's inlined wasm dominates the 3D chunk (1.86 MB gzip).
 
+**Multi-phone test fixes, 10 Dec (late):** from Bjorn's 3-phone test (sheet "Hexxen multi-phone test sheet", results in `docs/roadmap.md`).
+- Host undo now reaches every phone: the room counts undos (`undos` in `RoomData`/snapshot); a client hard-syncs when the count changes. Before, `reconcile` mistook the shorter action list for its own pending moves.
+- Local-only sounds: Witch (11), 31, 32 and the lowest-score tune only play on the phone that controls the player concerned (`quiet` on a `Big`, coin only for the thrower). The 21 fanfare stays on all phones.
+- One continue button: online, the Witch popup and the lowest-score popup only have a button for the Witch / drinker. Other phones show "Wachten tot X verder gaat…" with a 10 s countdown and close when that player taps (room relays `{ t: 'dismiss', key }`, no state change) or when the countdown ends. Popup keys are `kind:eventIndex`, the same on every phone.
+- Witch double: big popup with sound on the Witch's phone every time; a small notice elsewhere.
+- No backlog after unlocking: actions that arrive while the page is hidden, within 1.5 s of becoming visible, or in a reconnect welcome are applied quietly (no sounds, popups or toasts).
+- Throw ring shows finished throws (1/3 until the second throw lands).
+- Watchers' camera turns to the active player's seat when their turn starts; the previous dice stay where they landed.
+- Home screen has "Meedoen met een code"; with a remembered online player it joins at once, otherwise the code is filled in on the online screen.
+- QR caption "Scan om mee te doen"; table editor keeps one scale up to 140 cm round / 220 cm long, so chairs keep their size; players who left stay greyed in the full scoreboard; stronger edge glow; game-over screen has a backdrop (its `--player` was undefined, which dropped the background); 31 text without "Proost!".
+- Tests: room 19, web 9 (history keeps players who left). End-to-end `/tmp/e2e/r7.mjs` (two phones, rigged dice): 11 checks pass.
+
 **Step 2 (later):** stream the live throw, better per-player "reconnecting" UI, history on every phone.
 
 ## Next step

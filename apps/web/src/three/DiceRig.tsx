@@ -354,9 +354,15 @@ export function DiceRig(props: DiceRigProps) {
       b.setNextKinematicRotation(h.q);
     });
     const focus = p.current.focus.current;
-    focus.valid = !!w.values;
-    focus.point.set(cx, HALF, cz);
-    focus.spread = 0.6;
+    focus.valid = true;
+    if (w.values && w.thrown) {
+      focus.point.set(cx, HALF, cz);
+      focus.spread = 0.6;
+    } else {
+      const [fx, fz] = clampToTable(p.current.table, w.focus.x * 0.6, w.focus.z * 0.6);
+      focus.point.set(fx, HALF, fz);
+      focus.spread = 1.8;
+    }
   };
 
   const onHit = (i: 0 | 1) => {

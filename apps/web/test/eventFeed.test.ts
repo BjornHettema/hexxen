@@ -22,14 +22,15 @@ const roundEnded = (round: number): GameEvent => ({
 });
 
 describe('feedFor', () => {
-  it('a witch double that ends the round gets its own popup before the lowest score', () => {
+  it('a witch double is a big popup on the Witch phone, before the lowest score', () => {
     const feed = feedFor([drink('witchDouble', ['w'], 'b'), roundEnded(2)], base);
     expect(feed.bigs.map((b) => b.kind)).toEqual(['witchDouble', 'lowest']);
     expect(feed.lastRound?.round).toBe(2);
+    expect(feedFor([drink('witchDouble', ['w'], 'b')], base).bigs.map((b) => b.kind)).toEqual(['witchDouble']);
   });
 
-  it('a witch double during the round stays a small notice', () => {
-    const feed = feedFor([drink('witchDouble', ['w'], 'b')], base);
+  it('a witch double is a small notice on the other phones', () => {
+    const feed = feedFor([drink('witchDouble', ['w'], 'b')], { ...base, online: true, controls: (id) => id === 'b' });
     expect(feed.bigs).toEqual([]);
     expect(feed.toasts).toEqual([{ kind: 'drink', reason: 'witchDouble', ids: ['w'], causedBy: 'b' }]);
   });
@@ -59,6 +60,39 @@ describe('feedFor', () => {
     );
     expect(feed.sounds).toEqual(['fanfare', 'coin', 'slideWhistle']);
     expect(feed.toasts).toEqual([{ kind: 'text', key: 'game.freeThrowToast', playerId: 'a' }]);
+  });
+
+  it('sounds of 11, 31, 32 and the lowest score only play on the phone they concern', () => {
+    const online = { ...base, online: true, controls: (id: string) => id === 'a' };
+    const events: GameEvent[] = [
+      { type: 'witchAppointed', round: 1, playerId: 'b', previous: null },
+      drink('everyoneElse', ['a'], 'b'),
+      { type: 'freeThrow', round: 1, playerId: 'b' },
+      { type: 'thrown', round: 1, playerId: 'b', dice: [2, 1], score: 21, counted: true, heldValue: null, throwNumber: 1 },
+    ];
+    const other = feedFor(events, online);
+    expect(other.bigs.map((b) => [b.kind, !!b.quiet])).toEqual([
+      ['witch', true],
+      ['thirtyOne', true],
+    ]);
+    expect(other.sounds).toEqual(['fanfare']);
+    const own = feedFor(events, { ...online, controls: (id: string) => id === 'b' });
+    expect(own.bigs.map((b) => !!b.quiet)).toEqual([false, false]);
+    expect(own.sounds).toEqual(['coin', 'fanfare']);
+    expect(feedFor([roundEnded(1)], online).bigs[0]?.quiet).toBeUndefined();
+    expect(feedFor([roundEnded(1)], { ...online, controls: () => false }).bigs[0]?.quiet).toBe(true);
+  });
+
+  it('online, only the Witch and the drinker get a continue button; others wait for them', () => {
+    const online = { ...base, online: true, controls: (id: string) => id === 'b', base: 40 };
+    const feed = feedFor([{ type: 'witchAppointed', round: 1, playerId: 'a', previous: null }, roundEnded(1)], online);
+    expect(feed.bigs.map((b) => [b.kind, b.key, b.waitFor])).toEqual([
+      ['witch', 'witch:40', ['a']],
+      ['lowest', 'lowest:41', ['a']],
+    ]);
+    const drinker = feedFor([roundEnded(1)], { ...online, controls: (id: string) => id === 'a' });
+    expect(drinker.bigs[0]?.waitFor).toBeUndefined();
+    expect(feedFor([roundEnded(1)], { ...base, controls: () => false }).bigs[0]?.waitFor).toBeUndefined();
   });
 
   it('join, skip and quit notices only in online games', () => {

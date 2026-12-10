@@ -38,6 +38,7 @@ export interface RoomData {
   pendingSeats: string[];
   kicked: string[];
   version: number;
+  undos: number;
   createdAt: number;
   updatedAt: number;
 }
@@ -56,7 +57,8 @@ export type ClientMessage =
   | { t: 'undo' }
   | { t: 'removePlayer'; playerId: string }
   | { t: 'quit' }
-  | { t: 'end' };
+  | { t: 'end' }
+  | { t: 'dismiss'; key: string };
 
 export type RoomErrorCode =
   | 'BAD_MESSAGE'
@@ -75,6 +77,7 @@ export type RoomErrorCode =
 export type ServerMessage =
   | { t: 'welcome'; you: string; snapshot: RoomSnapshot }
   | { t: 'snapshot'; snapshot: RoomSnapshot; events: GameEvent[] }
+  | { t: 'dismiss'; key: string }
   | { t: 'error'; code: RoomErrorCode; message: string; takenColors?: string[] };
 
 export const MAX_PLAYERS = 12;

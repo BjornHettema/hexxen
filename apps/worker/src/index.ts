@@ -107,6 +107,10 @@ export class Room extends DurableObject<Env> {
       const clientId = (parsed as { clientId: string }).clientId;
       ws.serializeAttachment({ clientId } satisfies Attachment);
     }
+    if (result.relay) {
+      this.broadcast(result.relay, ws);
+      return;
+    }
     if (result.changed) {
       await this.ctx.storage.put('room', this.core.data);
       await this.ctx.storage.setAlarm(Date.now() + ROOM_TTL_MS);

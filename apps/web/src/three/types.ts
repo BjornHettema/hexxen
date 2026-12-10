@@ -52,4 +52,6 @@ export interface WatchInfo {
   seat: WorldSeat;
   values: [DieFace, DieFace] | null;
   key: number;
+  focus: WorldSeat;
+  thrown: boolean;
 }

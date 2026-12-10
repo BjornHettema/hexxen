@@ -26,6 +26,7 @@ export function Scoreboard({
   const [open, setOpen] = useState(false);
   const lowestRank = round?.results.length ? Math.min(...round.results.map((r) => rankValue(r.score))) : null;
   const lowest = lowestRank === null ? [] : round!.results.filter((r) => rankValue(r.score) === lowestRank);
+  const gone = state.seatOrder.filter((id) => !order.includes(id) && state.players[id]?.status === 'absent');
   const foldable = order.length > 3;
   let shown = order;
   if (foldable && !open) {
@@ -66,6 +67,18 @@ export function Scoreboard({
             </li>
           );
         })}
+        {(!foldable || open) &&
+          gone.map((id) => (
+            <li key={id} className="gone">
+              <span className="turn-mark" aria-hidden="true" />
+              <span className="dot" style={{ background: players[id]?.color ?? '#999' }} aria-hidden="true" />
+              <span>
+                {players[id]?.name ?? id} <span className="muted small">· {t('game.sbLeft')}</span>
+              </span>
+              <span className="score" />
+              <span className="sips">{sb.sips && showSips ? `🍺${sips[id] ?? 0}` : ''}</span>
+            </li>
+          ))}
       </ol>
       {foldable && (
         <button type="button" className="sb-fold" aria-expanded={open} onClick={() => setOpen((o) => !o)}>

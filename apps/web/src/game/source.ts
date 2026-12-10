@@ -15,6 +15,9 @@ export interface GameSource {
   lastEvents: GameEvent[];
   seq: number;
   resync: number;
+  quiet: boolean;
+  dismissed: readonly string[];
+  dismiss: (key: string) => void;
   table: TableConfig | null;
   players: Record<string, PlayerLook>;
   me: string | null;
@@ -31,6 +34,7 @@ export interface GameSource {
 }
 
 const UNDOABLE = new Set<Action['type']>(['throw', 'invalidThrow', 'stop', 'skipTurn', 'startRound']);
+const NONE: readonly string[] = [];
 
 export function tableFromSpec(spec: TableSpec, code: string): TableConfig {
   return { ...spec, id: `room-${code}`, name: '', updatedAt: 0 };
@@ -61,6 +65,9 @@ export function useLocalSource(): GameSource {
     lastEvents,
     seq,
     resync: 0,
+    quiet: false,
+    dismissed: NONE,
+    dismiss: () => undefined,
     table: record?.table ?? null,
     players,
     me: null,
@@ -90,7 +97,7 @@ export function useLocalSource(): GameSource {
 }
 
 export function useOnlineSource(): GameSource {
-  const { state, events, lastEvents, seq, resync, snapshot, clientId, dispatch, send } = useOnline();
+  const { state, events, lastEvents, seq, resync, quiet, dismissed, dismiss, snapshot, clientId, dispatch, send } = useOnline();
   const players = useMemo(() => looksFromRoom(snapshot?.players ?? []), [snapshot?.players]);
   const table = useMemo(
     () => (snapshot ? tableFromSpec(snapshot.table, snapshot.code) : null),
@@ -113,6 +120,9 @@ export function useOnlineSource(): GameSource {
     lastEvents,
     seq,
     resync,
+    quiet,
+    dismissed,
+    dismiss,
     table,
     players,
     me: clientId,
