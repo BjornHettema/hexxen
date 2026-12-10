@@ -13,7 +13,7 @@ export type Toast =
 
 export interface Big {
   id: number;
-  kind: 'witch' | 'lowest' | 'everyone' | 'thirtyOne';
+  kind: 'witch' | 'lowest' | 'everyone' | 'thirtyOne' | 'coward';
   ids: string[];
   score?: number;
   causedBy?: string;
@@ -99,6 +99,9 @@ export function BigMoment({ big, ctx, onDone }: { big: Big; ctx: Ctx; onDone: ()
     const thrower = big.causedBy ? (ctx.players[big.causedBy]?.name ?? '') : '';
     title = t('big.thirtyOneTitle');
     sub = big.causedBy === ctx.viewerId ? t('big.thirtyOneYou') : t('big.thirtyOneSub', { name: thrower });
+  } else if (big.kind === 'coward') {
+    title = isViewer ? t('big.cowardYou') : t('big.cowardTitle', { name: names[0] ?? '' });
+    sub = t('big.cowardSub');
   } else if (big.kind === 'everyone') {
     title = t('big.everyoneTitle');
     sub = t('big.everyoneSub', { score: big.score ?? '' });
@@ -120,6 +123,10 @@ export function BigMoment({ big, ctx, onDone }: { big: Big; ctx: Ctx; onDone: ()
           <div className="burst" aria-hidden="true">
             🍻
           </div>
+        ) : big.kind === 'coward' ? (
+          <div className="burst" aria-hidden="true">
+            🐔
+          </div>
         ) : big.kind === 'thirtyOne' ? (
           <div className="burst thirty-one" aria-hidden="true">
             31
@@ -134,7 +141,7 @@ export function BigMoment({ big, ctx, onDone }: { big: Big; ctx: Ctx; onDone: ()
         <div className="big-actions">
           {ready && (
             <button type="button" className="btn primary big" onClick={onDone} autoFocus>
-              {big.kind === 'lowest' ? t('big.continue') : t('big.cheers')}
+              {big.kind === 'lowest' || big.kind === 'coward' ? t('big.continue') : t('big.cheers')}
             </button>
           )}
         </div>

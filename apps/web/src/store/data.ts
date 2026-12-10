@@ -9,7 +9,7 @@ function browserLang(): Settings['lang'] {
 export const DEFAULT_SETTINGS: Settings = {
   lang: browserLang(),
   quality: 'high',
-  scoreboard: { scores: true, witch: true, sips: true, throws: true },
+  scoreboard: { visible: true, scores: true, witch: true, sips: true, throws: true },
   sipCounter: true,
   sound: true,
   haptics: true,

@@ -49,7 +49,15 @@ _Last updated: 10 Dec 2026 (evening)_
 - Language: NL/UK flag buttons on the home screen (`components/LangFlags.tsx`), removed from settings.
 - Dice stay on the table during `turnDone`; online watchers keep seeing the last throw (at the thrower's seat) until the next player throws.
 - Reconnect: 8 s connect timeout, ping/pong heartbeat (Durable Object auto-response, no wake-up), probe on wake/focus/pageshow, deleted or ended room detected via `GET /api/rooms/:code` and shown as a screen with a home button; banner gets a home button after 10 s.
-- Vibration: still not confirmed working. Firefox on Android ignores `navigator.vibrate` silently (now detected as unsupported). The settings test now shows the browser name. Waiting for Bjorn: which browser/phone, and what the test says.
+- Vibration: cause found: system haptics was off on Bjorn's phone (Honor 400, Chrome). Firefox on Android ignores `navigator.vibrate` silently (detected as unsupported). The settings test shows the browser name.
+
+**Feedback round 10 Dec (late evening), done:**
+- Home: **Play** (then choose one phone or several phones, `screens/PlayChoice.tsx`) and **Continue** (local game) / back to online game; players, rules and settings as small buttons.
+- Settings: "Show scoreboard" master toggle (`scoreboard.visible`); vibration hint about Android system haptics (Bjorn's Honor 400 had system haptics off).
+- Scoreboard: with more than 3 players a compact window of 3 rows (previous, current, next) with a fold-out button.
+- Off-table throw plays a short "fail" sound on every phone (`fail()` in `lib/sound.ts`, triggered by the `invalidThrow` event).
+- "Stop (laf +1)" replaced by **Passen** with a small red "+1 slok (laf)" line; passing as a coward shows a coward popup (chicken, Continue) on the phone that passed, a toast + glow elsewhere.
+- Not yet tested by Bjorn: joining with several phones.
 
 **Step 2 (later):** stream the live throw, better per-player "reconnecting" UI, history on every phone.
 

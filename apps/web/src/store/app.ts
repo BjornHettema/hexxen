@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import type { TableConfig } from '../lib/types.ts';
 
-export type Screen = 'home' | 'profiles' | 'setupPlayers' | 'setupTable' | 'game' | 'settings' | 'rules' | 'online' | 'lobby' | 'onlineGame';
+export type Screen = 'home' | 'profiles' | 'setupPlayers' | 'setupTable' | 'game' | 'settings' | 'rules' | 'online' | 'lobby' | 'onlineGame' | 'play';
 
 interface AppState {
   screen: Screen;

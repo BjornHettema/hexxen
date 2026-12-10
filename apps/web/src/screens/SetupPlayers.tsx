@@ -40,7 +40,7 @@ export function SetupPlayers() {
 
   return (
     <main className="screen">
-      <TopBar title={t('setup.players.title')} onBack={() => go('home')} />
+      <TopBar title={t('setup.players.title')} onBack={() => go('play')} />
       <p className="muted small" style={{ margin: 0 }}>
         {t('setup.step', { n: 1 })}
       </p>

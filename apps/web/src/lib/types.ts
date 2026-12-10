@@ -29,6 +29,7 @@ export interface TableConfig {
 }
 
 export interface ScoreboardSettings {
+  visible: boolean;
   scores: boolean;
   witch: boolean;
   sips: boolean;

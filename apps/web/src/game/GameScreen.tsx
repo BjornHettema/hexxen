@@ -4,7 +4,7 @@ import { useApp } from '../store/app.ts';
 import { useData } from '../store/data.ts';
 import { useT } from '../i18n/index.ts';
 import { rollDie } from '../lib/random.ts';
-import { chime, unlockAudio } from '../lib/sound.ts';
+import { chime, fail, unlockAudio } from '../lib/sound.ts';
 import { hapticPreset } from '../lib/haptics.ts';
 import { DieSvg } from '../components/ui.tsx';
 import type { Finger, RollResult, ScenePhase, SeatInfo, ThrowCommand } from '../three/types.ts';
@@ -116,9 +116,13 @@ export function GameScreen({ src }: { src: GameSource }) {
       } else if (e.type === 'drink') {
         if (e.reason === 'everyoneElse') {
           newBigs.push({ id: ++toastSeq, kind: 'thirtyOne', ids: e.playerIds, ...(e.causedBy ? { causedBy: e.causedBy } : {}) });
+        } else if (e.reason === 'coward' && e.playerIds.length === 1 && src.controls(e.playerIds[0]!)) {
+          newBigs.push({ id: ++toastSeq, kind: 'coward', ids: e.playerIds });
         } else if (e.reason !== 'witchToast' && e.reason !== 'lowest') {
           pushToast({ id: ++toastSeq, kind: 'drink', reason: e.reason, ids: e.playerIds, causedBy: e.causedBy });
         }
+      } else if (e.type === 'invalidThrow') {
+        if (settings.sound) fail();
       } else if (e.type === 'fairPlayWarning') {
         pushToast({ id: ++toastSeq, kind: 'text', text: t('fair.warning', { name: nameOf(e.playerId), n: e.roundsAsWitch }) });
       } else if (src.online && e.type === 'turnSkipped') {
@@ -131,7 +135,7 @@ export function GameScreen({ src }: { src: GameSource }) {
     }
     if (newBigs.length) {
       setBigs((cur) => [...cur, ...newBigs]);
-      if (settings.sound) chime(newBigs[0]!.kind === 'witch' ? 'witch' : 'lowest');
+      if (settings.sound && newBigs[0]!.kind !== 'coward') chime(newBigs[0]!.kind === 'witch' ? 'witch' : 'lowest');
       hapticPreset('big');
     }
   }, [seq, lastEvents, pushToast, players, settings.sound, t]);
@@ -406,7 +410,11 @@ export function GameScreen({ src }: { src: GameSource }) {
       ) : null}
 
       <div className="hud-top">
-        <Scoreboard state={state} players={players} sips={sips} sb={settings.scoreboard} showSips={settings.sipCounter} />
+        {settings.scoreboard.visible ? (
+          <Scoreboard state={state} players={players} sips={sips} sb={settings.scoreboard} showSips={settings.sipCounter} />
+        ) : (
+          <span style={{ flex: 1 }} />
+        )}
         <div className="hud-right">
           <button type="button" className="icon-btn" aria-label={t('game.menu')} onClick={() => setMenuOpen(true)}>
             ☰
@@ -451,8 +459,9 @@ export function GameScreen({ src }: { src: GameSource }) {
               {holdUsed ? (keepMode ? t('game.holdUsedKeep') : t('game.holdUsed')) : keepMode ? t('game.selectHintKeep') : t('game.selectHint')}
             </p>
             <div className="action-row">
-              <button type="button" className={`btn big ${coward ? 'danger' : ''}`} onClick={stop}>
-                {coward ? t('game.stopCoward') : t('game.stop')}
+              <button type="button" className="btn big pass-btn" onClick={stop}>
+                <span>{t('game.passTurn')}</span>
+                {coward && <span className="btn-note">{t('game.cowardNote')}</span>}
               </button>
               <button type="button" className="btn primary big" disabled={rerollCount === 0} onClick={reroll}>
                 {rerollCount === 1 ? t('game.rerollOne') : rerollCount === 2 ? t('game.rerollBoth') : t('game.reroll')}

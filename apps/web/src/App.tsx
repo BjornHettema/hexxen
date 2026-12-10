@@ -12,6 +12,7 @@ import { SettingsScreen } from './screens/Settings.tsx';
 import { Rules } from './screens/Rules.tsx';
 import { OnlineHome } from './screens/OnlineHome.tsx';
 import { Lobby } from './screens/Lobby.tsx';
+import { PlayChoice } from './screens/PlayChoice.tsx';
 import { GameScreen } from './game/GameScreen.tsx';
 import { useLocalSource, useOnlineSource } from './game/source.ts';
 
@@ -84,6 +85,8 @@ export function App() {
       return <SetupTable />;
     case 'game':
       return <LocalGame />;
+    case 'play':
+      return <PlayChoice />;
     case 'online':
       return <OnlineHome />;
     case 'lobby':

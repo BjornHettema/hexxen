@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import type { GameState } from '@hexxen/engine';
 import type { ScoreboardSettings } from '../lib/types.ts';
 import { useT } from '../i18n/index.ts';
@@ -23,6 +24,14 @@ export function Scoreboard({
   const current = round?.turn.playerId;
   const turn = round?.turn;
   const roundNo = round?.number ?? state.completedRounds;
+  const [open, setOpen] = useState(false);
+  const foldable = order.length > 3;
+  let shown = order;
+  if (foldable && !open) {
+    const at = current ? Math.max(0, order.indexOf(current)) : 0;
+    const start = Math.max(0, Math.min(order.length - 3, at - 1));
+    shown = order.slice(start, start + 3);
+  }
 
   return (
     <section className="scoreboard" aria-label={t('settings.scoreboard')}>
@@ -30,7 +39,7 @@ export function Scoreboard({
         {t('game.round', { n: roundNo })}
       </div>
       <ol>
-        {order.map((id) => {
+        {shown.map((id) => {
           const p = players[id];
           const done = results.has(id);
           const isWitch = state.witch?.playerId === id;
@@ -52,6 +61,11 @@ export function Scoreboard({
           );
         })}
       </ol>
+      {foldable && (
+        <button type="button" className="sb-fold" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+          {open ? t('game.sbLess') : t('game.sbAll', { n: order.length })}
+        </button>
+      )}
       {sb.throws && turn && (
         <div className="turn-info small">
           {t('game.throwOf', { n: Math.min(3, turn.countedThrows + 1) })} ·{' '}

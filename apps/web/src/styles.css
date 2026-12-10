@@ -1164,3 +1164,78 @@ dialog:modal {
   outline: 2px solid var(--gold);
   outline-offset: 2px;
 }
+
+.sb-fold {
+  display: block;
+  width: 100%;
+  margin-top: 2px;
+  padding: 4px 0 2px;
+  border: none;
+  border-top: 1px solid var(--line);
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.78rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.sb-fold:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+
+.pass-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  line-height: 1.1;
+}
+
+.btn-note {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #ff7d6b;
+}
+
+.home-minor {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.home-minor .btn {
+  font-size: 0.9rem;
+  padding-inline: 6px;
+}
+
+.play-option {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 18px 16px;
+  text-align: left;
+  min-height: 96px;
+}
+
+.play-icon {
+  font-size: 1.6rem;
+  flex: none;
+  width: 3.8rem;
+  text-align: center;
+  white-space: nowrap;
+  letter-spacing: -0.35em;
+}
+
+.play-text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.play-text strong {
+  font-size: 1.15rem;
+}

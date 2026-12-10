@@ -81,7 +81,7 @@ export function OnlineHome() {
 
   return (
     <main className="screen">
-      <TopBar title={t('online.title')} onBack={() => go('home')} />
+      <TopBar title={t('online.title')} onBack={() => go('play')} />
       <p className="muted" style={{ margin: 0 }}>
         {t('online.intro')}
       </p>

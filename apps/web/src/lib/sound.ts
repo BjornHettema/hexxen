@@ -32,6 +32,43 @@ export function clack(volume: number): void {
   src.start(now);
 }
 
+export function fail(): void {
+  if (!ctx || ctx.state !== 'running') return;
+  const ac = ctx;
+  const now = ac.currentTime;
+  const notes = [311, 294, 277, 262];
+  notes.forEach((f, i) => {
+    const t0 = now + i * 0.24;
+    const last = i === notes.length - 1;
+    const dur = last ? 0.75 : 0.21;
+    const o = ac.createOscillator();
+    o.type = 'sawtooth';
+    o.frequency.setValueAtTime(f, t0);
+    if (last) {
+      o.frequency.linearRampToValueAtTime(f * 0.93, t0 + dur);
+      const lfo = ac.createOscillator();
+      const depth = ac.createGain();
+      lfo.frequency.value = 6;
+      depth.gain.value = 7;
+      lfo.connect(depth).connect(o.frequency);
+      lfo.start(t0);
+      lfo.stop(t0 + dur + 0.05);
+    }
+    const lp = ac.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 950;
+    lp.Q.value = 2;
+    const g = ac.createGain();
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(0.16, t0 + 0.03);
+    g.gain.setValueAtTime(0.16, t0 + dur - 0.06);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    o.connect(lp).connect(g).connect(ac.destination);
+    o.start(t0);
+    o.stop(t0 + dur + 0.05);
+  });
+}
+
 export function chime(kind: 'witch' | 'lowest'): void {
   if (!ctx || ctx.state !== 'running') return;
   const now = ctx.currentTime;

@@ -32,11 +32,11 @@ Answers from the second question round with Bjorn (10 Dec 2026). This is the bar
 2. **Hold the screen** → the dice are pulled magnetically toward your finger.
 3. **Swipe up** → the dice fly to the table.
 4. After the throw, **the camera floats to the dice**; the pips are read.
-5. **Decide:** two buttons, **Stop** and **Gooi opnieuw** (Throw again).
+5. **Decide:** two buttons, **Passen** (Pass) and **Gooi opnieuw** (Throw again).
    - Default: the die you tap **stays in place** (hold, T4); the other one you throw again. Nothing tapped = both again.
    - The setting "Steen aantikken" (Tap a die) reverses this: tapped = throw again.
    - Hold already used → you always throw both dice.
-   - After your 1st throw (not 21) the stop button reads **"Stop (laf +1)"** (coward +1).
+   - After your 1st throw (not 21) the pass button shows a small red line **"+1 slok (laf)"** (+1 sip, coward). Passing then shows a coward popup with a Continue button.
    - After the 3rd counted throw the turn ends automatically.
    - Highlight: a soft gold glow around the die.
 6. The dice only return to your hand **after your decision**. When the turn ends (stop or 3rd throw), the dice stay on the table until the phone is passed on.
@@ -63,7 +63,8 @@ Answers from the second question round with Bjorn (10 Dec 2026). This is the bar
 ## 6. Scoreboard
 
 - Parts: **scores this round**, **who the Witch is** (hat), **total sips**, **throws left** (+ whether hold is still possible).
-- Each part can be switched **on/off** in the settings.
+- Each part can be switched **on/off** in the settings, and the whole scoreboard can be hidden.
+- With more than 3 players the board is compact: previous, current and next player, with a fold-out button for the full list.
 - **Sip counter counts live**, but can be turned off.
 
 ## 7. Tracker mode (real dice)
