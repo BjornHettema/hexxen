@@ -13,6 +13,8 @@ import { Rules } from './screens/Rules.tsx';
 import { OnlineHome } from './screens/OnlineHome.tsx';
 import { Lobby } from './screens/Lobby.tsx';
 import { PlayChoice } from './screens/PlayChoice.tsx';
+import { History } from './screens/History.tsx';
+import { useHistory } from './store/history.ts';
 import { GameScreen } from './game/GameScreen.tsx';
 import { useLocalSource, useOnlineSource } from './game/source.ts';
 
@@ -44,6 +46,7 @@ export function App() {
     const linked = readRoomParam();
     void useData.getState().load();
     void useGame.getState().load();
+    void useHistory.getState().load();
     void useOnline
       .getState()
       .init()
@@ -87,6 +90,8 @@ export function App() {
       return <LocalGame />;
     case 'play':
       return <PlayChoice />;
+    case 'history':
+      return <History />;
     case 'online':
       return <OnlineHome />;
     case 'lobby':

@@ -4,6 +4,7 @@ import type { RoomPlayer, RoomSnapshot, TableSpec } from '@hexxen/room';
 import { useData } from '../store/data.ts';
 import { useGame } from '../store/game.ts';
 import { useOnline } from '../store/online.ts';
+import { buildEntry, useHistory } from '../store/history.ts';
 import type { TableConfig } from '../lib/types.ts';
 import { playerLooks, type PlayerLook } from './players.ts';
 
@@ -25,6 +26,8 @@ export interface GameSource {
   controls: (playerId: string) => boolean;
   isGuest: (playerId: string) => boolean;
   startRole: 'starter' | 'host' | 'none';
+  canEnd: boolean;
+  endGame: () => string | null;
 }
 
 const UNDOABLE = new Set<Action['type']>(['throw', 'invalidThrow', 'stop', 'skipTurn', 'startRound']);
@@ -48,7 +51,7 @@ export function onlineCanUndo(snapshot: RoomSnapshot | null): boolean {
 }
 
 export function useLocalSource(): GameSource {
-  const { record, state, events, lastEvents, seq, dispatch, undo } = useGame();
+  const { record, state, events, lastEvents, seq, dispatch, undo, clear } = useGame();
   const profiles = useData((s) => s.profiles);
   const players = useMemo(() => (state ? playerLooks(state, profiles) : {}), [state, profiles]);
   return {
@@ -69,6 +72,20 @@ export function useLocalSource(): GameSource {
     controls: () => true,
     isGuest: () => false,
     startRole: 'starter',
+    canEnd: true,
+    endGame: () => {
+      if (!record) return null;
+      const entry = buildEntry(
+        record.id,
+        'local',
+        record.startedAt,
+        Object.values(players).map((p) => ({ id: p.id, name: p.name, color: p.color })),
+        record.actions,
+      );
+      if (entry) useHistory.getState().add(entry);
+      clear();
+      return entry?.id ?? null;
+    },
   };
 }
 
@@ -110,5 +127,10 @@ export function useOnlineSource(): GameSource {
     },
     isGuest: (id) => !!owners.get(id)?.guest,
     startRole,
+    canEnd: isHost,
+    endGame: () => {
+      send({ t: 'end' });
+      return null;
+    },
   };
 }

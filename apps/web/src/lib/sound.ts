@@ -87,3 +87,75 @@ export function chime(kind: 'witch' | 'lowest'): void {
     o.stop(t0 + 0.4);
   });
 }
+
+export function cluck(): void {
+  if (!ctx || ctx.state !== 'running') return;
+  const ac = ctx;
+  const now = ac.currentTime;
+  const blip = (t0: number, from: number, to: number, dur: number, peak: number, type: OscillatorType) => {
+    const o = ac.createOscillator();
+    o.type = type;
+    o.frequency.setValueAtTime(from, t0);
+    o.frequency.exponentialRampToValueAtTime(to, t0 + dur);
+    const bp = ac.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.value = 1300;
+    bp.Q.value = 3;
+    const g = ac.createGain();
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(peak, t0 + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    o.connect(bp).connect(g).connect(ac.destination);
+    o.start(t0);
+    o.stop(t0 + dur + 0.02);
+  };
+  blip(now, 1300, 650, 0.07, 0.22, 'square');
+  blip(now + 0.12, 1250, 620, 0.07, 0.2, 'square');
+  blip(now + 0.24, 1350, 640, 0.07, 0.2, 'square');
+  const t0 = now + 0.42;
+  const o = ac.createOscillator();
+  o.type = 'sawtooth';
+  o.frequency.setValueAtTime(620, t0);
+  o.frequency.linearRampToValueAtTime(1050, t0 + 0.07);
+  o.frequency.exponentialRampToValueAtTime(480, t0 + 0.26);
+  const bp = ac.createBiquadFilter();
+  bp.type = 'bandpass';
+  bp.frequency.value = 1100;
+  bp.Q.value = 2.5;
+  const g = ac.createGain();
+  g.gain.setValueAtTime(0.0001, t0);
+  g.gain.exponentialRampToValueAtTime(0.24, t0 + 0.02);
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.28);
+  o.connect(bp).connect(g).connect(ac.destination);
+  o.start(t0);
+  o.stop(t0 + 0.3);
+}
+
+export function fanfare(): void {
+  if (!ctx || ctx.state !== 'running') return;
+  const ac = ctx;
+  const now = ac.currentTime;
+  const notes: [number, number, number][] = [
+    [523, 0, 0.12],
+    [659, 0.11, 0.12],
+    [784, 0.22, 0.12],
+    [1047, 0.33, 0.55],
+  ];
+  for (const [f, at, dur] of notes) {
+    for (const detune of [-6, 6]) {
+      const o = ac.createOscillator();
+      o.type = 'triangle';
+      o.frequency.value = f;
+      o.detune.value = detune;
+      const g = ac.createGain();
+      const t0 = now + at;
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.exponentialRampToValueAtTime(0.12, t0 + 0.02);
+      g.gain.setValueAtTime(0.12, t0 + dur * 0.6);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+      o.connect(g).connect(ac.destination);
+      o.start(t0);
+      o.stop(t0 + dur + 0.05);
+    }
+  }
+}

@@ -42,7 +42,7 @@ export interface RoomData {
   updatedAt: number;
 }
 
-export interface RoomSnapshot extends Omit<RoomData, 'createdAt' | 'updatedAt'> {
+export interface RoomSnapshot extends Omit<RoomData, 'updatedAt'> {
   connected: string[];
 }
 

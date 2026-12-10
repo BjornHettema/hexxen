@@ -59,6 +59,14 @@ _Last updated: 10 Dec 2026 (evening)_
 - "Stop (laf +1)" replaced by **Passen** with a small red "+1 slok (laf)" line; passing as a coward shows a coward popup (chicken, Continue) on the phone that passed, a toast + glow elsewhere.
 - Not yet tested by Bjorn: joining with several phones.
 
+**Feedback round 10 Dec (night), done:**
+- Round screen: **End game** button with confirmation (local: anyone; online: host only). Results are saved with a timestamp in IndexedDB (`store/history.ts`, key `history`, max 200, includes the action log for later stats). Online games are saved on every phone when the room ends (`saveFinished` in `store/online.ts`, id `online-<code>-<createdAt>`; snapshots now include `createdAt`).
+- **History** screen (`screens/History.tsx`) from the home screen: list + detail table + delete.
+- Coward popup plays a chicken cluck (`cluck()`); a 21 plays a fanfare (`fanfare()`) and is circled (`.mex`) on the scoreboard, round screen and result numbers.
+- Scoreboard: current player marked with ▶ instead of bold.
+- Keep button renamed: NL "Houden", EN "Keep".
+- Last player of a round: keep button shows "laagste score!" when keeping makes them lowest (rank compare via `rankValue`); keeping then asks for confirmation (`components/ConfirmSheet.tsx`).
+
 **Step 2 (later):** stream the live throw, better per-player "reconnecting" UI, history on every phone.
 
 ## Next step

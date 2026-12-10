@@ -45,6 +45,9 @@ export function Scoreboard({
           const isWitch = state.witch?.playerId === id;
           return (
             <li key={id} className={id === current ? 'current' : done ? 'done' : ''}>
+              <span className="turn-mark" aria-hidden="true">
+                {id === current ? '▶' : ''}
+              </span>
               <span className="dot" style={{ background: p?.color ?? '#999' }} aria-hidden="true" />
               <span>
                 {p?.name ?? id}
@@ -55,7 +58,9 @@ export function Scoreboard({
                   </span>
                 )}
               </span>
-              <span className="score">{sb.scores ? (done ? results.get(id) : id === current ? '…' : '') : ''}</span>
+              <span className={`score ${sb.scores && done && results.get(id) === 21 ? 'mex' : ''}`}>
+                {sb.scores ? (done ? results.get(id) : id === current ? '…' : '') : ''}
+              </span>
               <span className="sips">{sb.sips && showSips ? `🍺${sips[id] ?? 0}` : ''}</span>
             </li>
           );

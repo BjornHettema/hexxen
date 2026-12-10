@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { useOnline } from '../store/online.ts';
+import { onlineHistoryId, useOnline } from '../store/online.ts';
 import { useApp } from '../store/app.ts';
 import { useT } from '../i18n/index.ts';
 import { RoomTableEditor } from '../components/RoomTable.tsx';
@@ -9,6 +9,7 @@ import type { GameSource } from './source.ts';
 export function OnlineHud({ src, onMenu, loading = false }: { src: GameSource; onMenu: () => void; loading?: boolean }) {
   const t = useT();
   const go = useApp((s) => s.go);
+  const showHistory = useApp((s) => s.showHistory);
   const { status, snapshot, error, leave } = useOnline();
   const [tableOpen, setTableOpen] = useState(false);
   const [stuck, setStuck] = useState(false);
@@ -66,6 +67,19 @@ export function OnlineHud({ src, onMenu, loading = false }: { src: GameSource; o
             {kicked ? t('online.kicked') : missing ? t('online.error.NOT_FOUND') : t('online.ended')}
           </h1>
           {ended && !missing && !kicked && <p className="muted">{t('online.endedBody')}</p>}
+          {ended && !missing && !kicked && snapshot && snapshot.actions.length > 0 && (
+            <button
+              type="button"
+              className="btn big block"
+              onClick={() => {
+                const id = onlineHistoryId(snapshot);
+                leave();
+                showHistory(id);
+              }}
+            >
+              {t('online.viewResults')}
+            </button>
+          )}
           <button type="button" className="btn primary big block" onClick={home}>
             {t('online.home')}
           </button>

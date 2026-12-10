@@ -32,11 +32,13 @@ Answers from the second question round with Bjorn (10 Dec 2026). This is the bar
 2. **Hold the screen** → the dice are pulled magnetically toward your finger.
 3. **Swipe up** → the dice fly to the table.
 4. After the throw, **the camera floats to the dice**; the pips are read.
-5. **Decide:** two buttons, **Passen** (Pass) and **Gooi opnieuw** (Throw again).
+5. **Decide:** two buttons, **Houden** (Keep) and **Gooi opnieuw** (Throw again).
    - Default: the die you tap **stays in place** (hold, T4); the other one you throw again. Nothing tapped = both again.
    - The setting "Steen aantikken" (Tap a die) reverses this: tapped = throw again.
    - Hold already used → you always throw both dice.
-   - After your 1st throw (not 21) the pass button shows a small red line **"+1 slok (laf)"** (+1 sip, coward). Passing then shows a coward popup with a Continue button.
+   - After your 1st throw (not 21) the keep button shows a small red line **"+1 slok (laf)"** (+1 sip, coward). Keeping then shows a coward popup (chicken, cluck sound) with a Continue button.
+   - The last player of a round sees **"laagste score!"** (lowest score) on the keep button when keeping would make them lowest; keeping then asks "Weet je het zeker?" (Are you sure?) first.
+   - A 21 plays a fanfare and is circled on the scoreboard and round screen; an off-table throw plays a short fail sound.
    - After the 3rd counted throw the turn ends automatically.
    - Highlight: a soft gold glow around the die.
 6. The dice only return to your hand **after your decision**. When the turn ends (stop or 3rd throw), the dice stay on the table until the phone is passed on.
@@ -64,7 +66,7 @@ Answers from the second question round with Bjorn (10 Dec 2026). This is the bar
 
 - Parts: **scores this round**, **who the Witch is** (hat), **total sips**, **throws left** (+ whether hold is still possible).
 - Each part can be switched **on/off** in the settings, and the whole scoreboard can be hidden.
-- With more than 3 players the board is compact: previous, current and next player, with a fold-out button for the full list.
+- With more than 3 players the board is compact: previous, current and next player, with a fold-out button for the full list. The current player is marked with a small ▶ arrow.
 - **Sip counter counts live**, but can be turned off.
 
 ## 7. Tracker mode (real dice)
@@ -77,3 +79,8 @@ Answers from the second question round with Bjorn (10 Dec 2026). This is the bar
 
 - **First test on your phone only once 3D is playable** (1 phone, passing around). No interim buttons-only version to test.
 - **Cloudflare:** Bjorn creates an account; at the first test we link the repo once (Pages).
+
+## 9. End of game and history (added 10 Dec)
+
+- The round screen has an **End game** button under "Start round N" (asks for confirmation). With several phones only the host sees it.
+- After ending, the results are saved with date and time on the phone (with several phones: on every phone). **History** on the home screen lists past games; tapping one shows per player: sips, times lowest, Witch, 21s, cowardice. Results can be deleted.

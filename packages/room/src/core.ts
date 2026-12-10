@@ -129,8 +129,8 @@ export class RoomCore {
   }
 
   snapshot(connected: string[]): RoomSnapshot {
-    const { createdAt: _c, updatedAt: _u, ...rest } = this.data;
-    return { ...(JSON.parse(JSON.stringify(rest)) as Omit<RoomData, 'createdAt' | 'updatedAt'>), connected };
+    const { updatedAt: _u, ...rest } = this.data;
+    return { ...(JSON.parse(JSON.stringify(rest)) as Omit<RoomData, 'updatedAt'>), connected };
   }
 
   handle(clientId: string | null, raw: unknown): HandleResult {

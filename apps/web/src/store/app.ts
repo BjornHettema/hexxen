@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import type { TableConfig } from '../lib/types.ts';
 
-export type Screen = 'home' | 'profiles' | 'setupPlayers' | 'setupTable' | 'game' | 'settings' | 'rules' | 'online' | 'lobby' | 'onlineGame' | 'play';
+export type Screen = 'home' | 'profiles' | 'setupPlayers' | 'setupTable' | 'game' | 'settings' | 'rules' | 'online' | 'lobby' | 'onlineGame' | 'play' | 'history';
 
 interface AppState {
   screen: Screen;
@@ -10,12 +10,15 @@ interface AppState {
   draftPlayers: string[];
   draftTable: TableConfig | null;
   pendingCode: string | null;
+  historyId: string | null;
   go: (screen: Screen) => void;
   open: (screen: 'rules' | 'settings' | 'profiles') => void;
   back: () => void;
   setDraftPlayers: (ids: string[]) => void;
   setDraftTable: (t: TableConfig | null) => void;
   setPendingCode: (code: string | null) => void;
+  setHistoryId: (id: string | null) => void;
+  showHistory: (id: string | null) => void;
 }
 
 export const useApp = create<AppState>((set, get) => ({
@@ -24,10 +27,13 @@ export const useApp = create<AppState>((set, get) => ({
   draftPlayers: [],
   draftTable: null,
   pendingCode: null,
+  historyId: null,
   go: (screen) => set({ screen }),
   open: (screen) => set({ returnTo: get().screen, screen }),
   back: () => set({ screen: get().returnTo, returnTo: 'home' }),
   setDraftPlayers: (draftPlayers) => set({ draftPlayers }),
   setDraftTable: (draftTable) => set({ draftTable }),
   setPendingCode: (pendingCode) => set({ pendingCode }),
+  setHistoryId: (historyId) => set({ historyId }),
+  showHistory: (historyId) => set({ historyId, screen: 'history' }),
 }));

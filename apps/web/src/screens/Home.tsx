@@ -6,7 +6,7 @@ import { LangFlags } from '../components/LangFlags.tsx';
 
 export function Home() {
   const t = useT();
-  const { go, open } = useApp();
+  const { go, open, showHistory } = useApp();
   const hasGame = useGame((s) => s.record !== null);
   const roomCode = useOnline((s) => (s.code && s.status !== 'closed' ? s.code : null));
 
@@ -32,6 +32,9 @@ export function Home() {
           </button>
         )}
         <div className="home-minor">
+          <button type="button" className="btn block" onClick={() => showHistory(null)}>
+            {t('home.history')}
+          </button>
           <button type="button" className="btn block" onClick={() => open('profiles')}>
             {t('home.players')}
           </button>

@@ -10,6 +10,7 @@ import {
   type ServerMessage,
 } from '@hexxen/room';
 import type { Profile } from '../lib/types.ts';
+import { buildEntry, useHistory } from './history.ts';
 
 export type OnlineStatus = 'idle' | 'connecting' | 'open' | 'reconnecting' | 'closed';
 
@@ -67,6 +68,19 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 
 export function profileSpec(p: Profile): ProfileSpec {
   return { name: p.name, color: p.color, diceStyle: p.diceStyle, pipStyle: p.pipStyle };
+}
+
+export function onlineHistoryId(snapshot: RoomSnapshot): string {
+  return `online-${snapshot.code}-${snapshot.createdAt}`;
+}
+
+function saveFinished(snapshot: RoomSnapshot): void {
+  if (snapshot.phase !== 'ended' || snapshot.actions.length === 0) return;
+  const id = onlineHistoryId(snapshot);
+  if (useHistory.getState().entries.some((e) => e.id === id)) return;
+  const players = snapshot.players.map((p) => ({ id: p.id, name: p.name, color: p.color }));
+  const entry = buildEntry(id, 'online', snapshot.createdAt, players, snapshot.actions);
+  if (entry) useHistory.getState().add(entry);
 }
 
 export function roomLink(code: string): string {
@@ -211,12 +225,14 @@ export const useOnline = create<OnlineStore>((set, get) => {
       set({ joined: true, error: null, snapshot: msg.snapshot });
       if (code && profile) persist({ code, profile });
       reconcile(msg.snapshot);
+      saveFinished(msg.snapshot);
       return;
     }
     if (msg.t === 'snapshot') {
       if (!get().joined) return;
       set({ snapshot: msg.snapshot });
       reconcile(msg.snapshot);
+      saveFinished(msg.snapshot);
       return;
     }
     const error: OnlineError = msg.takenColors

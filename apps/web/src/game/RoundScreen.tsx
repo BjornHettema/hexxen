@@ -13,6 +13,7 @@ export function RoundScreen({
   online = false,
   startRole = 'starter',
   onStart,
+  onEnd,
 }: {
   state: GameState;
   lastRound: RoundEnded | null;
@@ -22,6 +23,7 @@ export function RoundScreen({
   online?: boolean;
   startRole?: 'starter' | 'host' | 'none';
   onStart: () => void;
+  onEnd?: (() => void) | undefined;
 }) {
   const t = useT();
   const nextNo = state.completedRounds + 1;
@@ -55,7 +57,7 @@ export function RoundScreen({
                         {roundSips[r.playerId] ? `+${roundSips[r.playerId]} 🍺` : ''}
                       </td>
                     )}
-                    <td className="num">{r.score}</td>
+                    <td className="num">{r.score === 21 ? <span className="mex">21</span> : r.score}</td>
                   </tr>
                 );
               })}
@@ -77,6 +79,11 @@ export function RoundScreen({
       {startRole === 'host' && (
         <button type="button" className="btn block" onClick={onStart}>
           {t('online.startFor', { name: starterName })}
+        </button>
+      )}
+      {onEnd && (
+        <button type="button" className="btn block end-game-btn" onClick={onEnd}>
+          {t('game.endGame')}
         </button>
       )}
     </section>

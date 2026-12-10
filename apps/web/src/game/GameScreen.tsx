@@ -1,10 +1,10 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { scoreOf, sipsByPlayer, type Action, type DieFace, type GameEvent, type GameState } from '@hexxen/engine';
+import { rankValue, scoreOf, sipsByPlayer, type Action, type DieFace, type GameEvent, type GameState } from '@hexxen/engine';
 import { useApp } from '../store/app.ts';
 import { useData } from '../store/data.ts';
 import { useT } from '../i18n/index.ts';
 import { rollDie } from '../lib/random.ts';
-import { chime, fail, unlockAudio } from '../lib/sound.ts';
+import { chime, cluck, fail, fanfare, unlockAudio } from '../lib/sound.ts';
 import { hapticPreset } from '../lib/haptics.ts';
 import { DieSvg } from '../components/ui.tsx';
 import type { Finger, RollResult, ScenePhase, SeatInfo, ThrowCommand } from '../three/types.ts';
@@ -15,6 +15,7 @@ import { RoundScreen } from './RoundScreen.tsx';
 import { useSwipe } from './useSwipe.ts';
 import type { GameSource } from './source.ts';
 import { OnlineHud, OnlineMenuItems } from './OnlineHud.tsx';
+import { ConfirmSheet } from '../components/ConfirmSheet.tsx';
 
 const Scene = lazy(() => import('../three/Scene.tsx'));
 
@@ -42,6 +43,7 @@ function initialPhase(src: GameSource): Phase {
 export function GameScreen({ src }: { src: GameSource }) {
   const t = useT();
   const go = useApp((s) => s.go);
+  const showHistory = useApp((s) => s.showHistory);
   const settings = useData((s) => s.settings);
   const { state, events, seq, lastEvents, dispatch, table, players } = src;
 
@@ -56,6 +58,7 @@ export function GameScreen({ src }: { src: GameSource }) {
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [bigs, setBigs] = useState<Big[]>([]);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [confirm, setConfirm] = useState<'keep' | 'end' | null>(null);
   const finger = useRef<Finger>({ active: false, x: 0, y: 0 });
   const throwId = useRef(0);
   const seenSeq = useRef(seq);
@@ -123,6 +126,8 @@ export function GameScreen({ src }: { src: GameSource }) {
         }
       } else if (e.type === 'invalidThrow') {
         if (settings.sound) fail();
+      } else if (e.type === 'thrown' && e.score === 21) {
+        if (settings.sound) fanfare();
       } else if (e.type === 'fairPlayWarning') {
         pushToast({ id: ++toastSeq, kind: 'text', text: t('fair.warning', { name: nameOf(e.playerId), n: e.roundsAsWitch }) });
       } else if (src.online && e.type === 'turnSkipped') {
@@ -135,7 +140,11 @@ export function GameScreen({ src }: { src: GameSource }) {
     }
     if (newBigs.length) {
       setBigs((cur) => [...cur, ...newBigs]);
-      if (settings.sound && newBigs[0]!.kind !== 'coward') chime(newBigs[0]!.kind === 'witch' ? 'witch' : 'lowest');
+      if (settings.sound) {
+        const kind = newBigs[0]!.kind;
+        if (kind === 'coward') cluck();
+        else chime(kind === 'witch' ? 'witch' : 'lowest');
+      }
       hapticPreset('big');
     }
   }, [seq, lastEvents, pushToast, players, settings.sound, t]);
@@ -378,6 +387,15 @@ export function GameScreen({ src }: { src: GameSource }) {
   const look = viewer ?? fallbackLook;
   const diceLook = watchView ? (players[watchView.seatId] ?? look) : look;
   const coward = !!turn && turn.validThrows === 1 && turn.lastScore !== 21;
+  const round = state.round;
+  const myScore = values ? scoreOf(values[0], values[1]) : null;
+  const lastToGo = !!round && round.results.length > 0 && round.results.length + round.skipped.length === round.order.length - 1;
+  const lowestSoFar = round && round.results.length ? Math.min(...round.results.map((r) => rankValue(r.score))) : null;
+  const keepIsLowest = lastToGo && phase === 'settled' && myScore !== null && lowestSoFar !== null && rankValue(myScore) <= lowestSoFar;
+  const keep = () => {
+    if (keepIsLowest) setConfirm('keep');
+    else stop();
+  };
   const showChips = (phase === 'settled' || (quality === 'off' && phase === 'hand' && values)) && values;
   const nextName = nameOf(current);
   const glowIds = [...new Set([...(bigs[0]?.ids ?? []), ...toasts.flatMap((x) => (x.kind === 'drink' ? x.ids : []))])];
@@ -451,7 +469,7 @@ export function GameScreen({ src }: { src: GameSource }) {
 
         {phase === 'settled' && values && (
           <>
-            <div className="result" aria-live="polite">
+            <div className={`result ${scoreOf(values[0], values[1]) === 21 ? 'mex-result' : ''}`} aria-live="polite">
               {scoreOf(values[0], values[1])}
             </div>
             {showChips && <DiceChips values={values} look={look} selected={selected} onToggle={toggleDie} />}
@@ -459,8 +477,9 @@ export function GameScreen({ src }: { src: GameSource }) {
               {holdUsed ? (keepMode ? t('game.holdUsedKeep') : t('game.holdUsed')) : keepMode ? t('game.selectHintKeep') : t('game.selectHint')}
             </p>
             <div className="action-row">
-              <button type="button" className="btn big pass-btn" onClick={stop}>
+              <button type="button" className="btn big pass-btn" onClick={keep}>
                 <span>{t('game.passTurn')}</span>
+                {keepIsLowest && <span className="btn-note">{t('game.lowestNote')}</span>}
                 {coward && <span className="btn-note">{t('game.cowardNote')}</span>}
               </button>
               <button type="button" className="btn primary big" disabled={rerollCount === 0} onClick={reroll}>
@@ -473,7 +492,7 @@ export function GameScreen({ src }: { src: GameSource }) {
         {phase === 'turnDone' && lastTurn && (
           <div className="card stack" style={{ textAlign: 'center' }}>
             <div className="muted">{nameOf(lastTurn.playerId)}</div>
-            <div className="result">{lastTurn.score}</div>
+            <div className={`result ${lastTurn.score === 21 ? 'mex-result' : ''}`}>{lastTurn.score}</div>
             <button type="button" className="btn primary big block" onClick={nextAfterTurn}>
               {t('game.passTo', { name: nextName })}
             </button>
@@ -489,7 +508,9 @@ export function GameScreen({ src }: { src: GameSource }) {
             {turn?.lastDice && (
               <div className="watch-result">
                 <DiceChips values={turn.lastDice} look={players[current!] ?? look} selected={[false, false]} small />
-                <div className="result">{turn.lastScore ?? scoreOf(turn.lastDice[0], turn.lastDice[1])}</div>
+                <div className={`result ${(turn.lastScore ?? scoreOf(turn.lastDice[0], turn.lastDice[1])) === 21 ? 'mex-result' : ''}`}>
+                  {turn.lastScore ?? scoreOf(turn.lastDice[0], turn.lastDice[1])}
+                </div>
               </div>
             )}
           </div>
@@ -535,6 +556,38 @@ export function GameScreen({ src }: { src: GameSource }) {
           online={src.online}
           startRole={src.startRole}
           onStart={startNextRound}
+          onEnd={src.canEnd ? () => setConfirm('end') : undefined}
+        />
+      )}
+
+      {confirm === 'keep' && myScore !== null && (
+        <ConfirmSheet
+          icon="⚠️"
+          title={t('game.keepLowestTitle')}
+          body={t('game.keepLowestBody', { score: myScore })}
+          confirmLabel={t('game.keepAnyway')}
+          cancelLabel={t('game.back')}
+          onConfirm={() => {
+            setConfirm(null);
+            stop();
+          }}
+          onCancel={() => setConfirm(null)}
+        />
+      )}
+
+      {confirm === 'end' && (
+        <ConfirmSheet
+          icon="🏁"
+          title={t('game.endGameTitle')}
+          body={src.online ? t('game.endGameBodyOnline') : t('game.endGameBody')}
+          confirmLabel={t('game.endGame')}
+          cancelLabel={t('common.cancel')}
+          onConfirm={() => {
+            setConfirm(null);
+            const id = src.endGame();
+            if (!src.online) showHistory(id);
+          }}
+          onCancel={() => setConfirm(null)}
         />
       )}
 

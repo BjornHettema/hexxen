@@ -48,6 +48,30 @@ export interface Settings {
   devOptions: boolean;
 }
 
+export interface HistoryPlayer {
+  id: string;
+  name: string;
+  color: string;
+}
+
+export interface PlayerSummary extends HistoryPlayer {
+  sips: number;
+  lowest: number;
+  witch: number;
+  twentyOnes: number;
+  cowards: number;
+}
+
+export interface HistoryEntry {
+  id: string;
+  startedAt: number;
+  endedAt: number;
+  mode: 'local' | 'online';
+  rounds: number;
+  players: PlayerSummary[];
+  actions: Action[];
+}
+
 export interface GameRecord {
   id: string;
   startedAt: number;
