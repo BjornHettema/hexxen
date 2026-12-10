@@ -83,9 +83,7 @@ export function RoomTableEditor({ snapshot, editable }: { snapshot: RoomSnapshot
           />
         </div>
       )}
-      <div style={editable ? undefined : { pointerEvents: 'none' }} aria-disabled={!editable}>
-        <TableEditor table={table} players={players} onSeatsChange={(seats) => push({ seats })} onResize={push} />
-      </div>
+      <TableEditor table={table} players={players} onSeatsChange={(seats) => push({ seats })} onResize={push} readOnly={!editable} />
       {editable && (
         <>
           <p className="muted small" style={{ margin: 0, textAlign: 'center' }}>

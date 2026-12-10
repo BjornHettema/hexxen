@@ -1484,3 +1484,7 @@ dialog:modal {
   outline-offset: 2px;
   border-radius: 4px;
 }
+
+.chair.readonly {
+  cursor: default;
+}

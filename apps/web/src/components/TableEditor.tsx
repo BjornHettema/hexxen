@@ -8,11 +8,13 @@ export function TableEditor({
   players,
   onSeatsChange,
   onResize,
+  readOnly = false,
 }: {
   table: TableConfig;
   players: Profile[];
   onSeatsChange: (seats: Record<string, number>) => void;
   onResize: (patch: Pick<TableConfig, 'diameter'> | Pick<TableConfig, 'length' | 'width'>) => void;
+  readOnly?: boolean;
 }) {
   const t = useT();
   const svgRef = useRef<SVGSVGElement>(null);
@@ -120,7 +122,7 @@ export function TableEditor({
     if (!el) return;
     const hold = (e: TouchEvent) => {
       const target = e.target as Element | null;
-      if (target?.closest?.('.chair, .resize-handle')) e.preventDefault();
+      if (target?.closest?.('.chair:not(.readonly), .resize-handle')) e.preventDefault();
     };
     el.addEventListener('touchstart', hold, { passive: false });
     el.addEventListener('touchmove', hold, { passive: false });
@@ -161,16 +163,20 @@ export function TableEditor({
           return (
             <g
               key={p.id}
-              className={`chair ${dragging === p.id ? 'dragging' : ''}`}
+              className={`chair ${dragging === p.id ? 'dragging' : ''} ${readOnly ? 'readonly' : ''}`}
               transform={`translate(${c.x} ${c.y})`}
-              role="button"
-              tabIndex={0}
-              aria-label={t('setup.table.chairLabel', { name: p.name })}
-              onPointerDown={(e) => onPointerDown(e, p.id)}
-              onPointerMove={onPointerMove}
-              onPointerUp={endDrag}
-              onLostPointerCapture={endDrag}
-              onKeyDown={(e) => onKeyDown(e, p.id)}
+              {...(readOnly
+                ? { 'aria-label': p.name }
+                : {
+                    role: 'button',
+                    tabIndex: 0,
+                    'aria-label': t('setup.table.chairLabel', { name: p.name }),
+                    onPointerDown: (e: React.PointerEvent) => onPointerDown(e, p.id),
+                    onPointerMove,
+                    onPointerUp: endDrag,
+                    onLostPointerCapture: endDrag,
+                    onKeyDown: (e: React.KeyboardEvent) => onKeyDown(e, p.id),
+                  })}
             >
               <rect
                 x={-CHAIR_SIZE / 2}
@@ -201,6 +207,7 @@ export function TableEditor({
             </g>
           );
         })}
+        {!readOnly && (
         <g
           className="resize-handle"
           transform={`translate(${handle.x} ${handle.y})`}
@@ -217,6 +224,7 @@ export function TableEditor({
           <circle className="pulse" r="18" fill="none" stroke="#f0c46a" strokeWidth="3" />
           <circle r="12" fill="#f0c46a" stroke="#120d09" strokeWidth="3" />
         </g>
+        )}
       </svg>
       <div className="visually-hidden" aria-live="polite">
         {announce}
