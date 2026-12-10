@@ -30,13 +30,42 @@ Last updated: 10 Dec 2026.
 
 ## Inbox (collected feedback, not built yet)
 
-_Empty._ Add Bjorn's points here when he says not to build yet.
+From Bjorn's first real multi-phone test (2026-12-10: Android host, Android player with an extra player, iPhone player; 42 of 57 steps worked). Source: the Claude Sheet "Hexxen multi-phone test sheet". Not built yet: wait for "build".
+
+Blocker
+- [ ] **Host undo does not reach the other phones** (test #39). Cause found: `reconcile` in `apps/web/src/store/online.ts` returns early when the server's action list is a prefix of the local one (`common === server.length`), which is meant for optimistic actions not yet acknowledged. After an undo the server list is shorter, so clients keep the undone throw until the next divergence. Fix: tell undo apart from pending optimistic actions (track pending count on the client, or a server version/undo counter in the snapshot), then hard-sync; online `onUndo` in `GameScreen.tsx` must also reset dice and phase like the local one.
+
+Sounds and popups
+- [ ] **Local-only sounds** (#19, #20, #21, #23): drink tune only on the drinker's phone; 31 tune only on the thrower's phone; Witch sound only on the phone of whoever threw 11; 32 coin only on the thrower's phone. The 21 fanfare stays on all phones.
+- [ ] **One continue button per popup** (#54, #55): the Witch popup has a continue button only for the new Witch; the end-of-round "X drinks" popup only for the drinker. On other phones the popup has no button and closes when that player taps continue. Needs a small broadcast message through the room (not an engine action). One-phone mode stays as it is.
+- [ ] **Witch double gets a big popup with sound** for the Witch every time (#22), not only at the end of a round.
+- [ ] **31 popup text** (#20): drop "Proost!/Cheers!" from `big.thirtyOneYou`; the button already says it.
+- [ ] **Stronger edge glow** on all phones (#19).
+- [ ] **No sound backlog after unlocking** (#31): when a phone catches up after being locked or offline, apply the missed actions silently (no sounds, no old popups); only new events play.
+
+Turns and camera
+- [ ] **Throw ring counts finished throws** (#16): 1/3 stays until the second throw lands; now it jumps to 2/3 right after the first throw (`ThrowRing n={countedThrows + 1}` in `GameScreen.tsx`).
+- [ ] **Watcher camera turns to the active player at turn start** (#13), not only once their dice land.
+
+Lobby and joining
+- [ ] **Join from the home screen** (#3): a direct "join with code" entry, without going through Spelen → Meerdere telefoons.
+- [ ] **Caption under the QR code**, e.g. "Scan om mee te doen" (#2).
+- [ ] **Chair size stays the same** when the table is resized a lot (#10).
+
+End of game
+- [ ] **Players who left stay in the final score sheet** and history (#42).
+- [ ] **"Het spel is afgelopen" overlay gets a dark backdrop** (#43); now it is white text over the last screen.
+
+Low priority, separate track
+- [ ] **Vibration works on no phone** (#12, #51), Android with system haptics on included. Investigate on its own later.
+
+Not tested yet: iPhone haptics (#46), iPhone home-screen app (#49).
 
 ## Milestone M3 step 2: multi-phone, finished
 
 Goal: playing with several phones at the bar feels as good as one phone.
 
-- [ ] **Real two-phone test with Bjorn.** He has not tested joining yet. Fix whatever comes out of it before the rest of this milestone.
+- [x] **Real multi-phone test with Bjorn** (2026-12-10, 3 phones incl. an iPhone). Joining, lobby, popups, reconnect and history work; fixes are in the Inbox above. Build those before the rest of this milestone.
 - [ ] **Live throw streaming.** The thrower's phone records the dice path (position + rotation per die, e.g. 30 samples per second) and sends it with the throw; other phones replay it from their own seat instead of only showing the result. Today watchers see the dice appear at the result (`watch` phase in `three/DiceRig.tsx`). The engine result stays authoritative; the path is cosmetic.
 - [ ] **Presence per player.** Show "offline" / "reconnecting" next to a player on the scoreboard and the round screen (the room already sends `connected`). Host gets a one-tap "skip" when the current player is offline.
 - [ ] **Delta updates.** The room now broadcasts the full snapshot (all actions) after every action. Send only new actions plus a version number; fall back to a full snapshot when a client's version does not match. Server: `packages/room/src/core.ts`, `apps/worker/src/index.ts`. Client: `reconcile` in `apps/web/src/store/online.ts`.
