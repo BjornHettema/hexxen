@@ -22,7 +22,6 @@ export function Scoreboard({
   const order = round?.order ?? state.seatOrder.filter((id) => state.players[id]?.status === 'active');
   const results = new Map(round?.results.map((r) => [r.playerId, r.score]) ?? []);
   const current = round?.turn.playerId;
-  const turn = round?.turn;
   const roundNo = round?.number ?? state.completedRounds;
   const [open, setOpen] = useState(false);
   const lowestRank = round?.results.length ? Math.min(...round.results.map((r) => rankValue(r.score))) : null;
@@ -83,13 +82,6 @@ export function Scoreboard({
             </span>
           ))}
           <strong className="sb-lowest-score">{lowest[0]!.score}</strong>
-        </div>
-      )}
-      {sb.throws && turn && (
-        <div className="turn-info small">
-          {t('game.throwOf', { n: Math.min(3, turn.countedThrows + 1) })} ·{' '}
-          {turn.holdUsed ? t('game.holdGone') : t('game.holdAvailable')}
-          {turn.lastScore === 32 && <strong style={{ color: 'var(--gold-2)' }}> · {t('game.freeThrow')}</strong>}
         </div>
       )}
     </section>

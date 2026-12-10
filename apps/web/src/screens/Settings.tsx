@@ -79,9 +79,9 @@ export function SettingsBody() {
             <Switch label={t('settings.sb.scores')} checked={sb.scores} onChange={(v) => updateSettings({ scoreboard: { ...sb, scores: v } })} />
             <Switch label={t('settings.sb.witch')} checked={sb.witch} onChange={(v) => updateSettings({ scoreboard: { ...sb, witch: v } })} />
             <Switch label={t('settings.sb.sips')} checked={sb.sips} onChange={(v) => updateSettings({ scoreboard: { ...sb, sips: v } })} />
-            <Switch label={t('settings.sb.throws')} checked={sb.throws} onChange={(v) => updateSettings({ scoreboard: { ...sb, throws: v } })} />
           </>
         )}
+        <Switch label={t('settings.sb.throws')} checked={sb.throws} onChange={(v) => updateSettings({ scoreboard: { ...sb, throws: v } })} />
       </div>
       <div className="card stack">
         <Switch label={t('settings.sipCounter')} checked={settings.sipCounter} onChange={(sipCounter) => updateSettings({ sipCounter })} />

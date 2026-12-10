@@ -96,6 +96,11 @@ _Last updated: 10 Dec 2026 (evening)_
 - Lowest / full-tie popup: short marimba-style `drinkTune()` instead of the clink + glugs.
 - History table: stat columns centred with tabular numbers, sort arrow no longer shifts the emoji, no colour dots in the table.
 
+**HUD tweaks, 10 Dec (night):**
+- 31 popup: thrower sees "Alle anderen drinken!", other phones "Neem een slok!".
+- Top-view camera button: SVG of a table seen from above (`TopViewIcon`), chair emoji for back to seat.
+- Throw count moved out of the scoreboard into a small ring under the camera button (`ThrowRing`, 1/3–3/3), toggled by the "Worpteller" setting (now outside the scoreboard group). Hold info dropped from the HUD.
+
 **Step 2 (later):** stream the live throw, better per-player "reconnecting" UI, history on every phone.
 
 ## Next step

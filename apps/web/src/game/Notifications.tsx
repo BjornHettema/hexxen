@@ -109,8 +109,9 @@ export function BigMoment({ big, ctx, onDone }: { big: Big; ctx: Ctx; onDone: ()
     sub = t('big.witchSub');
   } else if (big.kind === 'thirtyOne') {
     const thrower = big.causedBy ? (ctx.players[big.causedBy]?.name ?? '') : '';
-    title = t('big.thirtyOneTitle');
-    sub = big.causedBy === ctx.viewerId ? t('big.thirtyOneYou') : t('big.thirtyOneSub', { name: thrower });
+    const own = big.causedBy === ctx.viewerId;
+    title = own ? t('big.thirtyOneTitle') : t('big.thirtyOneSip');
+    sub = own ? t('big.thirtyOneYou') : t('big.thirtyOneSub', { name: thrower });
   } else if (big.kind === 'witchDouble') {
     const thrower = big.causedBy ? (ctx.players[big.causedBy]?.name ?? '') : '';
     title = isViewer ? t('big.witchDoubleYou') : t('big.witchDoubleTitle', { name: names[0] ?? '' });

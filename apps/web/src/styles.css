@@ -1488,3 +1488,34 @@ dialog:modal {
 .chair.readonly {
   cursor: default;
 }
+
+.throw-ring {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: rgb(20 14 9 / 0.78);
+  border: 1px solid var(--line);
+  backdrop-filter: blur(6px);
+}
+
+.throw-ring svg {
+  position: absolute;
+  inset: -1px;
+}
+
+.throw-ring .on {
+  stroke: var(--gold-2);
+}
+
+.throw-ring .off {
+  stroke: rgb(255 255 255 / 0.14);
+}
+
+.throw-ring span {
+  font-size: 0.72rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
