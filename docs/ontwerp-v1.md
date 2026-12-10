@@ -55,10 +55,10 @@ Antwoorden uit de tweede vragenronde met Bjorn (10 dec 2026). Dit is de lat voor
 
 ## 5. Meldingen
 
-- **Nieuwe Heks** en **einde ronde (laagste score):** speciale animatie op de telefoon van wie moet drinken.
+- **Nieuwe Heks** (heks die een pul bier heft), **31** (iedereen behalve de werper drinkt) en **einde ronde (laagste score):** schermvullende popup. Gaat niet vanzelf weg: na ~1,5 seconde verschijnt een knop "Proost!" (of "Verder"), en het scherm wacht tot iemand die indrukt.
 - **De andere telefoons** krijgen een soortgelijke melding die **wijst naar de plek van die speler** (4th wall). De app weet waar iedereen zit en rekent de richting uit vanaf jouw stoel.
 - Overige slokken (31, dubbel voor de Heks, laf, van tafel): kortere melding met namen, met dezelfde richting-pijl.
-- Geluid + trillen (trillen werkt niet in iPhone-Safari).
+- Geluid + trillen: bij gooien, steen aantikken, stenen die neerkomen, slokken en grote momenten. Android via de Vibration API; iPhone (iOS 18+) via de haptische tik van een switch-element. Op iPhone werkt dat betrouwbaar bij een aanraking; trillen bij neerkomende stenen kan daar uitblijven.
 
 ## 6. Scorebord
 

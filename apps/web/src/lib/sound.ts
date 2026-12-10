@@ -50,7 +50,3 @@ export function chime(kind: 'witch' | 'lowest'): void {
     o.stop(t0 + 0.4);
   });
 }
-
-export function buzz(pattern: number | number[]): void {
-  if (typeof navigator !== 'undefined' && 'vibrate' in navigator) navigator.vibrate(pattern);
-}

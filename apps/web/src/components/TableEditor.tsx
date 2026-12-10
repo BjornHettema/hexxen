@@ -78,8 +78,12 @@ export function TableEditor({
     Math.round(Math.max(lim.min, Math.min(lim.max, v)) / lim.step) * lim.step;
 
   const resizeTo = (x: number, y: number) => {
-    if (table.shape === 'round') onResize({ diameter: snap(2 * Math.hypot(x, y), LIMITS.diameter) });
-    else onResize({ length: snap(2 * Math.abs(x), LIMITS.length), width: snap(2 * Math.abs(y), LIMITS.width) });
+    if (table.shape === 'round') {
+      const along = (x - y) * Math.SQRT1_2;
+      onResize({ diameter: snap(2 * along, LIMITS.diameter) });
+    } else {
+      onResize({ length: snap(2 * x, LIMITS.length), width: snap(-2 * y, LIMITS.width) });
+    }
   };
 
   const onHandleDown = (e: React.PointerEvent) => {

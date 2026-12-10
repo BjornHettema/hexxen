@@ -1,10 +1,11 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import type { DrinkReason } from '@hexxen/engine';
 import type { TableConfig } from '../lib/types.ts';
 import { joinNames, reasonKey, useT } from '../i18n/index.ts';
 import { useData } from '../store/data.ts';
 import { arrowAngle } from './direction.ts';
 import type { PlayerLook } from './players.ts';
+import { WitchArt } from './WitchArt.tsx';
 
 export type Toast =
   | { id: number; kind: 'drink'; reason: DrinkReason; ids: string[]; causedBy: string | null }
@@ -12,9 +13,10 @@ export type Toast =
 
 export interface Big {
   id: number;
-  kind: 'witch' | 'lowest';
+  kind: 'witch' | 'lowest' | 'thirtyOne';
   ids: string[];
   score?: number;
+  causedBy?: string;
 }
 
 interface Ctx {
@@ -69,20 +71,28 @@ export function Toasts({ toasts, ctx }: { toasts: Toast[]; ctx: Ctx }) {
 export function BigMoment({ big, ctx, onDone }: { big: Big; ctx: Ctx; onDone: () => void }) {
   const t = useT();
   const lang = useData((s) => s.settings.lang);
+  const [ready, setReady] = useState(false);
 
   useEffect(() => {
-    const timer = setTimeout(onDone, 3200);
+    setReady(false);
+    const timer = setTimeout(() => setReady(true), 1600);
     return () => clearTimeout(timer);
-  }, [big.id, onDone]);
+  }, [big.id]);
 
   const names = big.ids.map((id) => ctx.players[id]?.name ?? id);
   const single = big.ids.length === 1 ? big.ids[0]! : null;
   const isViewer = single === ctx.viewerId;
   let title: string;
   let sub: string;
+  let pointerTo: string | null = single && !isViewer ? single : null;
   if (big.kind === 'witch') {
     title = isViewer ? t('big.witchYou') : t('big.witchTitle', { name: names[0] ?? '' });
     sub = t('big.witchSub');
+  } else if (big.kind === 'thirtyOne') {
+    const thrower = big.causedBy ? (ctx.players[big.causedBy]?.name ?? '') : '';
+    title = t('big.thirtyOneTitle');
+    sub = big.causedBy === ctx.viewerId ? t('big.thirtyOneYou') : t('big.thirtyOneSub', { name: thrower });
+    pointerTo = null;
   } else {
     title = isViewer
       ? `${t('game.you')}!`
@@ -90,18 +100,27 @@ export function BigMoment({ big, ctx, onDone }: { big: Big; ctx: Ctx; onDone: ()
     sub = t('big.lowestSub', { score: big.score ?? '' });
   }
 
-  let pointer: number | null = null;
-  if (single && !isViewer) {
-    pointer = arrowAngle(ctx.table, ctx.table.seats[ctx.viewerId] ?? 0, ctx.table.seats[single] ?? 0);
-  }
+  const pointer = pointerTo
+    ? arrowAngle(ctx.table, ctx.table.seats[ctx.viewerId] ?? 0, ctx.table.seats[pointerTo] ?? 0)
+    : null;
 
   return (
-    <div className={`big-moment ${big.kind}`} role="alert" onClick={onDone}>
-      <div>
-        <div className="burst" aria-hidden="true">
-          {big.kind === 'witch' ? '🧙' : '🍺'}
-        </div>
-        <h2>{title}</h2>
+    <div className={`big-moment ${big.kind}`} role="alertdialog" aria-labelledby={`big-${big.id}`}>
+      <div className="big-content">
+        {big.kind === 'witch' ? (
+          <div className="burst">
+            <WitchArt size={210} />
+          </div>
+        ) : big.kind === 'thirtyOne' ? (
+          <div className="burst thirty-one" aria-hidden="true">
+            31
+          </div>
+        ) : (
+          <div className="burst" aria-hidden="true">
+            🍺
+          </div>
+        )}
+        <h2 id={`big-${big.id}`}>{title}</h2>
         <p>{sub}</p>
         {pointer !== null && (
           <div aria-hidden="true">
@@ -110,6 +129,13 @@ export function BigMoment({ big, ctx, onDone }: { big: Big; ctx: Ctx; onDone: ()
             </span>
           </div>
         )}
+        <div className="big-actions">
+          {ready && (
+            <button type="button" className="btn primary big" onClick={onDone} autoFocus>
+              {big.kind === 'lowest' ? t('big.continue') : t('big.cheers')}
+            </button>
+          )}
+        </div>
       </div>
     </div>
   );

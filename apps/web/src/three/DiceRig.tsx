@@ -8,6 +8,7 @@ import { DIE_SIZE, FACES, bodyMaterial, decalGeometry, decalMaterial, dieGeometr
 import { DieGlow } from './DieGlow.tsx';
 import type { Finger, Focus, RollResult, ScenePhase, ThrowCommand, WorldSeat } from './types.ts';
 import { clack } from '../lib/sound.ts';
+import { hapticPreset } from '../lib/haptics.ts';
 
 const G = 98.1;
 const HALF = DIE_SIZE / 2;
@@ -138,7 +139,8 @@ export function DiceRig(props: DiceRigProps) {
       const side = thrown[0] && thrown[1] ? (i === 0 ? -1 : 1) : 0;
       const lin = new THREE.Vector3();
 
-      if (cmd.mode === 'physics') {
+      const fromButton = cmd.swipe === null;
+      if (cmd.mode === 'physics' && !fromButton) {
         lin.copy(flat).multiplyScalar(3.2);
         lin.y = 2 + Math.max(vyc, 0) * 0.8;
         lin.x += (Math.random() - 0.5) * 0.6;
@@ -146,21 +148,24 @@ export function DiceRig(props: DiceRigProps) {
       } else {
         const aim = unit.clone();
         if (aim.dot(fwdH) < 0.3) aim.addScaledVector(fwdH, 0.3 - aim.dot(fwdH)).normalize();
+        if (fromButton) aim.applyAxisAngle(WORLD_UP, (Math.random() - 0.5) * 0.7);
         const perp = new THREE.Vector3(-aim.z, 0, aim.x);
-        const reach = seatDistance * (0.35 + 0.6 * strength);
+        const reach = seatDistance * (0.35 + 0.6 * strength) * (fromButton ? 0.8 + Math.random() * 0.4 : 1);
+        const scatter = fromButton ? 0.9 : 0.3;
         const [tx, tz] = clampToTable(
           table,
-          s.x + aim.x * reach + perp.x * side * 0.3 + (Math.random() - 0.5) * 0.3,
-          s.z + aim.z * reach + perp.z * side * 0.3 + (Math.random() - 0.5) * 0.3,
+          s.x + aim.x * reach + perp.x * side * 0.3 + (Math.random() - 0.5) * scatter,
+          s.z + aim.z * reach + perp.z * side * 0.3 + (Math.random() - 0.5) * scatter,
         );
-        const T = 0.34 + 0.14 * strength;
+        const T = fromButton ? 0.5 + Math.random() * 0.12 : 0.34 + 0.14 * strength;
         lin.set(((tx - s.x) / T) * 0.85, (HALF + 0.05 - s.y) / T + 0.5 * G * T, ((tz - s.z) / T) * 0.85);
       }
       b.setLinvel({ x: lin.x, y: lin.y, z: lin.z }, true);
 
+      const spinSpeed = fromButton ? 32 + Math.random() * 14 : 20 + 14 * strength + Math.random() * 6;
       const spin = new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5)
         .normalize()
-        .multiplyScalar(10 + 10 * strength)
+        .multiplyScalar(spinSpeed)
         .add(handW.multiplyScalar(1.4));
       b.setAngvel({ x: spin.x, y: spin.y, z: spin.z }, true);
     });
@@ -282,11 +287,13 @@ export function DiceRig(props: DiceRigProps) {
   });
 
   const onHit = (i: 0 | 1) => {
-    if (!p.current.sound || modes.current[i] !== 'flying') return;
+    if (modes.current[i] !== 'flying') return;
     const b = bodies[i].current;
     if (!b) return;
     const v = b.linvel();
-    clack(Math.hypot(v.x, v.y, v.z) / 18);
+    const speed = Math.hypot(v.x, v.y, v.z);
+    if (p.current.sound) clack(speed / 18);
+    if (speed > 4) hapticPreset('land');
   };
 
   return (

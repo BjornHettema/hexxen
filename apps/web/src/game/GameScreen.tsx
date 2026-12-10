@@ -5,7 +5,8 @@ import { useData } from '../store/data.ts';
 import { useGame } from '../store/game.ts';
 import { useT } from '../i18n/index.ts';
 import { rollDie } from '../lib/random.ts';
-import { buzz, chime, unlockAudio } from '../lib/sound.ts';
+import { chime, unlockAudio } from '../lib/sound.ts';
+import { hapticPreset } from '../lib/haptics.ts';
 import { DieSvg } from '../components/ui.tsx';
 import type { Finger, RollResult, ScenePhase, SeatInfo, ThrowCommand } from '../three/types.ts';
 import { Scoreboard } from './Scoreboard.tsx';
@@ -96,7 +97,9 @@ export function GameScreen() {
         newBigs.push({ id: ++toastSeq, kind: 'lowest', ids: e.lowest, ...(low ? { score: low.score } : {}) });
       } else if (e.type === 'drink') {
         drank = true;
-        if (e.reason !== 'witchToast' && e.reason !== 'lowest') {
+        if (e.reason === 'everyoneElse') {
+          newBigs.push({ id: ++toastSeq, kind: 'thirtyOne', ids: e.playerIds, ...(e.causedBy ? { causedBy: e.causedBy } : {}) });
+        } else if (e.reason !== 'witchToast' && e.reason !== 'lowest') {
           pushToast({ id: ++toastSeq, kind: 'drink', reason: e.reason, ids: e.playerIds, causedBy: e.causedBy });
         }
       } else if (e.type === 'fairPlayWarning') {
@@ -109,12 +112,12 @@ export function GameScreen() {
     }
     if (newBigs.length) {
       setBigs((cur) => [...cur, ...newBigs]);
-      if (settings.sound) chime(newBigs[0]!.kind);
-      if (settings.haptics) buzz([120, 60, 220]);
-    } else if (drank && settings.haptics) {
-      buzz(80);
+      if (settings.sound) chime(newBigs[0]!.kind === 'witch' ? 'witch' : 'lowest');
+      hapticPreset('big');
+    } else if (drank) {
+      hapticPreset('drink');
     }
-  }, [seq, lastEvents, pushToast, players, settings.sound, settings.haptics, t]);
+  }, [seq, lastEvents, pushToast, players, settings.sound, t]);
 
   const afterEvents = (ev: GameEvent[]) => {
     const ended = ev.find((e): e is Extract<GameEvent, { type: 'turnEnded' }> => e.type === 'turnEnded');
@@ -137,6 +140,7 @@ export function GameScreen() {
   const onRolled = (r: RollResult) => {
     setValues(r.values);
     if (r.offTable) {
+      hapticPreset('offTable');
       dispatch({ type: 'invalidThrow' });
       pushToast({ id: ++toastSeq, kind: 'text', text: t('game.offTable') });
       setInHand(r.thrown);
@@ -165,6 +169,7 @@ export function GameScreen() {
   const throwDice = (strength: number, aimX: number, swipe: { vx: number; vy: number } | null) => {
     if (phase !== 'hand') return;
     unlockAudio();
+    hapticPreset('throw');
     if (quality === 'off') {
       const prev = values ?? [1, 1];
       onRolled({
@@ -188,6 +193,7 @@ export function GameScreen() {
   const toggleDie = (i: 0 | 1) => {
     if (phase !== 'settled') return;
     if (keepMode && holdUsed) return;
+    hapticPreset('tap');
     setSelected((cur) => {
       if (holdUsed) {
         const all = !(cur[0] && cur[1]);
@@ -342,7 +348,7 @@ export function GameScreen() {
                 {coward ? t('game.stopCoward') : t('game.stop')}
               </button>
               <button type="button" className="btn primary big" disabled={rerollCount === 0} onClick={reroll}>
-                {rerollCount === 1 ? t('game.rerollOne') : t('game.rerollBoth')}
+                {rerollCount === 1 ? t('game.rerollOne') : rerollCount === 2 ? t('game.rerollBoth') : t('game.reroll')}
               </button>
             </div>
           </>
