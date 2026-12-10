@@ -9,6 +9,7 @@ interface HistoryStore {
   load: () => Promise<void>;
   add: (entry: HistoryEntry) => void;
   remove: (id: string) => void;
+  update: (id: string, patch: Partial<Pick<HistoryEntry, 'location'>>) => void;
 }
 
 const KEY = 'history';
@@ -70,6 +71,12 @@ export const useHistory = create<HistoryStore>((set, get) => ({
   add(entry) {
     if (get().entries.some((e) => e.id === entry.id)) return;
     const entries = [entry, ...get().entries].slice(0, MAX_ENTRIES);
+    set({ entries });
+    void idbSet(KEY, entries);
+  },
+
+  update(id, patch) {
+    const entries = get().entries.map((e) => (e.id === id ? { ...e, ...patch } : e));
     set({ entries });
     void idbSet(KEY, entries);
   },

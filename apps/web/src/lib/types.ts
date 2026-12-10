@@ -69,6 +69,7 @@ export interface HistoryEntry {
   endedAt: number;
   mode: 'local' | 'online';
   rounds: number;
+  location?: string;
   players: PlayerSummary[];
   actions: Action[];
 }

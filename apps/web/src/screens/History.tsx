@@ -2,10 +2,10 @@ import { useEffect, useState } from 'react';
 import { useApp } from '../store/app.ts';
 import { useData } from '../store/data.ts';
 import { useHistory } from '../store/history.ts';
-import { joinNames, useT } from '../i18n/index.ts';
+import { joinNames, useT, type Key } from '../i18n/index.ts';
 import { TopBar } from '../components/ui.tsx';
 import { ConfirmSheet } from '../components/ConfirmSheet.tsx';
-import type { HistoryEntry } from '../lib/types.ts';
+import type { HistoryEntry, PlayerSummary } from '../lib/types.ts';
 
 function useDateFormat() {
   const lang = useData((s) => s.settings.lang);
@@ -20,10 +20,82 @@ function useDateFormat() {
     });
 }
 
+type SortKey = 'name' | 'sips' | 'lowest' | 'witch' | 'twentyOnes' | 'cowards';
+
+const COLUMNS: { key: Exclude<SortKey, 'name'>; icon: string; label: Key }[] = [
+  { key: 'sips', icon: '🍺', label: 'history.sips' },
+  { key: 'lowest', icon: '📉', label: 'history.lowest' },
+  { key: 'witch', icon: '🧙', label: 'history.witch' },
+  { key: 'twentyOnes', icon: '👑', label: 'history.twentyOnes' },
+  { key: 'cowards', icon: '🐔', label: 'history.cowards' },
+];
+
+function sortRows(rows: PlayerSummary[], key: SortKey, dir: 'asc' | 'desc'): PlayerSummary[] {
+  const sign = dir === 'asc' ? 1 : -1;
+  return [...rows].sort((a, b) => {
+    const diff = key === 'name' ? a.name.localeCompare(b.name) : a[key] - b[key];
+    return diff !== 0 ? diff * sign : a.name.localeCompare(b.name);
+  });
+}
+
+function LocationField({ entry }: { entry: HistoryEntry }) {
+  const t = useT();
+  const update = useHistory((s) => s.update);
+  const [editing, setEditing] = useState(false);
+  const [value, setValue] = useState(entry.location ?? '');
+
+  const save = () => {
+    const clean = value.trim().slice(0, 60);
+    update(entry.id, { location: clean });
+    setValue(clean);
+    setEditing(false);
+  };
+
+  if (!editing) {
+    return (
+      <button type="button" className="location-btn" onClick={() => setEditing(true)}>
+        📍 {entry.location ? entry.location : <span className="muted">{t('history.addLocation')}</span>}
+        <span className="muted small"> · {t('history.edit')}</span>
+      </button>
+    );
+  }
+  return (
+    <div className="row">
+      <input
+        type="text"
+        aria-label={t('history.location')}
+        placeholder={t('history.locationPlaceholder')}
+        value={value}
+        maxLength={60}
+        autoFocus
+        onChange={(e) => setValue(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') save();
+          if (e.key === 'Escape') setEditing(false);
+        }}
+        style={{ flex: 1, minWidth: 0 }}
+      />
+      <button type="button" className="btn small primary" onClick={save}>
+        {t('common.save')}
+      </button>
+    </div>
+  );
+}
+
 function Detail({ entry, fresh, onDelete }: { entry: HistoryEntry; fresh: boolean; onDelete: () => void }) {
   const t = useT();
   const fmt = useDateFormat();
   const [confirming, setConfirming] = useState(false);
+  const [sort, setSort] = useState<{ key: SortKey; dir: 'asc' | 'desc' }>({ key: 'sips', dir: 'desc' });
+  const rows = sortRows(entry.players, sort.key, sort.dir);
+
+  const pick = (key: SortKey) =>
+    setSort((cur) =>
+      cur.key === key ? { key, dir: cur.dir === 'desc' ? 'asc' : 'desc' } : { key, dir: key === 'name' ? 'asc' : 'desc' },
+    );
+  const ariaSort = (key: SortKey) => (sort.key === key ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none');
+  const arrow = (key: SortKey) => (sort.key === key ? (sort.dir === 'asc' ? '▲' : '▼') : '');
+
   return (
     <>
       {fresh && (
@@ -36,49 +108,53 @@ function Detail({ entry, fresh, onDelete }: { entry: HistoryEntry; fresh: boolea
         <div className="muted small">
           {fmt(entry.endedAt)} · {entry.mode === 'online' ? t('play.multi') : t('play.single')}
         </div>
+        <LocationField key={entry.id} entry={entry} />
         <strong>{t('history.rounds', { n: entry.rounds })}</strong>
         <div className="history-table-wrap">
           <table className="summary-table history-table">
+            <caption className="sr-only">{t('history.sortHint')}</caption>
             <thead>
               <tr>
-                <th scope="col">{t('history.player')}</th>
-                <th scope="col" className="num" title={t('history.sips')}>
-                  🍺<span className="sr-only">{t('history.sips')}</span>
+                <th scope="col" aria-sort={ariaSort('name')}>
+                  <button type="button" className="sort-btn" onClick={() => pick('name')}>
+                    {t('history.player')} <span aria-hidden="true">{arrow('name')}</span>
+                  </button>
                 </th>
-                <th scope="col" className="num" title={t('history.lowest')}>
-                  ⬇<span className="sr-only">{t('history.lowest')}</span>
-                </th>
-                <th scope="col" className="num" title={t('history.witch')}>
-                  🧙<span className="sr-only">{t('history.witch')}</span>
-                </th>
-                <th scope="col" className="num" title={t('history.twentyOnes')}>
-                  21<span className="sr-only">{t('history.twentyOnes')}</span>
-                </th>
-                <th scope="col" className="num" title={t('history.cowards')}>
-                  🐔<span className="sr-only">{t('history.cowards')}</span>
-                </th>
+                {COLUMNS.map((c) => (
+                  <th key={c.key} scope="col" className="num" aria-sort={ariaSort(c.key)}>
+                    <button type="button" className="sort-btn" onClick={() => pick(c.key)} title={t(c.label)}>
+                      <span aria-hidden="true">{c.icon}</span>
+                      <span className="sr-only">{t(c.label)}</span>
+                      <span className="sort-arrow" aria-hidden="true">
+                        {arrow(c.key)}
+                      </span>
+                    </button>
+                  </th>
+                ))}
               </tr>
             </thead>
             <tbody>
-              {entry.players.map((p) => (
+              {rows.map((p) => (
                 <tr key={p.id}>
                   <td>
                     <span className="dot" aria-hidden="true" style={{ background: p.color, display: 'inline-block', marginRight: 8 }} />
                     {p.name}
                   </td>
-                  <td className="num">{p.sips}</td>
-                  <td className="num">{p.lowest}</td>
-                  <td className="num">{p.witch}</td>
-                  <td className="num">{p.twentyOnes}</td>
-                  <td className="num">{p.cowards}</td>
+                  {COLUMNS.map((c) => (
+                    <td key={c.key} className="num">
+                      {p[c.key]}
+                    </td>
+                  ))}
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
         <p className="muted small" style={{ margin: 0 }}>
-          🍺 {t('history.sips')} · ⬇ {t('history.lowest')} · 🧙 {t('history.witch')} · 21 {t('history.twentyOnes')} · 🐔{' '}
-          {t('history.cowards')}
+          {COLUMNS.map((c) => `${c.icon} ${t(c.label)}`).join(' · ')}
+        </p>
+        <p className="muted small" style={{ margin: 0 }}>
+          {t('history.sortHint')}
         </p>
       </div>
       <button type="button" className="btn danger block" onClick={() => setConfirming(true)}>
@@ -141,6 +217,7 @@ export function History() {
             <li key={e.id}>
               <button type="button" className="btn block history-item" onClick={() => setHistoryId(e.id)}>
                 <span className="history-date">{fmt(e.endedAt)}</span>
+                {e.location && <span className="small">📍 {e.location}</span>}
                 <span className="history-dots" aria-hidden="true">
                   {e.players.map((p) => (
                     <span key={p.id} className="dot" style={{ background: p.color }} />

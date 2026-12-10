@@ -87,6 +87,10 @@ _Last updated: 10 Dec 2026 (evening)_
 - 32: toast on every phone ("gratis worp, telt niet mee") with a coin sound, and a gold explanation badge in the thrower's settled view.
 - Witch double (D5) in the same batch as the round end (double on the final, auto-ending throw of the last player): shown as a big "Dubbel: X drinkt!" popup before the lowest-score popup. Other witch doubles stay a toast. Tested with rigged dice (crypto stub) in `/tmp/e2e/rigged.mjs`.
 
+**History polish, 10 Dec (night):**
+- History table: every column (player, 🍺 sips, 📉 lowest, 🧙 Witch, 👑 21s, 🐔 coward) is sortable; tap again to reverse (`aria-sort` on headers).
+- Editable location per saved game (📍, `location` on `HistoryEntry`, `update()` in `store/history.ts`); shown in the list too.
+
 **Step 2 (later):** stream the live throw, better per-player "reconnecting" UI, history on every phone.
 
 ## Next step

@@ -5,6 +5,11 @@ import type { DrinkReason } from '@hexxen/engine';
 const nl = {
   'app.tagline': 'De bar-variant van Mexxen',
   'home.play': 'Spelen',
+  'history.location': 'Locatie',
+  'history.addLocation': 'Locatie toevoegen',
+  'history.locationPlaceholder': 'Bijv. Café de Hoek',
+  'history.edit': 'wijzigen',
+  'history.sortHint': 'Tik op een kolom om te sorteren; nog een keer tikken draait de volgorde om.',
   'game.freeThrowToast': '32: gratis worp voor {name}! Telt niet mee.',
   'game.freeThrowExplain': '32 is een gratis worp: deze telt niet mee voor je 3 worpen. Gooi gerust opnieuw.',
   'big.witchDoubleYou': 'Dubbel: jij drinkt!',
@@ -278,6 +283,11 @@ export type Key = keyof typeof nl;
 const en: Record<Key, string> = {
   'app.tagline': 'The bar version of Mexxen',
   'home.play': 'Play',
+  'history.location': 'Location',
+  'history.addLocation': 'Add location',
+  'history.locationPlaceholder': 'E.g. The Crown pub',
+  'history.edit': 'edit',
+  'history.sortHint': 'Tap a column to sort; tap again to reverse the order.',
   'game.freeThrowToast': '32: free throw for {name}! It does not count.',
   'game.freeThrowExplain': "32 is a free throw: it doesn't count toward your 3 throws. Feel free to throw again.",
   'big.witchDoubleYou': 'Double: you drink!',
