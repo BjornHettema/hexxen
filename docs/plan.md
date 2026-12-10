@@ -26,7 +26,7 @@ Someone forgot the dice, or you want to keep stats. Hexxen on your phone:
 | Language | Dutch + English, switched with flag buttons on the home screen. |
 | v1 extras | Drink notifications (animation + screen-edge glow in the drinker's colour: all edges on the drinker's phone, the edge facing the drinker on other phones), live sip counter (can be turned off), scoreboard with toggleable parts, sound + vibration, fair-play Witch check, rules screen. |
 | Repo | `BjornHettema/hexxen`, public. |
-| Hosting | Cloudflare: Pages (app) + Worker with Durable Objects (rooms). |
+| Hosting | Cloudflare: one Worker serving the app as static assets, plus a Durable Object per room. |
 
 ## Architecture
 
@@ -34,8 +34,9 @@ Monorepo with npm workspaces:
 
 ```
 packages/engine   pure TypeScript, no DOM. All game rules. Shared by app and server.
-apps/web          Vite + React + TypeScript PWA. 3D table, UI, tracker, stats.
-apps/rooms        Cloudflare Worker + Durable Object per room (WebSockets).
+packages/room     multiplayer protocol and room logic (RoomCore), runs the engine on the server.
+apps/web          Vite + React + TypeScript PWA. 3D table, UI, history; tracker and stats planned.
+apps/worker       Cloudflare Worker (API + static assets) and the Room Durable Object (WebSockets).
 ```
 
 ### Engine (`packages/engine`)
@@ -54,10 +55,10 @@ apps/rooms        Cloudflare Worker + Durable Object per room (WebSockets).
 - Dice styles per player: v1 Standard, Casino, Stone (medieval); more later. Faces: pips or numbers.
 - Camera: seat mode (camera at the seat position of the dot, looking at the centre of the table) and top view. When passing around, the camera moves to the seat of whoever's turn it is.
 
-### Multi-device (`apps/rooms`)
+### Multi-device (`packages/room`, `apps/worker`, details in [`multiplayer.md`](multiplayer.md))
 
 - Room with short code + QR. A Durable Object holds the real game state (the engine runs there).
-- **Sharing the throw:** the thrower's phone computes the physics and records the trajectory (position + rotation per die per frame). It sends trajectory + outcome to the room. The room applies the engine and forwards. Other phones replay the trajectory from their own camera. So everyone sees exactly the same throw.
+- **Today:** the room syncs actions and results; other phones show the result dice at the thrower's seat. **Planned (roadmap M3 step 2):** the thrower's phone computes the physics and records the trajectory (position + rotation per die per frame). It sends trajectory + outcome to the room. The room applies the engine and forwards. Other phones replay the trajectory from their own camera. So everyone sees exactly the same throw.
 - Trust: group of friends, so the thrower is authoritative for the physics. Anti-cheat is not a goal.
 - Reconnecting after screen off: the room sends the full state again.
 
