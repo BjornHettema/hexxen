@@ -4,7 +4,7 @@ import { useApp } from '../store/app.ts';
 import { useData } from '../store/data.ts';
 import { useT } from '../i18n/index.ts';
 import { rollDie } from '../lib/random.ts';
-import { chime, cluck, fail, fanfare, unlockAudio } from '../lib/sound.ts';
+import { fanfare, slideWhistle, unlockAudio } from '../lib/sound.ts';
 import { hapticPreset } from '../lib/haptics.ts';
 import { DieSvg } from '../components/ui.tsx';
 import type { Finger, RollResult, ScenePhase, SeatInfo, ThrowCommand } from '../three/types.ts';
@@ -115,17 +115,22 @@ export function GameScreen({ src }: { src: GameSource }) {
         const low = e.results.find((r) => e.lowest.includes(r.playerId));
         const everyone = e.results.length > 1 && e.lowest.length === e.results.length;
         newBigs.push({ id: ++toastSeq, kind: everyone ? 'everyone' : 'lowest', ids: e.lowest, ...(low ? { score: low.score } : {}) });
+        if (settings.waterEvery > 0 && e.round % settings.waterEvery === 0) {
+          newBigs.push({ id: ++toastSeq, kind: 'water', ids: [], count: e.round });
+        }
         setLastRound(e);
       } else if (e.type === 'drink') {
         if (e.reason === 'everyoneElse') {
           newBigs.push({ id: ++toastSeq, kind: 'thirtyOne', ids: e.playerIds, ...(e.causedBy ? { causedBy: e.causedBy } : {}) });
         } else if (e.reason === 'coward' && e.playerIds.length === 1 && src.controls(e.playerIds[0]!)) {
           newBigs.push({ id: ++toastSeq, kind: 'coward', ids: e.playerIds });
+        } else if (e.reason === 'incapable' && e.playerIds.length === 1 && src.controls(e.playerIds[0]!)) {
+          newBigs.push({ id: ++toastSeq, kind: 'clumsy', ids: e.playerIds });
         } else if (e.reason !== 'witchToast' && e.reason !== 'lowest') {
           pushToast({ id: ++toastSeq, kind: 'drink', reason: e.reason, ids: e.playerIds, causedBy: e.causedBy });
         }
       } else if (e.type === 'invalidThrow') {
-        if (settings.sound) fail();
+        if (settings.sound) slideWhistle();
       } else if (e.type === 'thrown' && e.score === 21) {
         if (settings.sound) fanfare();
       } else if (e.type === 'fairPlayWarning') {
@@ -140,14 +145,9 @@ export function GameScreen({ src }: { src: GameSource }) {
     }
     if (newBigs.length) {
       setBigs((cur) => [...cur, ...newBigs]);
-      if (settings.sound) {
-        const kind = newBigs[0]!.kind;
-        if (kind === 'coward') cluck();
-        else chime(kind === 'witch' ? 'witch' : 'lowest');
-      }
       hapticPreset('big');
     }
-  }, [seq, lastEvents, pushToast, players, settings.sound, t]);
+  }, [seq, lastEvents, pushToast, players, settings.sound, settings.waterEvery, t]);
 
   const resetDice = () => {
     setInHand([true, true]);
@@ -246,7 +246,6 @@ export function GameScreen({ src }: { src: GameSource }) {
         enterTurn(src.latest(), null);
         return;
       }
-      pushToast({ id: ++toastSeq, kind: 'text', text: t('game.offTable') });
       setInHand(r.thrown);
       setPhase('hand');
       return;

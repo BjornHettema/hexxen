@@ -217,7 +217,7 @@ export function DiceRig(props: DiceRigProps) {
         h.p.set(t.x, t.y, t.z);
         h.ready = true;
       }
-      const spacing = aiming ? 0.34 : 0.32;
+      const spacing = aiming ? 0.27 : 0.26;
       target
         .copy(anchor)
         .addScaledVector(right, onlyOne ? 0 : (i === 0 ? -1 : 1) * spacing)

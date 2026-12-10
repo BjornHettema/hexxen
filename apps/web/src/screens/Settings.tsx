@@ -85,6 +85,20 @@ export function SettingsBody() {
       </div>
       <div className="card stack">
         <Switch label={t('settings.sipCounter')} checked={settings.sipCounter} onChange={(sipCounter) => updateSettings({ sipCounter })} />
+        <div className="field">
+          <span>{t('settings.water')}</span>
+          <Segmented
+            label={t('settings.water')}
+            value={String(settings.waterEvery) as '0' | '3' | '5' | '10'}
+            onChange={(v) => updateSettings({ waterEvery: Number(v) as 0 | 3 | 5 | 10 })}
+            options={[
+              { value: '0', label: t('settings.water.off') },
+              { value: '3', label: '3' },
+              { value: '5', label: '5' },
+              { value: '10', label: '10' },
+            ]}
+          />
+        </div>
         <Switch label={t('settings.sound')} checked={settings.sound} onChange={(sound) => updateSettings({ sound })} />
         <Switch label={t('settings.haptics')} checked={settings.haptics} onChange={(haptics) => updateSettings({ haptics })} />
         <p className="muted small" style={{ margin: 0 }}>

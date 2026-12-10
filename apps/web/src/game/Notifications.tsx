@@ -6,6 +6,7 @@ import { useData } from '../store/data.ts';
 import { arrowAngle } from './direction.ts';
 import type { PlayerLook } from './players.ts';
 import { WitchArt } from './WitchArt.tsx';
+import { cluck, drip, glug, party, witchy } from '../lib/sound.ts';
 
 export type Toast =
   | { id: number; kind: 'drink'; reason: DrinkReason; ids: string[]; causedBy: string | null }
@@ -13,9 +14,10 @@ export type Toast =
 
 export interface Big {
   id: number;
-  kind: 'witch' | 'lowest' | 'everyone' | 'thirtyOne' | 'coward';
+  kind: 'witch' | 'lowest' | 'everyone' | 'thirtyOne' | 'coward' | 'clumsy' | 'water';
   ids: string[];
   score?: number;
+  count?: number;
   causedBy?: string;
 }
 
@@ -79,7 +81,17 @@ export function Toasts({ toasts, ctx }: { toasts: Toast[]; ctx: Ctx }) {
 export function BigMoment({ big, ctx, onDone }: { big: Big; ctx: Ctx; onDone: () => void }) {
   const t = useT();
   const lang = useData((s) => s.settings.lang);
+  const sound = useData((s) => s.settings.sound);
   const [ready, setReady] = useState(false);
+
+  useEffect(() => {
+    if (!sound) return;
+    if (big.kind === 'witch') witchy();
+    else if (big.kind === 'lowest' || big.kind === 'everyone') glug();
+    else if (big.kind === 'thirtyOne') party();
+    else if (big.kind === 'coward') cluck();
+    else if (big.kind === 'water') drip();
+  }, [big.id]);
 
   useEffect(() => {
     setReady(false);
@@ -99,6 +111,12 @@ export function BigMoment({ big, ctx, onDone }: { big: Big; ctx: Ctx; onDone: ()
     const thrower = big.causedBy ? (ctx.players[big.causedBy]?.name ?? '') : '';
     title = t('big.thirtyOneTitle');
     sub = big.causedBy === ctx.viewerId ? t('big.thirtyOneYou') : t('big.thirtyOneSub', { name: thrower });
+  } else if (big.kind === 'clumsy') {
+    title = isViewer ? t('big.clumsyYou') : t('big.clumsyTitle', { name: names[0] ?? '' });
+    sub = t('big.clumsySub');
+  } else if (big.kind === 'water') {
+    title = t('big.waterTitle');
+    sub = t('big.waterSub', { n: big.count ?? 0 });
   } else if (big.kind === 'coward') {
     title = isViewer ? t('big.cowardYou') : t('big.cowardTitle', { name: names[0] ?? '' });
     sub = t('big.cowardSub');
@@ -123,6 +141,14 @@ export function BigMoment({ big, ctx, onDone }: { big: Big; ctx: Ctx; onDone: ()
           <div className="burst" aria-hidden="true">
             🍻
           </div>
+        ) : big.kind === 'clumsy' ? (
+          <div className="burst" aria-hidden="true">
+            🙈
+          </div>
+        ) : big.kind === 'water' ? (
+          <div className="burst" aria-hidden="true">
+            💧
+          </div>
         ) : big.kind === 'coward' ? (
           <div className="burst" aria-hidden="true">
             🐔
@@ -141,7 +167,7 @@ export function BigMoment({ big, ctx, onDone }: { big: Big; ctx: Ctx; onDone: ()
         <div className="big-actions">
           {ready && (
             <button type="button" className="btn primary big" onClick={onDone} autoFocus>
-              {big.kind === 'lowest' || big.kind === 'coward' ? t('big.continue') : t('big.cheers')}
+              {big.kind === 'water' ? t('big.waterOk') : big.kind === 'lowest' || big.kind === 'coward' || big.kind === 'clumsy' ? t('big.continue') : t('big.cheers')}
             </button>
           )}
         </div>

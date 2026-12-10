@@ -41,6 +41,7 @@ export interface Settings {
   quality: Quality;
   scoreboard: ScoreboardSettings;
   sipCounter: boolean;
+  waterEvery: 0 | 3 | 5 | 10;
   sound: boolean;
   haptics: boolean;
   swipeMode: 'assisted' | 'physics';

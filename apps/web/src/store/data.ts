@@ -13,6 +13,7 @@ export const DEFAULT_SETTINGS: Settings = {
   sipCounter: true,
   sound: true,
   haptics: true,
+  waterEvery: 5,
   swipeMode: 'assisted',
   selectMode: 'keep',
   devOptions: false,

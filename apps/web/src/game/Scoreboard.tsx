@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { GameState } from '@hexxen/engine';
+import { rankValue, type GameState } from '@hexxen/engine';
 import type { ScoreboardSettings } from '../lib/types.ts';
 import { useT } from '../i18n/index.ts';
 import type { PlayerLook } from './players.ts';
@@ -25,6 +25,8 @@ export function Scoreboard({
   const turn = round?.turn;
   const roundNo = round?.number ?? state.completedRounds;
   const [open, setOpen] = useState(false);
+  const lowestRank = round?.results.length ? Math.min(...round.results.map((r) => rankValue(r.score))) : null;
+  const lowest = lowestRank === null ? [] : round!.results.filter((r) => rankValue(r.score) === lowestRank);
   const foldable = order.length > 3;
   let shown = order;
   if (foldable && !open) {
@@ -70,6 +72,18 @@ export function Scoreboard({
         <button type="button" className="sb-fold" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
           {open ? t('game.sbLess') : t('game.sbAll', { n: order.length })}
         </button>
+      )}
+      {sb.scores && lowest.length > 0 && (
+        <div className="sb-lowest small">
+          <span className="muted">{t('game.sbLowest')}</span>
+          {lowest.map((r) => (
+            <span key={r.playerId} className="sb-lowest-who">
+              <span className="dot" aria-hidden="true" style={{ background: players[r.playerId]?.color ?? '#999' }} />
+              {players[r.playerId]?.name ?? r.playerId}
+            </span>
+          ))}
+          <strong className="sb-lowest-score">{lowest[0]!.score}</strong>
+        </div>
       )}
       {sb.throws && turn && (
         <div className="turn-info small">
