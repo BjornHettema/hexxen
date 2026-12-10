@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { useApp } from '../store/app.ts';
 import { useData } from '../store/data.ts';
 import { useT } from '../i18n/index.ts';
@@ -7,6 +8,11 @@ export function PlayChoice() {
   const t = useT();
   const { go, setDraftPlayers, setDraftTable } = useApp();
   const lastSetup = useData((s) => s.lastSetup);
+  const quality = useData((s) => s.settings.quality);
+
+  useEffect(() => {
+    if (quality !== 'off') void import('../three/Scene.tsx');
+  }, [quality]);
 
   const single = () => {
     setDraftPlayers(lastSetup?.profileIds ?? []);

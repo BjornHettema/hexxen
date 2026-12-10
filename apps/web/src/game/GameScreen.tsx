@@ -5,8 +5,9 @@ import { useData } from '../store/data.ts';
 import { useT } from '../i18n/index.ts';
 import { rollDie } from '../lib/random.ts';
 import { coin, fanfare, slideWhistle, unlockAudio } from '../lib/sound.ts';
+import { feedFor, type FeedSound } from './eventFeed.ts';
+import { DiceChips, ThrowRing, TopViewIcon } from './HudParts.tsx';
 import { hapticPreset } from '../lib/haptics.ts';
-import { DieSvg } from '../components/ui.tsx';
 import type { Finger, RollResult, ScenePhase, SeatInfo, ThrowCommand } from '../three/types.ts';
 import { Scoreboard } from './Scoreboard.tsx';
 import { BigMoment, EdgeGlows, Toasts, type Big, type Toast } from './Notifications.tsx';
@@ -25,6 +26,8 @@ type RoundEnded = Extract<GameEvent, { type: 'roundEnded' }>;
 const OWN_PHASES = new Set<Phase>(['pass', 'hand', 'rolling', 'settled', 'turnDone']);
 
 let toastSeq = 0;
+
+const SOUNDS: Record<FeedSound, () => void> = { coin, fanfare, slideWhistle };
 
 function turnKey(s: GameState | null): string {
   if (!s) return 'none';
@@ -71,7 +74,7 @@ export function GameScreen({ src }: { src: GameSource }) {
     if (!src.online && !state) go('home');
   }, [src.online, state, go]);
 
-  const sips = sipsByPlayer(events);
+  const sips = useMemo(() => sipsByPlayer(events), [events]);
   const current = state?.round?.turn.playerId ?? null;
   const ownTurn = !!current && src.controls(current) && OWN_PHASES.has(phase);
   const meSeated = !!src.me && !!state?.players[src.me] && state.players[src.me]!.status !== 'absent';
@@ -84,18 +87,21 @@ export function GameScreen({ src }: { src: GameSource }) {
       '');
   const viewer = players[viewerId];
 
-  const seats: SeatInfo[] =
-    state && table
-      ? state.seatOrder
-          .filter((id) => state.players[id]?.status !== 'absent')
-          .map((id) => ({
-            id,
-            name: players[id]?.name ?? id,
-            color: players[id]?.color ?? '#999',
-            t: table.seats[id] ?? 0,
-            isWitch: state.witch?.playerId === id,
-          }))
-      : [];
+  const seats: SeatInfo[] = useMemo(
+    () =>
+      state && table
+        ? state.seatOrder
+            .filter((id) => state.players[id]?.status !== 'absent')
+            .map((id) => ({
+              id,
+              name: players[id]?.name ?? id,
+              color: players[id]?.color ?? '#999',
+              t: table.seats[id] ?? 0,
+              isWitch: state.witch?.playerId === id,
+            }))
+        : [],
+    [state, table, players],
+  );
 
   const pushToast = useCallback((toast: Toast) => {
     setToasts((cur) => [...cur.slice(-3), toast]);
@@ -107,50 +113,18 @@ export function GameScreen({ src }: { src: GameSource }) {
   useEffect(() => {
     if (seq === seenSeq.current) return;
     seenSeq.current = seq;
-    const newBigs: Big[] = [];
-    const endsRound = lastEvents.some((e) => e.type === 'roundEnded');
-    for (const e of lastEvents) {
-      if (e.type === 'witchAppointed') {
-        newBigs.push({ id: ++toastSeq, kind: 'witch', ids: [e.playerId] });
-      } else if (e.type === 'roundEnded') {
-        const low = e.results.find((r) => e.lowest.includes(r.playerId));
-        const everyone = e.results.length > 1 && e.lowest.length === e.results.length;
-        newBigs.push({ id: ++toastSeq, kind: everyone ? 'everyone' : 'lowest', ids: e.lowest, ...(low ? { score: low.score } : {}) });
-        if (settings.waterEvery > 0 && e.round % settings.waterEvery === 0) {
-          newBigs.push({ id: ++toastSeq, kind: 'water', ids: [], count: e.round });
-        }
-        setLastRound(e);
-      } else if (e.type === 'drink') {
-        if (e.reason === 'everyoneElse') {
-          newBigs.push({ id: ++toastSeq, kind: 'thirtyOne', ids: e.playerIds, ...(e.causedBy ? { causedBy: e.causedBy } : {}) });
-        } else if (e.reason === 'witchDouble' && endsRound) {
-          newBigs.push({ id: ++toastSeq, kind: 'witchDouble', ids: e.playerIds, ...(e.causedBy ? { causedBy: e.causedBy } : {}) });
-        } else if (e.reason === 'coward' && e.playerIds.length === 1 && src.controls(e.playerIds[0]!)) {
-          newBigs.push({ id: ++toastSeq, kind: 'coward', ids: e.playerIds });
-        } else if (e.reason === 'incapable' && e.playerIds.length === 1 && src.controls(e.playerIds[0]!)) {
-          newBigs.push({ id: ++toastSeq, kind: 'clumsy', ids: e.playerIds });
-        } else if (e.reason !== 'witchToast' && e.reason !== 'lowest') {
-          pushToast({ id: ++toastSeq, kind: 'drink', reason: e.reason, ids: e.playerIds, causedBy: e.causedBy });
-        }
-      } else if (e.type === 'freeThrow') {
-        if (settings.sound) coin();
-        pushToast({ id: ++toastSeq, kind: 'text', text: t('game.freeThrowToast', { name: nameOf(e.playerId) }) });
-      } else if (e.type === 'invalidThrow') {
-        if (settings.sound) slideWhistle();
-      } else if (e.type === 'thrown' && e.score === 21) {
-        if (settings.sound) fanfare();
-      } else if (e.type === 'fairPlayWarning') {
-        pushToast({ id: ++toastSeq, kind: 'text', text: t('fair.warning', { name: nameOf(e.playerId), n: e.roundsAsWitch }) });
-      } else if (src.online && e.type === 'turnSkipped') {
-        pushToast({ id: ++toastSeq, kind: 'text', text: t('online.skipped', { name: nameOf(e.playerId) }) });
-      } else if (src.online && e.type === 'playerQuit') {
-        pushToast({ id: ++toastSeq, kind: 'text', text: t('online.left', { name: nameOf(e.playerId) }) });
-      } else if (src.online && e.type === 'playerAdded') {
-        pushToast({ id: ++toastSeq, kind: 'text', text: t('online.joinedLate', { name: nameOf(e.playerId) }) });
-      }
+    const feed = feedFor(lastEvents, { online: src.online, waterEvery: settings.waterEvery, controls: src.controls });
+    if (feed.lastRound) setLastRound(feed.lastRound);
+    if (settings.sound) feed.sounds.forEach((name) => SOUNDS[name]());
+    for (const x of feed.toasts) {
+      pushToast(
+        x.kind === 'drink'
+          ? { ...x, id: ++toastSeq }
+          : { id: ++toastSeq, kind: 'text', text: t(x.key, { name: nameOf(x.playerId), ...(x.n !== undefined ? { n: x.n } : {}) }) },
+      );
     }
-    if (newBigs.length) {
-      setBigs((cur) => [...cur, ...newBigs]);
+    if (feed.bigs.length) {
+      setBigs((cur) => [...cur, ...feed.bigs.map((big) => ({ ...big, id: ++toastSeq }))]);
       hapticPreset('big');
     }
   }, [seq, lastEvents, pushToast, players, settings.sound, settings.waterEvery, t]);
@@ -630,85 +604,6 @@ export function GameScreen({ src }: { src: GameSource }) {
               }
         }
       />
-    </div>
-  );
-}
-
-function TopViewIcon() {
-  return (
-    <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">
-      <circle cx="12" cy="12" r="5.5" fill="none" stroke="currentColor" strokeWidth="2" />
-      <rect x="10" y="1.5" width="4" height="3.2" rx="1" fill="currentColor" />
-      <rect x="10" y="19.3" width="4" height="3.2" rx="1" fill="currentColor" />
-      <rect x="1.5" y="10" width="3.2" height="4" rx="1" fill="currentColor" />
-      <rect x="19.3" y="10" width="3.2" height="4" rx="1" fill="currentColor" />
-      <rect x="9.6" y="9.6" width="2.2" height="2.2" rx="0.5" fill="currentColor" />
-      <rect x="12.4" y="12.4" width="2.2" height="2.2" rx="0.5" fill="currentColor" />
-    </svg>
-  );
-}
-
-function ThrowRing({ n, label }: { n: number; label: string }) {
-  const r = 16;
-  const c = 2 * Math.PI * r;
-  const seg = c / 3;
-  const gap = 4;
-  return (
-    <div className="throw-ring" role="img" aria-label={label}>
-      <svg viewBox="0 0 40 40" width="44" height="44" aria-hidden="true">
-        {[0, 1, 2].map((i) => (
-          <circle
-            key={i}
-            cx="20"
-            cy="20"
-            r={r}
-            fill="none"
-            strokeWidth="4"
-            strokeLinecap="round"
-            className={i < n ? 'on' : 'off'}
-            strokeDasharray={`${seg - gap} ${c - seg + gap}`}
-            strokeDashoffset={-(i * seg) + c / 4 - gap / 2}
-          />
-        ))}
-      </svg>
-      <span>
-        {n}/3
-      </span>
-    </div>
-  );
-}
-
-function DiceChips({
-  values,
-  look,
-  selected,
-  held,
-  small,
-  onToggle,
-}: {
-  values: [DieFace, DieFace];
-  look: { diceStyle: 'standard' | 'casino' | 'stone'; pipStyle: 'pips' | 'numbers' };
-  selected: [boolean, boolean];
-  held?: [boolean, boolean];
-  small?: boolean;
-  onToggle?: (i: 0 | 1) => void;
-}) {
-  const t = useT();
-  return (
-    <div className="dice-chips" role="group" aria-label={t('game.reroll')}>
-      {([0, 1] as const).map((i) => (
-        <button
-          key={i}
-          type="button"
-          className={`die-chip ${held?.[i] ? 'held' : ''}`}
-          aria-pressed={selected[i]}
-          aria-label={String(values[i])}
-          disabled={!onToggle}
-          onClick={() => onToggle?.(i)}
-        >
-          <DieSvg value={values[i]} style={look.diceStyle} pips={look.pipStyle} size={small ? 40 : 64} />
-        </button>
-      ))}
     </div>
   );
 }

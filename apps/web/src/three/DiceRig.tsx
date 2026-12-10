@@ -282,8 +282,10 @@ export function DiceRig(props: DiceRigProps) {
       ([0, 1] as const).forEach((i) => {
         const b = bodies[i].current;
         if (!b || !r.thrown[i]) return;
-        const lv = Math.hypot(b.linvel().x, b.linvel().y, b.linvel().z);
-        const av = Math.hypot(b.angvel().x, b.angvel().y, b.angvel().z);
+        const v = b.linvel();
+        const w = b.angvel();
+        const lv = Math.hypot(v.x, v.y, v.z);
+        const av = Math.hypot(w.x, w.y, w.z);
         if (lv > STILL_LIN || av > STILL_ANG) allStill = false;
         if (lv > LOOSE_LIN || av > LOOSE_ANG) allLoose = false;
         const pos = b.translation();

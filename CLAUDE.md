@@ -23,12 +23,14 @@ Phone app (PWA) for the drinking game Hexxen: digital 3D dice on a shared table,
 - Engine state is serializable data. Actions in, state + events out.
 - UI text always goes through i18n (NL + EN), never hardcoded.
 - Small commits, clear messages.
+- Unused locals and parameters fail the typecheck (`noUnusedLocals`, `noUnusedParameters` in `tsconfig.base.json`).
+- Game-event → popup/toast/sound mapping lives in `apps/web/src/game/eventFeed.ts` (pure, tested in `apps/web/test`). Keep `GameScreen` free of that logic.
 
 ## Checks before pushing
 
 ```bash
 npm run typecheck
-npm test
+npm test            # engine, room and web (eventFeed) tests
 cd apps/web && npx vite build
 ```
 

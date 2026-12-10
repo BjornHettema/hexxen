@@ -101,6 +101,15 @@ _Last updated: 10 Dec 2026 (evening)_
 - Top-view camera button: SVG of a table seen from above (`TopViewIcon`), chair emoji for back to seat.
 - Throw count moved out of the scoreboard into a small ring under the camera button (`ThrowRing`, 1/3–3/3), toggled by the "Worpteller" setting (now outside the scoreboard group). Hold info dropped from the HUD.
 
+**Cleanup and optimization sweep, 10 Dec (night):**
+- Removed dead code: unused engine helper `roundParticipants`, web `evenSeats`, 13 unused translation keys, unused CSS (`.turn-info`, duplicate scoreboard and reduced-motion rules).
+- `noUnusedLocals` / `noUnusedParameters` on for every package.
+- `GameScreen` split: event → popup/toast/sound mapping moved to `game/eventFeed.ts` (6 vitest tests in `apps/web/test`), HUD pieces (`DiceChips`, `TopViewIcon`, `ThrowRing`) to `game/HudParts.tsx`.
+- `lib/sound.ts`: one `voice()` helper replaces repeated oscillator code (same sound parameters).
+- Performance: memoized seats and sip totals in `GameScreen`; physics velocity read once per die per frame; online, lobby and history screens lazy-loaded (main chunk 368 → 344 kB); 3D bundle prefetched on the play-choice screen.
+- `@hexxen/engine` declared as a web dependency (it was only resolved through hoisting).
+- Not done (bigger changes, would need a decision): full snapshots are broadcast on every action (could become deltas); Rapier's inlined wasm dominates the 3D chunk (1.86 MB gzip).
+
 **Step 2 (later):** stream the live throw, better per-player "reconnecting" UI, history on every phone.
 
 ## Next step

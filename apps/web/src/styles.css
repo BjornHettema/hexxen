@@ -536,14 +536,13 @@ dialog:modal {
 
 .scoreboard li {
   display: grid;
-  grid-template-columns: 12px 1fr auto auto;
+  grid-template-columns: 10px 12px 1fr auto auto;
   align-items: center;
   gap: 8px;
   padding: 2px 0;
 }
 
 .scoreboard li.current {
-  font-weight: 700;
   color: var(--gold-2);
 }
 
@@ -564,14 +563,7 @@ dialog:modal {
   text-align: right;
 }
 
-.scoreboard .turn-info {
-  border-top: 1px solid var(--line);
-  margin-top: 4px;
-  padding-top: 4px;
-  color: var(--muted);
-}
-
-.hud-right {
+.scoreboard .hud-right {
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -1120,12 +1112,6 @@ dialog:modal {
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .edge-glow {
-    animation: none;
-  }
-}
-
 .lang-flags {
   display: flex;
   justify-content: flex-end;
@@ -1250,14 +1236,6 @@ dialog:modal {
   clip: rect(0 0 0 0);
   white-space: nowrap;
   border: 0;
-}
-
-.scoreboard li {
-  grid-template-columns: 10px 12px 1fr auto auto;
-}
-
-.scoreboard li.current {
-  font-weight: inherit;
 }
 
 .turn-mark {

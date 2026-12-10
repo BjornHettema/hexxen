@@ -92,12 +92,6 @@ export function chairCenter(table: TableConfig, t: number): { x: number; y: numb
   return { x: p.x + p.nx * off, y: p.y + p.ny * off, angle: (Math.atan2(p.ny, p.nx) * 180) / Math.PI };
 }
 
-export function evenSeats(ids: string[]): Record<string, number> {
-  const seats: Record<string, number> = {};
-  ids.forEach((id, i) => (seats[id] = i / ids.length));
-  return seats;
-}
-
 export function fillSeats(existing: Record<string, number>, ids: string[]): Record<string, number> {
   const seats: Record<string, number> = {};
   for (const id of ids) if (existing[id] !== undefined) seats[id] = existing[id]!;

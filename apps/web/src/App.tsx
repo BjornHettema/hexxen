@@ -1,6 +1,6 @@
-import { useEffect } from 'react';
+import { lazy, Suspense, useEffect, type ReactNode } from 'react';
 import { CODE_PATTERN } from '@hexxen/room';
-import { useApp } from './store/app.ts';
+import { useApp, type Screen } from './store/app.ts';
 import { useData } from './store/data.ts';
 import { useGame } from './store/game.ts';
 import { useOnline } from './store/online.ts';
@@ -10,13 +10,14 @@ import { SetupPlayers } from './screens/SetupPlayers.tsx';
 import { SetupTable } from './screens/SetupTable.tsx';
 import { SettingsScreen } from './screens/Settings.tsx';
 import { Rules } from './screens/Rules.tsx';
-import { OnlineHome } from './screens/OnlineHome.tsx';
-import { Lobby } from './screens/Lobby.tsx';
 import { PlayChoice } from './screens/PlayChoice.tsx';
-import { History } from './screens/History.tsx';
 import { useHistory } from './store/history.ts';
 import { GameScreen } from './game/GameScreen.tsx';
 import { useLocalSource, useOnlineSource } from './game/source.ts';
+
+const OnlineHome = lazy(() => import('./screens/OnlineHome.tsx').then((m) => ({ default: m.OnlineHome })));
+const Lobby = lazy(() => import('./screens/Lobby.tsx').then((m) => ({ default: m.Lobby })));
+const History = lazy(() => import('./screens/History.tsx').then((m) => ({ default: m.History })));
 
 function LocalGame() {
   return <GameScreen src={useLocalSource()} />;
@@ -79,6 +80,10 @@ export function App() {
 
   if (!loaded) return null;
 
+  return <Suspense fallback={null}>{renderScreen(screen)}</Suspense>;
+}
+
+function renderScreen(screen: Screen): ReactNode {
   switch (screen) {
     case 'profiles':
       return <Profiles />;

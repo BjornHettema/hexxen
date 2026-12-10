@@ -10,139 +10,129 @@ export function unlockAudio(): void {
   if (ctx.state === 'suspended') void ctx.resume();
 }
 
+function running(): AudioContext | null {
+  return ctx && ctx.state === 'running' ? ctx : null;
+}
+
+interface Voice {
+  type: OscillatorType;
+  t0: number;
+  freq: number;
+  dur: number;
+  peak: number;
+  to?: number;
+  glide?: number;
+  attack?: number;
+  hold?: number;
+  detune?: number;
+  filter?: { type: BiquadFilterType; freq: number; q?: number };
+  tail?: number;
+}
+
+function voice(ac: AudioContext, v: Voice): OscillatorNode {
+  const o = ac.createOscillator();
+  o.type = v.type;
+  o.frequency.setValueAtTime(v.freq, v.t0);
+  if (v.to) o.frequency.exponentialRampToValueAtTime(v.to, v.t0 + (v.glide ?? v.dur));
+  if (v.detune) o.detune.value = v.detune;
+  const g = ac.createGain();
+  g.gain.setValueAtTime(0.0001, v.t0);
+  g.gain.exponentialRampToValueAtTime(v.peak, v.t0 + (v.attack ?? 0.01));
+  if (v.hold !== undefined) g.gain.setValueAtTime(v.peak, v.t0 + v.hold);
+  g.gain.exponentialRampToValueAtTime(0.0001, v.t0 + v.dur);
+  let out: AudioNode = o;
+  if (v.filter) {
+    const f = ac.createBiquadFilter();
+    f.type = v.filter.type;
+    f.frequency.value = v.filter.freq;
+    if (v.filter.q !== undefined) f.Q.value = v.filter.q;
+    out = out.connect(f);
+  }
+  out.connect(g).connect(ac.destination);
+  o.start(v.t0);
+  o.stop(v.t0 + v.dur + (v.tail ?? 0.03));
+  return o;
+}
+
+function tone(ac: AudioContext, freq: number, t0: number, dur: number, peak: number, type: OscillatorType, lowpass = 0): void {
+  voice(ac, {
+    type,
+    t0,
+    freq,
+    dur,
+    peak,
+    attack: 0.015,
+    hold: dur * 0.7,
+    tail: 0.05,
+    ...(lowpass ? { filter: { type: 'lowpass', freq: lowpass } } : {}),
+  });
+}
+
 export function clack(volume: number): void {
-  if (!ctx || ctx.state !== 'running') return;
-  const now = ctx.currentTime;
+  const ac = running();
+  if (!ac) return;
+  const now = ac.currentTime;
   if (now - last < 0.03) return;
   last = now;
   const v = Math.min(1, Math.max(0.05, volume));
-  const len = 0.05;
-  const buf = ctx.createBuffer(1, Math.floor(ctx.sampleRate * len), ctx.sampleRate);
+  const buf = ac.createBuffer(1, Math.floor(ac.sampleRate * 0.05), ac.sampleRate);
   const data = buf.getChannelData(0);
   for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / data.length, 6);
-  const src = ctx.createBufferSource();
+  const src = ac.createBufferSource();
   src.buffer = buf;
-  const bp = ctx.createBiquadFilter();
+  const bp = ac.createBiquadFilter();
   bp.type = 'bandpass';
   bp.frequency.value = 1800 + Math.random() * 1600;
   bp.Q.value = 3;
-  const gain = ctx.createGain();
+  const gain = ac.createGain();
   gain.gain.value = v * 0.9;
-  src.connect(bp).connect(gain).connect(ctx.destination);
+  src.connect(bp).connect(gain).connect(ac.destination);
   src.start(now);
 }
 
 export function slideWhistle(): void {
-  if (!ctx || ctx.state !== 'running') return;
-  const ac = ctx;
+  const ac = running();
+  if (!ac) return;
   const now = ac.currentTime;
-  const o = ac.createOscillator();
-  o.type = 'sine';
-  o.frequency.setValueAtTime(1500, now);
-  o.frequency.exponentialRampToValueAtTime(260, now + 0.55);
-  const g = ac.createGain();
-  g.gain.setValueAtTime(0.0001, now);
-  g.gain.exponentialRampToValueAtTime(0.2, now + 0.03);
-  g.gain.setValueAtTime(0.2, now + 0.45);
-  g.gain.exponentialRampToValueAtTime(0.0001, now + 0.58);
-  o.connect(g).connect(ac.destination);
-  o.start(now);
-  o.stop(now + 0.6);
-  const t1 = now + 0.62;
-  const thud = ac.createOscillator();
-  thud.type = 'sine';
-  thud.frequency.setValueAtTime(140, t1);
-  thud.frequency.exponentialRampToValueAtTime(55, t1 + 0.18);
-  const tg = ac.createGain();
-  tg.gain.setValueAtTime(0.0001, t1);
-  tg.gain.exponentialRampToValueAtTime(0.35, t1 + 0.01);
-  tg.gain.exponentialRampToValueAtTime(0.0001, t1 + 0.22);
-  thud.connect(tg).connect(ac.destination);
-  thud.start(t1);
-  thud.stop(t1 + 0.25);
-}
-
-function tone(
-  ac: AudioContext,
-  freq: number,
-  t0: number,
-  dur: number,
-  peak: number,
-  type: OscillatorType,
-  lowpass = 0,
-): OscillatorNode {
-  const o = ac.createOscillator();
-  o.type = type;
-  o.frequency.setValueAtTime(freq, t0);
-  const g = ac.createGain();
-  g.gain.setValueAtTime(0.0001, t0);
-  g.gain.exponentialRampToValueAtTime(peak, t0 + 0.015);
-  g.gain.setValueAtTime(peak, t0 + dur * 0.7);
-  g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-  if (lowpass) {
-    const lp = ac.createBiquadFilter();
-    lp.type = 'lowpass';
-    lp.frequency.value = lowpass;
-    o.connect(lp).connect(g);
-  } else {
-    o.connect(g);
-  }
-  g.connect(ac.destination);
-  o.start(t0);
-  o.stop(t0 + dur + 0.05);
-  return o;
+  voice(ac, { type: 'sine', t0: now, freq: 1500, to: 260, glide: 0.55, dur: 0.58, peak: 0.2, attack: 0.03, hold: 0.45 });
+  voice(ac, { type: 'sine', t0: now + 0.62, freq: 140, to: 55, glide: 0.18, dur: 0.22, peak: 0.35 });
 }
 
 export function witchy(): void {
-  if (!ctx || ctx.state !== 'running') return;
-  const ac = ctx;
+  const ac = running();
+  if (!ac) return;
   const now = ac.currentTime;
   tone(ac, 110, now, 1.3, 0.06, 'triangle');
   tone(ac, 116.5, now, 1.3, 0.06, 'triangle');
-  const glide = ac.createOscillator();
-  glide.type = 'sine';
-  glide.frequency.setValueAtTime(988, now);
-  glide.frequency.exponentialRampToValueAtTime(415, now + 1.1);
+  const glide = voice(ac, { type: 'sine', t0: now, freq: 988, to: 415, glide: 1.1, dur: 1.2, peak: 0.12, attack: 0.12, hold: 0.9, tail: 0.05 });
   const lfo = ac.createOscillator();
   const depth = ac.createGain();
   lfo.frequency.value = 7;
   depth.gain.value = 28;
   lfo.connect(depth).connect(glide.frequency);
-  const gg = ac.createGain();
-  gg.gain.setValueAtTime(0.0001, now);
-  gg.gain.exponentialRampToValueAtTime(0.12, now + 0.12);
-  gg.gain.setValueAtTime(0.12, now + 0.9);
-  gg.gain.exponentialRampToValueAtTime(0.0001, now + 1.2);
-  glide.connect(gg).connect(ac.destination);
-  glide.start(now);
   lfo.start(now);
-  glide.stop(now + 1.25);
   lfo.stop(now + 1.25);
-  [0, 1, 2, 3, 4, 5].forEach((i) => {
-    const t0 = now + 0.55 + i * 0.085;
-    const o = ac.createOscillator();
-    o.type = 'sawtooth';
-    o.frequency.setValueAtTime(560 + i * 45, t0);
-    o.frequency.exponentialRampToValueAtTime(430 + i * 40, t0 + 0.06);
-    const bp = ac.createBiquadFilter();
-    bp.type = 'bandpass';
-    bp.frequency.value = 1500;
-    bp.Q.value = 4;
-    const g = ac.createGain();
-    g.gain.setValueAtTime(0.0001, t0);
-    g.gain.exponentialRampToValueAtTime(0.16, t0 + 0.008);
-    g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.065);
-    o.connect(bp).connect(g).connect(ac.destination);
-    o.start(t0);
-    o.stop(t0 + 0.08);
-  });
+  for (let i = 0; i < 6; i++) {
+    voice(ac, {
+      type: 'sawtooth',
+      t0: now + 0.55 + i * 0.085,
+      freq: 560 + i * 45,
+      to: 430 + i * 40,
+      glide: 0.06,
+      dur: 0.065,
+      peak: 0.16,
+      attack: 0.008,
+      filter: { type: 'bandpass', freq: 1500, q: 4 },
+      tail: 0.015,
+    });
+  }
 }
 
 export function party(): void {
-  if (!ctx || ctx.state !== 'running') return;
-  const ac = ctx;
+  const ac = running();
+  if (!ac) return;
   const now = ac.currentTime;
-  const seq: [number, number, number][] = [
+  const melody: [number, number, number][] = [
     [392, 0, 0.1],
     [523, 0.1, 0.1],
     [659, 0.2, 0.1],
@@ -151,7 +141,7 @@ export function party(): void {
     [784, 0.58, 0.1],
     [1047, 0.68, 0.38],
   ];
-  for (const [f, at, dur] of seq) tone(ac, f, now + at, dur, 0.1, 'square', 2600);
+  for (const [f, at, dur] of melody) tone(ac, f, now + at, dur, 0.1, 'square', 2600);
   for (const [f, at] of [
     [196, 0],
     [262, 0.3],
@@ -161,8 +151,8 @@ export function party(): void {
 }
 
 export function drinkTune(): void {
-  if (!ctx || ctx.state !== 'running') return;
-  const ac = ctx;
+  const ac = running();
+  if (!ac) return;
   const now = ac.currentTime;
   const notes: [number, number, number][] = [
     [784, 0, 0.16],
@@ -172,91 +162,57 @@ export function drinkTune(): void {
     [392, 0.54, 0.42],
   ];
   for (const [f, at, dur] of notes) {
-    const t0 = now + at;
-    for (const [mult, peak] of [
-      [1, 0.2],
-      [4, 0.035],
-    ] as const) {
-      const o = ac.createOscillator();
-      o.type = 'sine';
-      o.frequency.value = f * mult;
-      const g = ac.createGain();
-      g.gain.setValueAtTime(0.0001, t0);
-      g.gain.exponentialRampToValueAtTime(peak, t0 + 0.006);
-      g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-      o.connect(g).connect(ac.destination);
-      o.start(t0);
-      o.stop(t0 + dur + 0.02);
-    }
+    voice(ac, { type: 'sine', t0: now + at, freq: f, dur, peak: 0.2, attack: 0.006, tail: 0.02 });
+    voice(ac, { type: 'sine', t0: now + at, freq: f * 4, dur, peak: 0.035, attack: 0.006, tail: 0.02 });
   }
 }
 
 export function drip(): void {
-  if (!ctx || ctx.state !== 'running') return;
-  const ac = ctx;
+  const ac = running();
+  if (!ac) return;
   const now = ac.currentTime;
   [0, 0.28].forEach((at, i) => {
-    const t0 = now + at;
-    const o = ac.createOscillator();
-    o.type = 'sine';
-    o.frequency.setValueAtTime(700 + i * 150, t0);
-    o.frequency.exponentialRampToValueAtTime(1500 + i * 250, t0 + 0.07);
-    const g = ac.createGain();
-    g.gain.setValueAtTime(0.0001, t0);
-    g.gain.exponentialRampToValueAtTime(0.22, t0 + 0.01);
-    g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.16);
-    o.connect(g).connect(ac.destination);
-    o.start(t0);
-    o.stop(t0 + 0.18);
+    voice(ac, { type: 'sine', t0: now + at, freq: 700 + i * 150, to: 1500 + i * 250, glide: 0.07, dur: 0.16, peak: 0.22, tail: 0.02 });
   });
 }
 
 export function cluck(): void {
-  if (!ctx || ctx.state !== 'running') return;
-  const ac = ctx;
+  const ac = running();
+  if (!ac) return;
   const now = ac.currentTime;
-  const blip = (t0: number, from: number, to: number, dur: number, peak: number, type: OscillatorType) => {
-    const o = ac.createOscillator();
-    o.type = type;
-    o.frequency.setValueAtTime(from, t0);
-    o.frequency.exponentialRampToValueAtTime(to, t0 + dur);
-    const bp = ac.createBiquadFilter();
-    bp.type = 'bandpass';
-    bp.frequency.value = 1300;
-    bp.Q.value = 3;
-    const g = ac.createGain();
-    g.gain.setValueAtTime(0.0001, t0);
-    g.gain.exponentialRampToValueAtTime(peak, t0 + 0.008);
-    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-    o.connect(bp).connect(g).connect(ac.destination);
-    o.start(t0);
-    o.stop(t0 + dur + 0.02);
-  };
-  blip(now, 1300, 650, 0.07, 0.22, 'square');
-  blip(now + 0.12, 1250, 620, 0.07, 0.2, 'square');
-  blip(now + 0.24, 1350, 640, 0.07, 0.2, 'square');
+  const blip = (at: number, from: number, to: number, peak: number) =>
+    voice(ac, {
+      type: 'square',
+      t0: now + at,
+      freq: from,
+      to,
+      dur: 0.07,
+      peak,
+      attack: 0.008,
+      filter: { type: 'bandpass', freq: 1300, q: 3 },
+      tail: 0.02,
+    });
+  blip(0, 1300, 650, 0.22);
+  blip(0.12, 1250, 620, 0.2);
+  blip(0.24, 1350, 640, 0.2);
   const t0 = now + 0.42;
-  const o = ac.createOscillator();
-  o.type = 'sawtooth';
-  o.frequency.setValueAtTime(620, t0);
-  o.frequency.linearRampToValueAtTime(1050, t0 + 0.07);
-  o.frequency.exponentialRampToValueAtTime(480, t0 + 0.26);
-  const bp = ac.createBiquadFilter();
-  bp.type = 'bandpass';
-  bp.frequency.value = 1100;
-  bp.Q.value = 2.5;
-  const g = ac.createGain();
-  g.gain.setValueAtTime(0.0001, t0);
-  g.gain.exponentialRampToValueAtTime(0.24, t0 + 0.02);
-  g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.28);
-  o.connect(bp).connect(g).connect(ac.destination);
-  o.start(t0);
-  o.stop(t0 + 0.3);
+  const bawk = voice(ac, {
+    type: 'sawtooth',
+    t0,
+    freq: 620,
+    dur: 0.28,
+    peak: 0.24,
+    attack: 0.02,
+    filter: { type: 'bandpass', freq: 1100, q: 2.5 },
+    tail: 0.02,
+  });
+  bawk.frequency.linearRampToValueAtTime(1050, t0 + 0.07);
+  bawk.frequency.exponentialRampToValueAtTime(480, t0 + 0.26);
 }
 
 export function fanfare(): void {
-  if (!ctx || ctx.state !== 'running') return;
-  const ac = ctx;
+  const ac = running();
+  if (!ac) return;
   const now = ac.currentTime;
   const notes: [number, number, number][] = [
     [523, 0, 0.12],
@@ -266,26 +222,14 @@ export function fanfare(): void {
   ];
   for (const [f, at, dur] of notes) {
     for (const detune of [-6, 6]) {
-      const o = ac.createOscillator();
-      o.type = 'triangle';
-      o.frequency.value = f;
-      o.detune.value = detune;
-      const g = ac.createGain();
-      const t0 = now + at;
-      g.gain.setValueAtTime(0.0001, t0);
-      g.gain.exponentialRampToValueAtTime(0.12, t0 + 0.02);
-      g.gain.setValueAtTime(0.12, t0 + dur * 0.6);
-      g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-      o.connect(g).connect(ac.destination);
-      o.start(t0);
-      o.stop(t0 + dur + 0.05);
+      voice(ac, { type: 'triangle', t0: now + at, freq: f, detune, dur, peak: 0.12, attack: 0.02, hold: dur * 0.6, tail: 0.05 });
     }
   }
 }
 
 export function coin(): void {
-  if (!ctx || ctx.state !== 'running') return;
-  const ac = ctx;
+  const ac = running();
+  if (!ac) return;
   const now = ac.currentTime;
   tone(ac, 988, now, 0.09, 0.12, 'square', 3000);
   tone(ac, 1319, now + 0.08, 0.32, 0.12, 'square', 3000);

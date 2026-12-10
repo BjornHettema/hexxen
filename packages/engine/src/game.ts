@@ -79,10 +79,6 @@ export function replay(actions: readonly Action[], initial: GameState = createGa
   return { state, events };
 }
 
-export function roundParticipants(state: GameState): PlayerId[] {
-  return state.round ? [...state.round.order] : [];
-}
-
 class Ctx {
   readonly events: GameEvent[] = [];
 
