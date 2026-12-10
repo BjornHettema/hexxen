@@ -1,29 +1,30 @@
 # CLAUDE.md: Hexxen
 
-Lees bij elke sessie eerst `handoff.md`, en herschrijf die vóór je stopt.
+At the start of every session, read `handoff.md` first, and rewrite it before you stop.
 
-## Wat is dit
+## What this is
 
-Telefoon-app (PWA) voor het drankspel Hexxen: digitale 3D-stenen op een gedeelde tafel, plus een tracker-modus voor echte stenen. Zie `docs/plan.md`.
+Phone app (PWA) for the drinking game Hexxen: digital 3D dice on a shared table, plus a tracker mode for real dice. See `docs/plan.md`.
 
-## Bron van waarheid
+## Source of truth
 
-- **GitHub (`BjornHettema/hexxen`, branch `main`) is de enige bron van waarheid.** Elke sessie clonet vers.
-- Spelregels: `docs/spelregels.md` (officieel, niet aanpassen zonder akkoord van Bjorn).
-- Interpretaties: `docs/regels-engine.md`. Elke regelcode (S1, T2, D3, H1, R4, A1 …) heeft minstens één test in `packages/engine`. Verandert een regel: eerst dit document, dan test, dan code.
+- **GitHub (`BjornHettema/hexxen`, branch `main`) is the only source of truth.** Every session clones fresh.
+- Rules: `docs/rules.md` (English translation of the rules card).
+- `docs/rules-source-nl.md` is the original rules card. Do not change it without Bjorn's approval.
+- Interpretations: `docs/rules-engine.md`. Every rule code (S1, T2, D3, H1, R4, A1 ...) has at least one test in `packages/engine`. When a rule changes: this document first, then the test, then the code.
 
-## Conventies
+## Conventions
 
-- **Geen comments in code.** Ook geen JSDoc. Bjorn leest de code niet; uitleg hoort in `docs/` of in de commit.
-- **Alle code in het Engels**: identifiers, strings, foutmeldingen, testnamen, commit-berichten. Het spelbegrip "Heks" heet in code `witch`.
-- **Nederlands alleen in UI-teksten**: de `nl`-vertaling in `apps/web/src/i18n/index.ts` en `apps/web/src/content/rules.ts`. Docs in `docs/` mogen Nederlands blijven.
-- Regelcodes staan in testnamen (bv. `'D4: rolling 11 makes the thrower the witch'`), niet in comments.
-- TypeScript strict. Engine is puur: geen DOM, geen netwerk, geen `Math.random` (randomness wordt van buiten aangeleverd).
-- Engine-state is serialiseerbare data. Acties in, state + events uit.
-- Teksten in de UI altijd via i18n (NL + EN), nooit hardcoded.
-- Kleine commits, duidelijke boodschap.
+- **No comments in code.** No JSDoc either. Bjorn does not read the code; explanations belong in `docs/` or in the commit message.
+- **Everything in English:** all code (identifiers, strings, error messages, test names), docs, commit messages and any other back-end text. The game term "Heks" is `witch` in code.
+- **Dutch only in the UI translation files:** the `nl` translation in `apps/web/src/i18n/index.ts` and `apps/web/src/content/rules.ts`. Nowhere else.
+- Rule codes go in test names (e.g. `'D4: rolling 11 makes the thrower the witch'`), not in comments.
+- TypeScript strict. The engine is pure: no DOM, no network, no `Math.random` (randomness is supplied from outside).
+- Engine state is serializable data. Actions in, state + events out.
+- UI text always goes through i18n (NL + EN), never hardcoded.
+- Small commits, clear messages.
 
-## Checks vóór push
+## Checks before pushing
 
 ```bash
 npm run typecheck
@@ -33,16 +34,16 @@ cd apps/web && npx vite build
 
 ## Live
 
-https://hexxen.bjornhettema.workers.dev — Cloudflare Worker `hexxen` met static assets (`wrangler.jsonc`). Elke push naar `main` wordt automatisch gebouwd en gedeployd door Workers Builds. Build-logs lees je in het dashboard (Workers & Pages → hexxen → Deployments).
+https://hexxen.bjornhettema.workers.dev — Cloudflare Worker `hexxen` with static assets (`wrangler.jsonc`). Every push to `main` is built and deployed automatically by Workers Builds. Read build logs in the dashboard (Workers & Pages → hexxen → Deployments).
 
-## Pushen vanuit een cloud-sessie
+## Pushing from a cloud session
 
-Credentials blijven niet bewaard tussen sessies. Bjorn plakt per sessie een fine-grained PAT (alleen repo `hexxen`; Contents + Workflows: read/write). Gebruik die alleen tijdelijk via `http.extraHeader`; nooit in git config, remote-URL of bestand schrijven. De GitHub-API is vanuit de sandbox geblokkeerd; git zelf werkt.
+Credentials are not kept between sessions. Bjorn pastes a fine-grained PAT per session (repo `hexxen` only; Contents + Workflows: read/write). Use it only temporarily via `http.extraHeader`; never write it to git config, a remote URL or a file. The GitHub API is blocked from the sandbox; git itself works.
 
 ## Skills
 
-Zie de tabel "Skills en tools per fase" in `docs/plan.md`. Altijd bij code: `headroom`, `code-graph`. Bij alle HTML/CSS/JS: eerst `modern-web-guidance`.
+See the "Skills and tools per phase" table in `docs/plan.md`. Always for code: `headroom`, `code-graph`. For any HTML/CSS/JS: `modern-web-guidance` first.
 
-## Werkwijze met Bjorn
+## Working with Bjorn
 
-Stel tussendoor vragen bij keuzes die de speelervaring raken (hij geeft graag input onderweg). Korte, directe antwoorden.
+Ask questions along the way about choices that affect the playing experience (he likes giving input as you go). Short, direct answers.

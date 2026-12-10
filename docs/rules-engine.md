@@ -1,0 +1,63 @@
+# Engine rules
+
+How the app applies the [official rules](rules.md) in detail. Decisions come from the question round of 10 Dec 2026. **The engine (`packages/engine`) follows this document; every rule below gets a test.**
+
+We use the codes (S1, T2, D3 ...) in code comments and tests.
+
+## Score
+
+- **S1** Score = highest die × 10 + lowest die. `6+2 = 62`, `3+5 = 53`, `3+3 = 33`.
+- **S2** Doubles count as a plain number (no Mexxen 100 system).
+- **S3** 21 is the highest score in the game.
+- **S4** Ranking, high to low (21 possible scores):
+  `21 > 66 > 65 > 64 > 63 > 62 > 61 > 55 > 54 > 53 > 52 > 51 > 44 > 43 > 42 > 41 > 33 > 32 > 31 > 22 > 11`
+- **S5** Your **last** throw is your score, not your best.
+
+## Throws in a turn
+
+- **T1** At most 3 counted throws per turn. Each player has their own 3 throws (the first player does not set the maximum, unlike in Mexxen).
+- **T2** A **32** does not count toward the limit (free extra throw), also on throw 3. No limit on the number of 32s. Stopping on a 32 is allowed; your score is then 32.
+- **T3** An **invalid throw** (die off the table, tilted die) does not count: the thrower drinks 1 (D6) and throws again.
+- **T4** **Hold:** once per turn you may leave 1 die from your previous throw in place and throw only the other. Counts as a normal throw. Only possible from the second throw. Does not reset after a 32.
+- **T5** **Stopping:**
+  - after the 1st throw on 21: allowed, no penalty;
+  - after the 1st throw on anything else: allowed, but cowardice (D2). "1st throw" = your first valid throw, even if it was a 32;
+  - after throw 2 or 3: free;
+  - after the 3rd counted throw the turn is over.
+- **T6** Throwing on after a 21 is allowed (dumb, but allowed).
+
+## Sips
+
+- **D1** **Lowest score** at the end of the round: 1 sip. Tie: all lowest players drink.
+- **D2** **Cowardice:** stopping after the 1st valid throw on anything other than 21 = 1 sip. Also applies if that 1st throw was a 32. If it also turns out to be the lowest score: 2 in total (cowardice + the normal lowest-score sip), not 3.
+- **D3** **31** (on any valid throw, including intermediate throws): all other active players drink 1 sip.
+- **D4** **11 = Witch** (on any valid throw):
+  - the thrower becomes (or stays) Witch;
+  - all active players toast: everyone drinks 1 sip, the Witch too;
+  - there is **no** separate double-sip on top for that 11. So: the new Witch drinks 1, the old Witch drinks only the toast (direct handover), a Witch who throws 11 again drinks 1.
+- **D5** **Double** (22, 33, 44, 55, 66) on any valid throw, by anyone (including the Witch, including via hold, including intermediate throws): the Witch drinks 1 sip, provided the Witch is active this round.
+- **D6** **Incapable:** invalid throw (die off the table, or tilted) = thrower drinks 1 sip. There is no throwing tray: everything on the table is valid.
+- **D7** Magical effects (D3, D4, D5) apply on **every valid throw**, including intermediate throws, not only on your final score.
+
+## Witch
+
+- **H1** The Witch title carries over between rounds, until the next 11 is thrown.
+- **H2** If the Witch is absent at the start of a round: their double-sips lapse for that round. The title stays. Meanwhile, an 11 from an active player does appoint a new Witch.
+- **H3** **Fair play:** if a Witch leaves while they have not yet been Witch for 3 rounds (the round of appointment counts), the app shows a warning to the table. No blocking. If the Witch throws 11 again themselves, the original appointment round counts.
+
+## Rounds and order
+
+- **R1** 1 game = 1 round. Each active player has 1 turn per round.
+- **R2** Round 1: random starter (the app draws, or pick manually).
+- **R3** Following rounds: the last player of the previous round starts, then the same direction. Example A-B-C-D → D-A-B-C (so D throws two turns in a row).
+- **R4** The direction follows the seating order around the table (the player dots in the table editor).
+- **R5** At least 2 active players are needed to start a round.
+- **R6** **Joining:** a new player joins from the next round, at the place of their dot.
+- **R7** **Leaving:** signing off takes effect from the next round; someone who signs off in the middle of a round still plays out that round.
+- **R8** If the last player of the previous round is no longer playing, the next player in seating order starts.
+- **R9** **Skip turn** (host, when a phone drops out): that player gets no score this round and does not count toward the lowest score. If everyone is skipped, nobody drinks.
+- **R10** **Quit playing** (by yourself, or kicked by the host): gone immediately, also from following rounds. During your own turn, that turn is skipped; not yet had your turn = no turn this round; already had it = your score still counts. A departing Witch gets the fair-play check (H3).
+
+## Open questions
+
+None. (A1-A4 of 10 Dec are answered: no throwing tray; A2 → T5/D2, A3 → D7, A4 → R8.)

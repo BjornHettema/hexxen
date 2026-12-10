@@ -2,7 +2,7 @@
   "name": "hexxen",
   "private": true,
   "version": "0.0.0",
-  "description": "Hexxen: de bar-variant van Mexxen, op je telefoon",
+  "description": "Hexxen: the bar variant of Mexxen, on your phone",
   "workspaces": [
     "packages/*",
     "apps/*"

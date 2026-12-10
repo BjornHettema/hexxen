@@ -1,96 +1,96 @@
 # Hexxen app: plan
 
-Status: M0–M2 klaar (10 dec 2026). M3 multi-device stap 1 gebouwd: server live op `main`, client op branch `m3-online` (nog testen en mergen, zie `handoff.md`). Beslissingen uit de vragenrondes met Bjorn. **Details van de speelervaring: [`ontwerp-v1.md`](ontwerp-v1.md).**
+Status: M0–M2 done (10 Dec 2026). M3 multi-device step 1 built: server live on `main`, client on branch `m3-online` (still to test and merge, see `handoff.md`). Decisions from the question rounds with Bjorn. **Details of the play experience: [`design-v1.md`](design-v1.md).**
 
-## Waarom
+## Why
 
-Iemand is de dobbelstenen vergeten, of je wilt stats bijhouden. Hexxen op je telefoon:
+Someone forgot the dice, or you want to keep stats. Hexxen on your phone:
 
-1. **Digitaal:** realistische 3D-stenen op een gedeelde virtuele tavern-tafel.
-2. **Tracker:** je gooit met echte stenen, de app rekent alles uit en houdt stats bij.
+1. **Digital:** realistic 3D dice on a shared virtual tavern table.
+2. **Tracker:** you throw real dice, the app calculates everything and keeps stats.
 
-## Productbeslissingen
+## Product decisions
 
-| Onderwerp | Keuze |
-|-----------|-------|
-| Platform | Web-app (PWA). Openen via link/QR, op beginscherm zetten, geen app store. |
-| 3D | Echte physics. Stenen kunnen van tafel vallen (= incapabelheid). Scheef liggen komt later (met glazen op tafel). |
-| Apparaten | **Standaard: iedereen eigen telefoon**, live gesynct. Alternatief: 1 telefoon rondgeven. |
-| Gooien | Stenen zweven "in je hand"; vasthouden trekt ze naar je vinger, swipe omhoog gooit. Daarna stenen highlighten → "Opnieuw", of niets → "Stop". |
-| Camera | **Stoel-modus** (jouw scherm kijkt vanaf jouw echte plek aan tafel) en **bovenaanzicht**. |
-| Setup | Spelers → tafel (rond/rechthoek + formaat-slider, opslaan) → host sleept stoelen langs de rand. Bepaalt camera's en beurtvolgorde. |
-| Sfeer | Tavern, beetje D&D. v1: alleen de tafel, realistisch; kwaliteit hoog/laag/3D uit. Omgeving later. Geen worp-bak. |
-| Personaliseren | Per speler: kleur, stenen-stijl (v1: Standaard, Casino, Steen), ogen (stippen/cijfers). |
-| Tracker-invoer | Per worp een getal tikken (raster met 21 scores). Schakelbaar snel/uitgebreid. Bij multi-device: ieder eigen worpen of 1 scorekeeper. Altijd undo. |
-| Opslag | Lokaal op de telefoon met geschiedenis: vaste spelersprofielen, avonden terugkijken, export. |
-| Taal | Nederlands + Engels. |
-| v1-extra's | Drink-meldingen (animatie + 4th-wall-pijl naar de drinker), live slokteller (uit te zetten), scorebord met aan/uit-onderdelen, geluid + trillen, fair-play Heks-check, regels-scherm. |
-| Repo | `BjornHettema/hexxen`, publiek. |
-| Hosting | Cloudflare: Pages (app) + Worker met Durable Objects (rooms). |
+| Topic | Decision |
+|-------|----------|
+| Platform | Web app (PWA). Open via link/QR, add to home screen, no app store. |
+| 3D | Real physics. Dice can fall off the table (= incapable). Crooked dice come later (with glasses on the table). |
+| Devices | **Default: everyone on their own phone**, synced live. Alternative: pass 1 phone around. |
+| Throwing | Dice float "in your hand"; holding pulls them to your finger, swipe up throws. Then highlight dice → "Again", or nothing → "Stop". |
+| Camera | **Seat mode** (your screen looks from your real place at the table) and **top view**. |
+| Setup | Players → table (round/rectangular + size slider, save) → host drags seats along the edge. Determines cameras and turn order. |
+| Atmosphere | Tavern, a bit D&D. v1: only the table, realistic; quality high/low/3D off. Environment later. No dice tray. |
+| Personalisation | Per player: colour, dice style (v1: Standard, Casino, Stone), faces (pips/numbers). |
+| Tracker input | Tap a number per throw (grid with 21 scores). Switchable quick/extended. With multi-device: everyone enters their own throws, or 1 scorekeeper. Always undo. |
+| Storage | Local on the phone with history: saved player profiles, review evenings, export. |
+| Language | Dutch + English. |
+| v1 extras | Drink notifications (animation + 4th-wall arrow to the drinker), live sip counter (can be turned off), scoreboard with toggleable parts, sound + vibration, fair-play Witch check, rules screen. |
+| Repo | `BjornHettema/hexxen`, public. |
+| Hosting | Cloudflare: Pages (app) + Worker with Durable Objects (rooms). |
 
-## Architectuur
+## Architecture
 
-Monorepo met npm workspaces:
+Monorepo with npm workspaces:
 
 ```
-packages/engine   pure TypeScript, geen DOM. Alle spelregels. Gedeeld door app en server.
-apps/web          Vite + React + TypeScript PWA. 3D-tafel, UI, tracker, stats.
+packages/engine   pure TypeScript, no DOM. All game rules. Shared by app and server.
+apps/web          Vite + React + TypeScript PWA. 3D table, UI, tracker, stats.
 apps/rooms        Cloudflare Worker + Durable Object per room (WebSockets).
 ```
 
 ### Engine (`packages/engine`)
 
-- Volgt [`regels-engine.md`](regels-engine.md) regel voor regel, met tests per regelcode.
-- State machine: spel → ronde → beurt → worp.
-- Input = acties (`addPlayer`, `leave`, `rejoin`, `setSeatOrder`, `startRound`, `throw` met optioneel `heldValue`, `invalidThrow`, `stop`). Output = nieuwe state + events (`drink`, `witchAppointed`, `roundEnded`, `fairPlayWarning`, …).
-- State is puur data (serialiseerbaar): makkelijk te syncen, op te slaan en terug te spelen.
-- Weet niets van 3D of netwerk. Krijgt alleen "worp = 4 en 2, geldig".
+- Follows [`rules-engine.md`](rules-engine.md) rule by rule, with tests per rule code.
+- State machine: game → round → turn → throw.
+- Input = actions (`addPlayer`, `leave`, `rejoin`, `setSeatOrder`, `startRound`, `throw` with optional `heldValue`, `invalidThrow`, `stop`). Output = new state + events (`drink`, `witchAppointed`, `roundEnded`, `fairPlayWarning`, ...).
+- State is plain data (serializable): easy to sync, store and replay.
+- Knows nothing about 3D or the network. Only receives "throw = 4 and 2, valid".
 
-### 3D-tafel (`apps/web`)
+### 3D table (`apps/web`)
 
-- **react-three-fiber** voor de scène, **Rapier** (via `@react-three/rapier`) voor physics. Stenen-texturen en hout worden met canvas gegenereerd (geen downloads, werkt offline).
-- Tavern-tafel, stenen gaan direct over het tafelblad. Van tafel = ongeldig. Tafelvorm komt uit de tafel-editor.
-- Swipe → impuls + spin op de stenen. Na stilstand: bovenste vlak uitlezen. Van tafel → ongeldig.
-- Stenen-stijlen per speler: v1 Standaard, Casino, Steen (middeleeuws); later meer. Ogen: stippen of cijfers.
-- Camera: stoel-modus (camera op de stoelpositie van de stip, kijkt naar het midden van de tafel) en bovenaanzicht. Bij rondgeven schuift de camera naar de stoel van wie aan de beurt is.
+- **react-three-fiber** for the scene, **Rapier** (via `@react-three/rapier`) for physics. Dice textures and wood are generated with canvas (no downloads, works offline).
+- Tavern table, dice go straight onto the tabletop. Off the table = invalid. Table shape comes from the table editor.
+- Swipe → impulse + spin on the dice. After they stop: read the top face. Off the table → invalid.
+- Dice styles per player: v1 Standard, Casino, Stone (medieval); more later. Faces: pips or numbers.
+- Camera: seat mode (camera at the seat position of the dot, looking at the centre of the table) and top view. When passing around, the camera moves to the seat of whoever's turn it is.
 
 ### Multi-device (`apps/rooms`)
 
-- Room met korte code + QR. Durable Object houdt de echte spelstate (engine draait daar).
-- **Worp delen:** de telefoon van de werper rekent de physics uit en neemt de baan op (positie + rotatie per steen per frame). Stuurt baan + uitkomst naar de room. De room past de engine toe en stuurt door. Andere telefoons spelen de baan af vanuit hun eigen camera. Iedereen ziet dus exact dezelfde worp.
-- Vertrouwen: vriendengroep, dus de werper is leidend voor de physics. Anti-cheat is geen doel.
-- Herverbinden na scherm-uit: room stuurt volledige state opnieuw.
+- Room with short code + QR. A Durable Object holds the real game state (the engine runs there).
+- **Sharing the throw:** the thrower's phone computes the physics and records the trajectory (position + rotation per die per frame). It sends trajectory + outcome to the room. The room applies the engine and forwards. Other phones replay the trajectory from their own camera. So everyone sees exactly the same throw.
+- Trust: group of friends, so the thrower is authoritative for the physics. Anti-cheat is not a goal.
+- Reconnecting after screen off: the room sends the full state again.
 
-### Opslag (lokaal)
+### Storage (local)
 
-- IndexedDB: spelersprofielen (naam, kleur, stenen-stijl, ogen), tafels (naam, vorm, formaat, stoelposities), avonden (events-log).
-- Stats worden uit de events-log berekend: slokken per reden, keren laagste, Heks-benoemingen en -rondes, 21's, 31's, 32-reeksen, lafheid, incapabel, gemiddelde score, dubbels.
-- Export/import als JSON.
+- IndexedDB: player profiles (name, colour, dice style, faces), tables (name, shape, size, seat positions), evenings (event log).
+- Stats are computed from the event log: sips per reason, times lowest, Witch appointments and rounds, 21s, 31s, 32 streaks, cowardice, incapable, average score, doubles.
+- Export/import as JSON.
 
-### Bekende beperkingen
+### Known limitations
 
-- Trillen: werkt in Android-browsers; iPhone-Safari ondersteunt de Vibration API niet.
-- Multi-device heeft internet nodig (mobiele data volstaat). 1-telefoon-modus en tracker werken offline.
+- Vibration: works in Android browsers; iPhone Safari does not support the Vibration API.
+- Multi-device needs internet (mobile data is enough). 1-phone mode and tracker work offline.
 
 ## Roadmap
 
-| Mijlpaal | Inhoud |
-|----------|--------|
-| **M0** | Repo, docs, engine-basis (score, rangorde, magische worpen). ✅ 10 dec |
-| **M1** | Engine compleet: beurt/ronde-state machine, alle slok-events, Heks, fair play, in/uitloop. Volledige tests. ✅ 10 dec |
-| **M2** | **Eerste speelbare versie (1 telefoon, 3D).** Web-schil (PWA, NL/EN), profielen, setup (spelers → tafel → stoelen), tafels opslaan, 3D-tafel + 3 stenen-stijlen, hand-worp + highlight/opnieuw/stop, camera, kwaliteit hoog/laag/uit, scorebord, meldingen, regels-scherm. Daarna: online via Cloudflare Pages en **eerste test op telefoon**. |
-| **M3** | Multi-device rooms op Cloudflare: QR-join, host plaatst stoelen, worp-replay, 4th-wall-meldingen tussen telefoons, herverbinden. (Naar voren gehaald op verzoek van Bjorn, 10 dec.) Stap 1 (rooms, lobby, gasten, synced spel, host-tools) gebouwd 10 dec; stap 2: live worp streamen, reconnect-UI, geschiedenis. |
-| **M4** | Tracker (getal-invoer) + lokale stats en geschiedenis. |
-| **M5** | Polish: omgeving/sfeer, meer stenen-stijlen, glazen op tafel + scheve stenen, easter eggs. Later misschien: AR (Android), Play Store-versie. |
+| Milestone | Contents |
+|-----------|----------|
+| **M0** | Repo, docs, engine basics (score, ranking, magic throws). ✅ 10 Dec |
+| **M1** | Engine complete: turn/round state machine, all sip events, Witch, fair play, joining/leaving. Full tests. ✅ 10 Dec |
+| **M2** | **First playable version (1 phone, 3D).** Web shell (PWA, NL/EN), profiles, setup (players → table → seats), saving tables, 3D table + 3 dice styles, hand throw + highlight/again/stop, camera, quality high/low/off, scoreboard, notifications, rules screen. Then: online via Cloudflare Pages and **first test on a phone**. |
+| **M3** | Multi-device rooms on Cloudflare: QR join, host places seats, throw replay, 4th-wall notifications between phones, reconnecting. (Moved forward at Bjorn's request, 10 Dec.) Step 1 (rooms, lobby, guests, synced game, host tools) built 10 Dec; step 2: stream the live throw, reconnect UI, history. |
+| **M4** | Tracker (number input) + local stats and history. |
+| **M5** | Polish: environment/atmosphere, more dice styles, glasses on the table + crooked dice, easter eggs. Maybe later: AR (Android), Play Store version. |
 
-## Skills en tools per fase
+## Skills and tools per phase
 
-| Fase | Skills |
-|------|--------|
-| Altijd bij code | `headroom`, `code-graph`, `engineering:code-review` |
+| Phase | Skills |
+|-------|--------|
+| Always for code | `headroom`, `code-graph`, `engineering:code-review` |
 | M1 engine | `engineering:testing-strategy` |
-| M2 UI/3D | `modern-web-guidance` (verplicht bij HTML/CSS/JS), `frontend-design`, `design-taste-frontend`, `ui-ux-pro-max`, `design-motion-principles`, `design:ux-copy` (NL/EN teksten), `design:accessibility-review` (contrast in donkere bar) |
+| M2 UI/3D | `modern-web-guidance` (mandatory for HTML/CSS/JS), `frontend-design`, `design-taste-frontend`, `ui-ux-pro-max`, `design-motion-principles`, `design:ux-copy` (NL/EN texts), `design:accessibility-review` (contrast in a dark bar) |
 | M4 stats | `dataviz` |
-| M3 rooms | `engineering:system-design`, `engineering:architecture` (ADR voor sync); Cloudflare-plugin (geïnstalleerd: durable-objects, wrangler, workers-best-practices); ook voor Pages-deploy in M2 |
+| M3 rooms | `engineering:system-design`, `engineering:architecture` (ADR for sync); Cloudflare plugin (installed: durable-objects, wrangler, workers-best-practices); also for the Pages deploy in M2 |
 | Docs | `engineering:documentation` |
-| Werkwijze | `skill-creator`: maak een `hexxen-dev`-skill (setup, testen, push-workflow) zodra M1 staat |
+| Working method | `skill-creator`: make a `hexxen-dev` skill (setup, testing, push workflow) once M1 is done |

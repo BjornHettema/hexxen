@@ -1,53 +1,53 @@
 # Handoff
 
-_Laatst bijgewerkt: 10 dec 2026 (avond)_
+_Last updated: 10 Dec 2026 (evening)_
 
-## Stand
+## Status
 
-- **M0 + M1 klaar:** engine compleet (`packages/engine`), 92 tests groen.
-- **M2 grotendeels klaar:** `apps/web` is speelbaar op 1 telefoon, in 3D en met 3D uit.
-  - Schermen: home, spelers (profielen), setup stap 1 (spelers) en stap 2 (tafel + stoelen slepen + opslaan), spel, instellingen, regels (NL/EN).
-  - 3D: react-three-fiber + Rapier. Tafel rond/rechthoek, 3 stenen-stijlen (standard, casino, stone), stippen/cijfers, hand-worp (vasthouden → stenen naar vinger, swipe omhoog), camera naar de stenen, tikken = highlighten, Opnieuw/Stop, stoel- en bovenaanzicht.
-  - Kwaliteit hoog/laag/3D uit. Scorebord met aan/uit-onderdelen, slokteller, meldingen (toasts met 4th-wall-pijl, grote animatie bij Heks en einde ronde), geluid (WebAudio) en trillen.
+- **M0 + M1 done:** engine complete (`packages/engine`), 92 tests green.
+- **M2 mostly done:** `apps/web` is playable on 1 phone, in 3D and with 3D off.
+  - Screens: home, players (profiles), setup step 1 (players) and step 2 (table + drag seats + save), game, settings, rules (NL/EN).
+  - 3D: react-three-fiber + Rapier. Round/rectangular table, 3 dice styles (standard, casino, stone), pips/numbers, hand throw (hold → dice to finger, swipe up), camera to the dice, tap = highlight, Again/Stop, seat and top views.
+  - Quality high/low/3D off. Scoreboard with toggleable parts, sip counter, notifications (toasts with 4th-wall arrow, big animation for Witch and end of round), sound (WebAudio) and vibration.
   - PWA: manifest + service worker (offline).
-  - End-to-end getest in headless Chrome (setup → hele ronde → ronde 2 → menu), ook met 3D uit.
-- Code-conventies aangescherpt (zie `CLAUDE.md`): geen comments, alles in het Engels, Nederlands alleen in UI-vertalingen. "Heks" heet in code `witch`.
+  - Tested end-to-end in headless Chrome (setup → full round → round 2 → menu), also with 3D off.
+- Code conventions tightened (see `CLAUDE.md`): no comments, everything in English, Dutch only in UI translations. "Heks" is `witch` in code.
 
-- **Online:** https://hexxen.bjornhettema.workers.dev — Cloudflare Worker `hexxen` (static assets, config in `wrangler.jsonc`). Workers Builds bouwt en deployt automatisch bij elke push naar `main` (build: `npm run build`, deploy: `npx wrangler deploy`).
+- **Online:** https://hexxen.bjornhettema.workers.dev — Cloudflare Worker `hexxen` (static assets, config in `wrangler.jsonc`). Workers Builds builds and deploys automatically on every push to `main` (build: `npm run build`, deploy: `npx wrangler deploy`).
 
-## Nog open in M2
+## Still open in M2
 
-1. Eerste test op een echte telefoon: swipe-gevoel, camerahoogte, grootte van de stenen in de hand.
-2. Spelers toevoegen/afmelden tijdens het spel (engine kan het al, UI nog niet).
+1. First test on a real phone: swipe feel, camera height, size of the dice in the hand.
+2. Adding/removing players during the game (engine can do it, UI not yet).
 
-## Bekend
+## Known issues
 
-- 3D-bundel is groot (~1,9 MB gzip), vooral Rapier (wasm in de JS). Na de eerste keer staat alles in de cache. Later te verkleinen.
-- In headless Chrome is de swipe te traag om te meten; daar testen we met de knop "Gooi".
-- Scheve stenen worden opnieuw gegooid zonder slok (v1-afspraak).
+- The 3D bundle is large (~1.9 MB gzip), mainly Rapier (wasm in the JS). After the first load everything is cached. To be reduced later.
+- In headless Chrome the swipe is too slow to measure; there we test with the "Throw" button.
+- Crooked dice are re-thrown without a sip (v1 agreement).
 
-## M3 multi-device: stand
+## M3 multi-device: status
 
-**Op `main` (live):** server-kant.
-- Engine: acties `skipTurn` en `quit` (regels R9, R10), 102 tests.
-- `packages/room`: protocol + `RoomCore` (joinen, kleurcheck, gasten, tafel, start, wie mag gooien, skip, undo, kick, quit, einde), 15 tests.
-- `apps/worker`: Worker-API (`POST /api/rooms`, `GET /api/rooms/:code`, WS `/api/rooms/:code/ws`) + Durable Object `Room` (hibernation, alarm na 12 uur).
+**On `main` (live):** server side.
+- Engine: actions `skipTurn` and `quit` (rules R9, R10), 102 tests.
+- `packages/room`: protocol + `RoomCore` (join, colour check, guests, table, start, who may throw, skip, undo, kick, quit, end), 15 tests.
+- `apps/worker`: Worker API (`POST /api/rooms`, `GET /api/rooms/:code`, WS `/api/rooms/:code/ws`) + Durable Object `Room` (hibernation, alarm after 12 hours).
 
-**Op branch `m3-online` (nog niet op main):** client-kant.
-- `store/online.ts`: WebSocket, clientId in IndexedDB, optimistisch dispatchen, snapshot-reconcile (anders volledige replay = resync), automatisch herverbinden, kamer onthouden en bij openen opnieuw joinen.
-- `game/source.ts`: `GameSource` (lokaal of online); `GameScreen` werkt met beide.
-- Schermen: `OnlineHome` (profiel kiezen, hosten, code invullen, `?room=CODE`-link), `Lobby` (QR, code, deel-link, spelers met badges/offline, gast toevoegen, kleur-al-bezet-kiezer, tafel/stoelen voor host, start).
-- Spel online: fase `watch` (stenen van de werper in 3D vanaf je eigen stoel, met uitslag-kaartje), pass-scherm voor gasten, "jouw beurt"-melding + trillen, rondescherm met "wachten tot X start" (host: "start voor X"), hostmenu (overslaan, tafel en stoelen, kicken, einde spel), "spel verlaten" voor anderen, verbindingsbanner, einde/gekickt-scherm, melding "nieuwe speler: zet de stoel neer".
-- Getest met wrangler dev + 2 headless browsers (host met gast + tweede telefoon): lobby, kleur bezet, start, 7 beurten over 2 rondes, popups op beide telefoons. Test-script: `/tmp/e2e/online.mjs` (niet in repo).
+**On branch `m3-online` (not yet on main):** client side.
+- `store/online.ts`: WebSocket, clientId in IndexedDB, optimistic dispatch, snapshot reconcile (otherwise full replay = resync), automatic reconnect, remembers the room and rejoins on open.
+- `game/source.ts`: `GameSource` (local or online); `GameScreen` works with both.
+- Screens: `OnlineHome` (pick profile, host, enter code, `?room=CODE` link), `Lobby` (QR, code, share link, players with badges/offline, add guest, colour-already-taken picker, table/seats for host, start).
+- Online game: phase `watch` (the thrower's dice in 3D from your own seat, with a result card), pass screen for guests, "your turn" notification + vibration, round screen with "waiting for X to start" (host: "start for X"), host menu (skip, table and seats, kick, end game), "leave game" for others, connection banner, ended/kicked screen, notification "new player: place the chair".
+- Tested with wrangler dev + 2 headless browsers (host with guest + second phone): lobby, colour taken, start, 7 turns over 2 rounds, popups on both phones. Test script: `/tmp/e2e/online.mjs` (not in the repo).
 
-**Nog doen voor merge naar main:**
-1. Lokale modus (1 telefoon) opnieuw testen na de refactor van `GameScreen` (round.mjs/shot.mjs).
-2. Laatste stuk van de online test afmaken (menu, verlaten, einde spel).
-3. Debug-`console.warn` voor resync eventueel weghalen.
-4. Mergen naar `main` → Workers Builds deployt.
+**Still to do before merging to main:**
+1. Retest local mode (1 phone) after the `GameScreen` refactor (round.mjs/shot.mjs).
+2. Finish the last part of the online test (menu, leaving, end of game).
+3. Possibly remove the debug `console.warn` for resync.
+4. Merge to `main` → Workers Builds deploys.
 
-**Stap 2 (later):** live worp streamen, beter "reconnecting"-UI per speler, geschiedenis op elke telefoon.
+**Step 2 (later):** stream the live throw, better per-player "reconnecting" UI, history on every phone.
 
-## Volgende stap
+## Next step
 
-Verder met de lijst "Nog doen voor merge" hierboven. Lokaal testen: `npx vite build apps/web` en dan `wrangler dev --port 8787` in de repo-root (serveert de build + API).
+Continue with the "Still to do before merging" list above. Test locally: `npx vite build apps/web`, then `wrangler dev --port 8787` in the repo root (serves the build + API).

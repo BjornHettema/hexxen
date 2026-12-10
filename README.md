@@ -1,36 +1,34 @@
 # Hexxen 🎲🧙
 
-Een lokale, gezellige doch gevaarlijke variant op Mexxen, nu op je telefoon.
+A local, cosy but dangerous variant of Mexxen, now on your phone.
 
-**NL:** Dobbelstenen vergeten in de bar? Gooi realistische 3D-stenen op een gedeelde virtuele tavern-tafel, ieder vanaf z'n eigen telefoon en z'n eigen plek aan tafel. Wel stenen mee? Dan houdt de tracker-modus scores, slokken, de Heks en alle stats bij.
+Forgot the dice at the bar? Throw realistic 3D dice on a shared virtual tavern table, everyone from their own phone and their own seat. Brought real dice? Tracker mode keeps scores, sips, the Witch and all the stats.
 
-**EN:** Forgot the dice at the bar? Throw realistic 3D dice on a shared virtual tavern table, everyone from their own phone and their own seat. Brought real dice? Tracker mode keeps scores, sips, the Witch and all the stats.
+> Status: under construction. See [`docs/plan.md`](docs/plan.md).
 
-> Status: in opbouw. Zie [`docs/plan.md`](docs/plan.md).
+## Rules
 
-## Spelregels
+- [Official rules](docs/rules.md) (Bjorn H., tested with Sam d.M. and Tobias K.)
+- [How the app applies the rules](docs/rules-engine.md)
 
-- [Officiële spelregels](docs/spelregels.md) (Bjorn H., getest met Sam d.M. en Tobias K.)
-- [Hoe de app de regels uitvoert](docs/regels-engine.md)
-
-## Structuur
+## Structure
 
 ```
-packages/engine   spelregels in pure TypeScript (met tests)
-apps/web          PWA met 3D-tafel
-apps/rooms        Cloudflare Worker voor multi-device rooms (komt in M5)
-docs/             regels, plan, beslissingen
+packages/engine   game rules in pure TypeScript (with tests)
+apps/web          PWA with 3D table
+apps/rooms        Cloudflare Worker for multi-device rooms (coming in M5)
+docs/             rules, plan, decisions
 ```
 
-## Ontwikkelen
+## Development
 
 ```bash
 nvm use            # Node 22
 npm install
-npm test           # alle tests
+npm test           # all tests
 npm run typecheck
-npm run dev        # app lokaal
-npm run build      # productie-build in apps/web/dist
+npm run dev        # app locally
+npm run build      # production build in apps/web/dist
 ```
 
-Speel verantwoord. Water mag ook.
+Play responsibly. Water is fine too.

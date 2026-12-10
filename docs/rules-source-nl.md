@@ -1,6 +1,6 @@
 # Spelregels Hexxen
 
-> Overgenomen van het officiële regelblad. Interpretaties voor de app staan in [`regels-engine.md`](regels-engine.md).
+> Transcribed from the official rules sheet (original Dutch text below, unchanged). App interpretations are in [`rules-engine.md`](rules-engine.md); English translation in [`rules.md`](rules.md).
 
 *Hexxen: een lokale, gezellige doch gevaarlijke variant op het welbekende spel 'Mexicaantje/Mexxen'.*
 
