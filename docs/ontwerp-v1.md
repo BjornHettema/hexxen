@@ -6,7 +6,8 @@ Antwoorden uit de tweede vragenronde met Bjorn (10 dec 2026). Dit is de lat voor
 
 1. **Spelers.** Profielen kiezen of nieuw maken. Met multi-device schuiven spelers aan via QR.
 2. **Tafel.** Een opgeslagen tafel kiezen, of een nieuwe maken: **rond** of **rechthoek**, formaat met een **slider**. Om de tafel staan vierkante **stoelen**, één per speler, zodat je ziet of het formaat klopt.
-3. **Stoelen slepen.** De **host** sleept elke stoel **vrij langs de tafelrand** naar de echte plek van die speler. Een pijl toont de speelrichting. De volgorde rond de tafel is de beurtvolgorde (engine R4).
+3. **Stoelen slepen.** De **host** sleept elke stoel **vrij langs de tafelrand** naar de echte plek van die speler. De nummers op de stoelen tonen de beurtvolgorde (engine R4). Speelrichting via een klein schakelaartje met een draai-pijl met de klok mee aan de ene kant en tegen de klok in aan de andere kant.
+4. **Tafelformaat** sleep je met een gouden bolletje op de tafel zelf (rond: rand; rechthoek: één hoek voor lengte en breedte samen). Geen sliders, geen cm.
 
 - **Tafel opslaan** als vaste plek (naam, vorm, formaat, laatste stoelposities).
 - **Snelstart:** zelfde tafel en spelers als vorige keer → "Zelfde als vorige keer?" en direct spelen.
@@ -31,13 +32,13 @@ Antwoorden uit de tweede vragenronde met Bjorn (10 dec 2026). Dit is de lat voor
 2. **Scherm vasthouden** → de stenen trekken magnetisch naar je vinger.
 3. **Swipe omhoog** → de stenen vliegen naar de tafel.
 4. Na de worp **zweeft de camera naar de stenen**; de ogen worden uitgelezen.
-5. **Beslissen:**
-   - Tik stenen aan om ze te **highlighten**.
-   - **1 of 2 gehighlight** → knop **"Opnieuw"**. Eén steen gehighlight = alleen die opnieuw, de andere blijft liggen (= vasthouden, T4).
-   - **Niets gehighlight** → dezelfde knop wordt **"Stop"**.
-   - Vasthouden al gebruikt → je kunt alleen beide stenen kiezen.
-   - Na je 1e worp (niet 21) staat er op de knop **"Stop (laf, +1 slok)"**.
+5. **Beslissen:** twee knoppen, **Stop** en **Gooi opnieuw**.
+   - Standaard: de steen die je aantikt **blijft liggen** (vasthouden, T4); de andere gooi je opnieuw. Niets aangetikt = beide opnieuw.
+   - Instelling "Steen aantikken" draait dit om: aangetikt = opnieuw gooien.
+   - Vasthouden al gebruikt → je gooit altijd beide stenen.
+   - Na je 1e worp (niet 21) staat er op de stopknop **"Stop (laf +1)"**.
    - Na de 3e getelde worp eindigt de beurt vanzelf.
+   - Highlight: een zachte gouden gloed rond de steen.
 6. De stenen komen **pas na je beslissing** terug in je hand.
 
 - **Swipe-modus:** licht geholpen (standaard) en pure physics, te wisselen via dev-opties.
@@ -46,9 +47,11 @@ Antwoorden uit de tweede vragenronde met Bjorn (10 dec 2026). Dit is de lat voor
 
 ## 4. Camera
 
-- Standen: **stoel-modus** (vanaf je eigen plek) en **bovenaanzicht**.
+- Standen: **stoel-modus** (vanaf je eigen plek, ooghoogte net achter de tafelrand; de hand zweeft altijd boven de rand) en **bovenaanzicht**.
+- Na een worp zoomt de camera uit tot beide stenen in beeld zijn.
 - **Multi-device, een ander gooit:** je kijkt vanaf je eigen stoel en zoomt in bij het uitlezen.
-- **Rondgeven (1 telefoon):** scherm "Geef door aan X", daarna draait de camera naar de stoel van X.
+- **Rondgeven (1 telefoon):** schermvullend "Geef de telefoon aan X", daarna draait de camera naar de stoel van X.
+- **Einde ronde:** eigen schermvullend rondeoverzicht. De laatste speler begint de volgende ronde en houdt de telefoon: geen doorgeefscherm, direct gooien.
 
 ## 5. Meldingen
 
