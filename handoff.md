@@ -67,6 +67,16 @@ _Last updated: 10 Dec 2026 (evening)_
 - Keep button renamed: NL "Houden", EN "Keep".
 - Last player of a round: keep button shows "laagste score!" when keeping makes them lowest (rank compare via `rankValue`); keeping then asks for confirmation (`components/ConfirmSheet.tsx`).
 
+**Feedback round 10 Dec (late night), done:**
+- Scoreboard pins the lowest score of the round so far (with who threw it) below the players.
+- Off-table throw: big "Van tafel!" popup (`clumsy`) on the thrower's phone; the trombone `fail()` is replaced by `slideWhistle()`.
+- Water reminder popup on every phone every N rounds (`settings.waterEvery`: 0/3/5/10, default 5).
+- Dice in hand closer together (spacing 0.27 aiming / 0.26 idle, was 0.34 / 0.32).
+- Popup sounds now play when each popup appears (`BigMoment`): `witchy()` (eerie, cackle), `glug()` (lowest / full tie), `party()` (31), `cluck()` (coward), `drip()` (water).
+- 31 popup: "Alle anderen drinken!" / "Everyone else drinks!".
+- Keep confirmation button: "Beurt toch beëindigen" / "End turn anyway".
+- Popup backdrop darker so text behind it no longer shows through.
+
 **Step 2 (later):** stream the live throw, better per-player "reconnecting" UI, history on every phone.
 
 ## Next step

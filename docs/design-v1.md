@@ -38,7 +38,7 @@ Answers from the second question round with Bjorn (10 Dec 2026). This is the bar
    - Hold already used → you always throw both dice.
    - After your 1st throw (not 21) the keep button shows a small red line **"+1 slok (laf)"** (+1 sip, coward). Keeping then shows a coward popup (chicken, cluck sound) with a Continue button.
    - The last player of a round sees **"laagste score!"** (lowest score) on the keep button when keeping would make them lowest; keeping then asks "Weet je het zeker?" (Are you sure?) first.
-   - A 21 plays a fanfare and is circled on the scoreboard and round screen; an off-table throw plays a short fail sound.
+   - A 21 plays a fanfare and is circled on the scoreboard and round screen.
    - After the 3rd counted throw the turn ends automatically.
    - Highlight: a soft gold glow around the die.
 6. The dice only return to your hand **after your decision**. When the turn ends (stop or 3rd throw), the dice stay on the table until the phone is passed on.
@@ -60,6 +60,10 @@ Answers from the second question round with Bjorn (10 Dec 2026). This is the bar
 - **New Witch** (a witch raising a beer mug), **31** (everyone except the thrower drinks) and **end of round (lowest score):** full-screen popup. It does not go away by itself: after ~1.5 seconds a button "Proost!" (Cheers!) (or "Verder" (Continue)) appears, and the screen waits until someone presses it.
 - **Edge glow** (changed 10 Dec, replaces the direction arrows): the drinker's phone glows on **all edges** in the drinker's colour; **the other phones** glow on **the edge facing the drinker** (4th wall). The app knows where everyone sits and calculates the direction from your seat.
 - Other sips (31, double for the Witch, coward, off the table): shorter notification with names, with the same edge glow.
+- **Off the table** (clumsy): big popup with Continue on the thrower's phone (toast elsewhere), slide-whistle sound on every phone.
+- **Water reminder:** popup on every phone after every 5 rounds (setting: off / 3 / 5 / 10).
+- **31:** "Alle anderen drinken!" (everyone else drinks) with its own happy tune.
+- Sounds per popup: Witch eerie glide with cackle, lowest/full tie glass clink and glugs, 31 party tune, coward cluck, water drip.
 - Sound + vibration: on throwing, tapping a die, dice landing, sips and big moments. Android via the Vibration API; iPhone (iOS 18+) via the haptic tick of a switch element. On iPhone this works reliably on touch; vibration on landing dice may not fire there.
 
 ## 6. Scoreboard
@@ -67,6 +71,7 @@ Answers from the second question round with Bjorn (10 Dec 2026). This is the bar
 - Parts: **scores this round**, **who the Witch is** (hat), **total sips**, **throws left** (+ whether hold is still possible).
 - Each part can be switched **on/off** in the settings, and the whole scoreboard can be hidden.
 - With more than 3 players the board is compact: previous, current and next player, with a fold-out button for the full list. The current player is marked with a small ▶ arrow.
+- Below the players, the **lowest score of the round so far** stays pinned, with who threw it.
 - **Sip counter counts live**, but can be turned off.
 
 ## 7. Tracker mode (real dice)
