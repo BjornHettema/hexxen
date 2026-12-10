@@ -110,16 +110,7 @@ export function SetupTable() {
         />
       </div>
 
-      {table.shape === 'round' ? (
-        <SizeSlider label={t('setup.table.diameter')} value={table.diameter} limits={LIMITS.diameter} onChange={(diameter) => update({ diameter })} />
-      ) : (
-        <>
-          <SizeSlider label={t('setup.table.length')} value={table.length} limits={LIMITS.length} onChange={(length) => update({ length })} />
-          <SizeSlider label={t('setup.table.width')} value={table.width} limits={LIMITS.width} onChange={(width) => update({ width })} />
-        </>
-      )}
-
-      <TableEditor table={table} players={players} onSeatsChange={(seats) => update({ seats })} />
+      <TableEditor table={table} players={players} onSeatsChange={(seats) => update({ seats })} onResize={update} />
       <p className="muted small" style={{ margin: 0, textAlign: 'center' }}>
         {t('setup.table.dragHint')}
       </p>
@@ -157,34 +148,5 @@ export function SetupTable() {
         </button>
       </div>
     </main>
-  );
-}
-
-function SizeSlider({
-  label,
-  value,
-  limits,
-  onChange,
-}: {
-  label: string;
-  value: number;
-  limits: { min: number; max: number; step: number };
-  onChange: (v: number) => void;
-}) {
-  return (
-    <label className="field">
-      <span className="row" style={{ justifyContent: 'space-between' }}>
-        <span>{label}</span>
-        <span className="muted">{value} cm</span>
-      </span>
-      <input
-        type="range"
-        min={limits.min}
-        max={limits.max}
-        step={limits.step}
-        value={value}
-        onChange={(e) => onChange(Number(e.target.value))}
-      />
-    </label>
   );
 }

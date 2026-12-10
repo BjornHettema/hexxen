@@ -1,26 +1,29 @@
 import { useRef, useState } from 'react';
 import type { Profile, TableConfig } from '../lib/types.ts';
-import { CHAIR_GAP, CHAIR_SIZE, chairCenter, extent, nearestT, rimPoint, seatOrder } from '../lib/table.ts';
+import { CHAIR_GAP, CHAIR_SIZE, LIMITS, chairCenter, extent, nearestT, rimPoint, seatOrder } from '../lib/table.ts';
 import { useT } from '../i18n/index.ts';
 
 export function TableEditor({
   table,
   players,
   onSeatsChange,
+  onResize,
 }: {
   table: TableConfig;
   players: Profile[];
   onSeatsChange: (seats: Record<string, number>) => void;
+  onResize: (patch: Pick<TableConfig, 'diameter'> | Pick<TableConfig, 'length' | 'width'>) => void;
 }) {
   const t = useT();
   const svgRef = useRef<SVGSVGElement>(null);
   const drag = useRef<{ id: string; startX: number; startY: number; moved: boolean } | null>(null);
   const [dragging, setDragging] = useState<string | null>(null);
   const [announce, setAnnounce] = useState('');
+  const [frozenSize, setFrozenSize] = useState<number | null>(null);
 
   const { w, h } = extent(table);
-  const margin = CHAIR_GAP + CHAIR_SIZE + 20;
-  const size = Math.max(w, h) + margin * 2;
+  const margin = CHAIR_GAP + CHAIR_SIZE + 24;
+  const size = frozenSize ?? Math.max(w, h) + margin * 2;
   const order = seatOrder(table, players.map((p) => p.id));
 
   const toTable = (clientX: number, clientY: number) => {
@@ -71,6 +74,48 @@ export function TableEditor({
     move(id, (((table.seats[id] ?? 0) + delta) % 1 + 1) % 1);
   };
 
+  const snap = (v: number, lim: { min: number; max: number; step: number }) =>
+    Math.round(Math.max(lim.min, Math.min(lim.max, v)) / lim.step) * lim.step;
+
+  const resizeTo = (x: number, y: number) => {
+    if (table.shape === 'round') onResize({ diameter: snap(2 * Math.hypot(x, y), LIMITS.diameter) });
+    else onResize({ length: snap(2 * Math.abs(x), LIMITS.length), width: snap(2 * Math.abs(y), LIMITS.width) });
+  };
+
+  const onHandleDown = (e: React.PointerEvent) => {
+    if (e.button !== 0) return;
+    (e.currentTarget as Element).setPointerCapture(e.pointerId);
+    const maxExtent = table.shape === 'round' ? LIMITS.diameter.max : LIMITS.length.max;
+    setFrozenSize(Math.max(size, Math.min(maxExtent, Math.max(w, h) * 1.6) + margin * 2));
+  };
+
+  const onHandleMove = (e: React.PointerEvent) => {
+    if (!(e.currentTarget as Element).hasPointerCapture(e.pointerId)) return;
+    const p = toTable(e.clientX, e.clientY);
+    if (p) resizeTo(p.x, p.y);
+  };
+
+  const onHandleKey = (e: React.KeyboardEvent) => {
+    const step = e.shiftKey ? 20 : 5;
+    if (table.shape === 'round') {
+      const delta = e.key === 'ArrowUp' || e.key === 'ArrowRight' ? step : e.key === 'ArrowDown' || e.key === 'ArrowLeft' ? -step : 0;
+      if (!delta) return;
+      e.preventDefault();
+      onResize({ diameter: snap(table.diameter + delta, LIMITS.diameter) });
+      return;
+    }
+    const dl = e.key === 'ArrowRight' ? step : e.key === 'ArrowLeft' ? -step : 0;
+    const dw = e.key === 'ArrowUp' ? step : e.key === 'ArrowDown' ? -step : 0;
+    if (!dl && !dw) return;
+    e.preventDefault();
+    onResize({ length: snap(table.length + dl, LIMITS.length), width: snap(table.width + dw, LIMITS.width) });
+  };
+
+  const handle =
+    table.shape === 'round'
+      ? { x: (table.diameter / 2) * Math.SQRT1_2, y: -(table.diameter / 2) * Math.SQRT1_2 }
+      : { x: table.length / 2, y: -table.width / 2 };
+
   const inset = Math.min(w, h) * 0.16;
   const arc = Array.from({ length: 14 }, (_, i) => {
     const tv = table.direction === 'cw' ? 0.04 + i * 0.012 : 0.2 - i * 0.012;
@@ -102,9 +147,6 @@ export function TableEditor({
           <rect x={-w / 2} y={-h / 2} width={w} height={h} rx="8" fill="url(#wood)" stroke="#2c1a0c" strokeWidth="4" />
         )}
         <polyline points={arc.join(' ')} fill="none" stroke="#f0c46a" strokeWidth="4" strokeLinecap="round" markerEnd="url(#arrowhead)" opacity="0.85" />
-        <text x="0" y="0" textAnchor="middle" dominantBaseline="central" fill="#f3e7d0" opacity="0.35" fontSize={Math.min(w, h) * 0.08}>
-          {table.shape === 'round' ? `Ø ${table.diameter} cm` : `${table.length} × ${table.width} cm`}
-        </text>
         {players.map((p) => {
           const c = chairCenter(table, table.seats[p.id] ?? 0);
           const turn = order.indexOf(p.id) + 1;
@@ -151,6 +193,22 @@ export function TableEditor({
             </g>
           );
         })}
+        <g
+          className="resize-handle"
+          transform={`translate(${handle.x} ${handle.y})`}
+          role="button"
+          tabIndex={0}
+          aria-label={t('setup.table.resize')}
+          onPointerDown={onHandleDown}
+          onPointerMove={onHandleMove}
+          onPointerUp={() => setFrozenSize(null)}
+          onLostPointerCapture={() => setFrozenSize(null)}
+          onKeyDown={onHandleKey}
+        >
+          <circle r="34" fill="transparent" />
+          <circle className="pulse" r="18" fill="none" stroke="#f0c46a" strokeWidth="3" />
+          <circle r="12" fill="#f0c46a" stroke="#120d09" strokeWidth="3" />
+        </g>
       </svg>
       <div className="visually-hidden" aria-live="polite">
         {announce}

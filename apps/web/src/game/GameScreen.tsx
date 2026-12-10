@@ -290,25 +290,6 @@ export function GameScreen() {
       <Toasts toasts={toasts} ctx={ctx} />
 
       <div className="hud-bottom">
-        {phase === 'pass' && current && (
-          <div className="card pass-dialog" style={{ borderColor: players[current]?.color }}>
-            <div className="muted">{firstTurn.current && state.completedRounds === 0 && !state.round?.results.length ? t('setup.starter', { name: nextName }) : t('game.pass')}</div>
-            <div className="name" style={{ color: players[current]?.color }}>
-              {nextName}
-            </div>
-            <button
-              type="button"
-              className="btn primary big block"
-              onClick={() => {
-                unlockAudio();
-                setPhase('hand');
-              }}
-            >
-              {t('game.iAm', { name: nextName })}
-            </button>
-          </div>
-        )}
-
         {phase === 'hand' && (
           <>
             {quality !== 'off' && <p className="hint">{t('game.swipeHint')}</p>}
@@ -380,6 +361,34 @@ export function GameScreen() {
           </div>
         )}
       </div>
+
+      {phase === 'pass' && current && (
+        <section
+          className="pass-screen"
+          style={{ '--player': players[current]?.color ?? 'var(--gold)' } as React.CSSProperties}
+          aria-labelledby="pass-name"
+        >
+          <p className="muted">
+            {firstTurn.current && state.completedRounds === 0 && !state.round?.results.length
+              ? t('setup.starter', { name: nextName })
+              : t('game.pass')}
+          </p>
+          <h1 id="pass-name" className="name">
+            {nextName}
+          </h1>
+          <p className="muted small">{t('game.round', { n: state.round?.number ?? state.completedRounds + 1 })}</p>
+          <button
+            type="button"
+            className="btn primary big block"
+            onClick={() => {
+              unlockAudio();
+              setPhase('hand');
+            }}
+          >
+            {t('game.iAm', { name: nextName })}
+          </button>
+        </section>
+      )}
 
       {bigs[0] && <BigMoment key={bigs[0].id} big={bigs[0]} ctx={ctx} onDone={() => setBigs((cur) => cur.slice(1))} />}
 

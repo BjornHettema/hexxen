@@ -1,3 +1,4 @@
+import type { Vector3 } from 'three';
 import type { DieFace } from '@hexxen/engine';
 
 export type ScenePhase = 'idle' | 'hand' | 'rolling' | 'settled';
@@ -39,4 +40,10 @@ export interface WorldSeat {
   z: number;
   nx: number;
   nz: number;
+}
+
+export interface Focus {
+  point: Vector3;
+  valid: boolean;
+  spread: number;
 }

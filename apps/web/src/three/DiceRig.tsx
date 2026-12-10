@@ -4,14 +4,27 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { RigidBody, RoundCuboidCollider, type RapierRigidBody } from '@react-three/rapier';
 import { RigidBodyType } from '@dimforge/rapier3d-compat';
 import type { DiceStyle, PipStyle, Quality, TableConfig } from '../lib/types.ts';
-import { DIE_SIZE, FACES, bodyMaterial, decalGeometry, decalMaterial, dieGeometry, highlightMaterial, readTop } from './diceAssets.ts';
-import type { Finger, RollResult, ScenePhase, ThrowCommand, WorldSeat } from './types.ts';
+import { DIE_SIZE, FACES, bodyMaterial, decalGeometry, decalMaterial, dieGeometry, readTop } from './diceAssets.ts';
+import { DieGlow } from './DieGlow.tsx';
+import type { Finger, Focus, RollResult, ScenePhase, ThrowCommand, WorldSeat } from './types.ts';
 import { clack } from '../lib/sound.ts';
 
 const G = 98.1;
 const HALF = DIE_SIZE / 2;
+const HAND_DISTANCE = 2.5;
+const SPRING_K = 260;
+const SPRING_C = 22;
+const CAMERA_FOV = 50;
 
 type Mode = 'hand' | 'flying' | 'rest' | 'fixed';
+
+interface HandState {
+  ready: boolean;
+  p: THREE.Vector3;
+  v: THREE.Vector3;
+  q: THREE.Quaternion;
+  w: THREE.Vector3;
+}
 
 export interface DiceRigProps {
   phase: ScenePhase;
@@ -24,8 +37,7 @@ export interface DiceRigProps {
   viewer: WorldSeat;
   throwCmd: ThrowCommand | null;
   finger: MutableRefObject<Finger>;
-
-  focus: MutableRefObject<{ point: THREE.Vector3; valid: boolean }>;
+  focus: MutableRefObject<Focus>;
   sound: boolean;
   onRolled: (r: RollResult) => void;
   onDieTap: (i: 0 | 1) => void;
@@ -36,102 +48,139 @@ const camUp = new THREE.Vector3();
 const right = new THREE.Vector3();
 const anchor = new THREE.Vector3();
 const target = new THREE.Vector3();
-const cur = new THREE.Vector3();
-const qCur = new THREE.Quaternion();
-const qTarget = new THREE.Quaternion();
-const euler = new THREE.Euler();
+const accel = new THREE.Vector3();
+const axis = new THREE.Vector3();
+const wTarget = new THREE.Vector3();
+const dq = new THREE.Quaternion();
 const ndc = new THREE.Vector2();
 const raycaster = new THREE.Raycaster();
+const WORLD_UP = new THREE.Vector3(0, 1, 0);
+const IDLE_AXIS = new THREE.Vector3(0.4, 1, 0.2).normalize();
+
+function newHand(): HandState {
+  return { ready: false, p: new THREE.Vector3(), v: new THREE.Vector3(), q: new THREE.Quaternion(), w: new THREE.Vector3() };
+}
+
+function horizontal(v: THREE.Vector3): THREE.Vector3 {
+  const h = new THREE.Vector3(v.x, 0, v.z);
+  return h.lengthSq() > 1e-6 ? h.normalize() : h;
+}
+
+function clampToTable(table: TableConfig, x: number, z: number): [number, number] {
+  if (table.shape === 'round') {
+    const R = (table.diameter / 20) * 0.72;
+    const r = Math.hypot(x, z);
+    return r > R ? [(x * R) / r, (z * R) / r] : [x, z];
+  }
+  const hx = (table.length / 20) * 0.78;
+  const hz = (table.width / 20) * 0.78;
+  return [Math.max(-hx, Math.min(hx, x)), Math.max(-hz, Math.min(hz, z))];
+}
 
 export function DiceRig(props: DiceRigProps) {
   const b0 = useRef<RapierRigidBody>(null);
   const b1 = useRef<RapierRigidBody>(null);
   const bodies = [b0, b1] as const;
   const modes = useRef<[Mode, Mode]>(['hand', 'hand']);
+  const hands = useRef<[HandState, HandState]>([newHand(), newHand()]);
   const roll = useRef<{ t: number; still: number; thrown: [boolean, boolean] } | null>(null);
   const lastCmd = useRef(-1);
   const p = useRef(props);
   p.current = props;
-  const { camera } = useThree();
+  const { camera, size } = useThree();
 
   const setMode = (i: 0 | 1, m: Mode) => {
     const b = bodies[i].current;
     if (!b || modes.current[i] === m) return;
-    if (m === 'hand') b.setBodyType(RigidBodyType.KinematicPositionBased, true);
-    else if (m === 'fixed') b.setBodyType(RigidBodyType.Fixed, true);
-    else b.setBodyType(RigidBodyType.Dynamic, true);
+    if (m === 'hand') {
+      const t = b.translation();
+      const r = b.rotation();
+      const h = hands.current[i];
+      h.p.set(t.x, t.y, t.z);
+      h.v.set(0, 0, 0);
+      h.q.set(r.x, r.y, r.z, r.w);
+      h.w.set(0, 0, 0);
+      h.ready = true;
+      b.setBodyType(RigidBodyType.KinematicPositionBased, true);
+    } else if (m === 'fixed') {
+      b.setBodyType(RigidBodyType.Fixed, true);
+    } else {
+      b.setBodyType(RigidBodyType.Dynamic, true);
+    }
     modes.current[i] = m;
   };
 
   const launch = (cmd: ThrowCommand) => {
     const { inHand, viewer, table } = p.current;
     const thrown: [boolean, boolean] = [inHand[0], inHand[1]];
-    const dirX = -viewer.nx;
-    const dirZ = -viewer.nz;
-    const rX = viewer.nz;
-    const rZ = -viewer.nx;
-    const D = Math.max(2, Math.hypot(viewer.x, viewer.z));
+
+    const rightH = horizontal(right);
+    let fwdH = horizontal(fwd);
+    if (Math.abs(fwd.y) > 0.9) fwdH = horizontal(camUp);
+
+    const visibleH = 2 * HAND_DISTANCE * Math.tan(THREE.MathUtils.degToRad(CAMERA_FOV / 2));
+    const unitsPerPx = visibleH / Math.max(1, size.height);
+    const swipe = cmd.swipe ?? { vx: cmd.aimX * 700, vy: -(900 + cmd.strength * 1800) };
+    const vxc = swipe.vx * unitsPerPx;
+    const vyc = -swipe.vy * unitsPerPx;
+    const flat = new THREE.Vector3().addScaledVector(rightH, vxc).addScaledVector(fwdH, vyc);
+    const speed = flat.length();
+    const unit = speed > 1e-3 ? flat.clone().divideScalar(speed) : fwdH.clone();
+    const strength = THREE.MathUtils.clamp((speed - 1.5) / 8, 0, 1);
+    const seatDistance = Math.max(2, Math.hypot(viewer.x, viewer.z));
+
     ([0, 1] as const).forEach((i) => {
       const b = bodies[i].current;
       if (!b || !thrown[i]) return;
+      const handW = hands.current[i].w.clone();
       setMode(i, 'flying');
       const s = b.translation();
-      const spread = (i === 0 ? -1 : 1) * 0.35;
-      const jitter = () => (Math.random() - 0.5) * 0.5;
-      let vx: number;
-      let vy: number;
-      let vz: number;
-      if (cmd.mode === 'physics' && cmd.swipe) {
-        const push = -cmd.swipe.vy * 0.011;
-        const side = cmd.swipe.vx * 0.006;
-        vx = dirX * push + rX * side + jitter();
-        vz = dirZ * push + rZ * side + jitter();
-        vy = 2.5 + -cmd.swipe.vy * 0.0025;
-      } else {
-        let tx = viewer.x + dirX * D * (0.45 + 0.55 * cmd.strength) + rX * (cmd.aimX * D * 0.4 + spread) + jitter();
-        let tz = viewer.z + dirZ * D * (0.45 + 0.55 * cmd.strength) + rZ * (cmd.aimX * D * 0.4 + spread) + jitter();
-        if (table.shape === 'round') {
-          const R = table.diameter / 20;
-          const r = Math.hypot(tx, tz);
-          if (r > R * 0.7) {
-            tx *= (R * 0.7) / r;
-            tz *= (R * 0.7) / r;
-          }
-        } else {
-          const hx = (table.length / 20) * 0.75;
-          const hz = (table.width / 20) * 0.75;
-          tx = Math.max(-hx, Math.min(hx, tx));
-          tz = Math.max(-hz, Math.min(hz, tz));
-        }
-        const T = 0.36 + 0.12 * cmd.strength;
-        vx = (tx - s.x) / T;
-        vz = (tz - s.z) / T;
-        vy = (HALF + 0.05 - s.y) / T + 0.5 * G * T;
+      const side = thrown[0] && thrown[1] ? (i === 0 ? -1 : 1) : 0;
+      const lin = new THREE.Vector3();
 
-        vx *= 0.82;
-        vz *= 0.82;
+      if (cmd.mode === 'physics') {
+        lin.copy(flat).multiplyScalar(3.2);
+        lin.y = 2 + Math.max(vyc, 0) * 0.8;
+        lin.x += (Math.random() - 0.5) * 0.6;
+        lin.z += (Math.random() - 0.5) * 0.6;
+      } else {
+        const aim = unit.clone();
+        if (aim.dot(fwdH) < 0.3) aim.addScaledVector(fwdH, 0.3 - aim.dot(fwdH)).normalize();
+        const perp = new THREE.Vector3(-aim.z, 0, aim.x);
+        const reach = seatDistance * (0.35 + 0.6 * strength);
+        const [tx, tz] = clampToTable(
+          table,
+          s.x + aim.x * reach + perp.x * side * 0.3 + (Math.random() - 0.5) * 0.3,
+          s.z + aim.z * reach + perp.z * side * 0.3 + (Math.random() - 0.5) * 0.3,
+        );
+        const T = 0.34 + 0.14 * strength;
+        lin.set(((tx - s.x) / T) * 0.85, (HALF + 0.05 - s.y) / T + 0.5 * G * T, ((tz - s.z) / T) * 0.85);
       }
-      b.setLinvel({ x: vx, y: vy, z: vz }, true);
-      const spin = 16 + 14 * cmd.strength;
-      const a = new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize().multiplyScalar(spin);
-      b.setAngvel({ x: a.x, y: a.y, z: a.z }, true);
+      b.setLinvel({ x: lin.x, y: lin.y, z: lin.z }, true);
+
+      const spin = new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5)
+        .normalize()
+        .multiplyScalar(10 + 10 * strength)
+        .add(handW.multiplyScalar(1.4));
+      b.setAngvel({ x: spin.x, y: spin.y, z: spin.z }, true);
     });
     roll.current = { t: 0, still: 0, thrown };
   };
 
   useFrame((state, dtRaw) => {
-    const dt = Math.min(dtRaw, 0.05);
+    const dt = Math.min(dtRaw, 1 / 30);
     const P = p.current;
 
     camera.getWorldDirection(fwd);
     camUp.set(0, 1, 0).applyQuaternion(camera.quaternion);
     right.set(1, 0, 0).applyQuaternion(camera.quaternion);
-    anchor.copy(camera.position).addScaledVector(fwd, 2.6).addScaledVector(camUp, -0.75);
+    anchor.copy(camera.position).addScaledVector(fwd, HAND_DISTANCE + 0.1).addScaledVector(camUp, -0.75);
     const f = P.finger.current;
-    if (P.phase === 'hand' && f.active) {
+    const aiming = P.phase === 'hand' && f.active;
+    if (aiming) {
       ndc.set(f.x, f.y);
       raycaster.setFromCamera(ndc, camera);
-      raycaster.ray.at(2.4, anchor);
+      raycaster.ray.at(HAND_DISTANCE, anchor);
     }
 
     if (P.phase === 'rolling' && P.throwCmd && P.throwCmd.id !== lastCmd.current) {
@@ -140,48 +189,65 @@ export function DiceRig(props: DiceRigProps) {
     }
 
     const time = state.clock.elapsedTime;
+    const onlyOne = P.phase === 'hand' && P.inHand[0] !== P.inHand[1];
     ([0, 1] as const).forEach((i) => {
       const b = bodies[i].current;
       if (!b) return;
       const toHand = P.phase === 'idle' || (P.phase === 'hand' && P.inHand[i]);
-      if (toHand) {
-        setMode(i, 'hand');
-        const spacing = f.active && P.phase === 'hand' ? 0.2 : 0.3;
-        const onlyOne = P.phase === 'hand' && P.inHand[0] !== P.inHand[1];
-        target
-          .copy(anchor)
-          .addScaledVector(right, onlyOne ? 0 : (i === 0 ? -1 : 1) * spacing)
-          .addScaledVector(camUp, Math.sin(time * 2 + i * 1.3) * 0.02);
-        const t = b.translation();
-        cur.set(t.x, t.y, t.z);
-        const far = cur.distanceTo(target) > 6;
-        cur.lerp(target, far ? 1 : 1 - Math.exp(-dt * (f.active ? 22 : 9)));
-        b.setNextKinematicTranslation(cur);
-        const r = b.rotation();
-        qCur.set(r.x, r.y, r.z, r.w);
-        euler.set(time * 0.6 + i, time * 0.8 + i * 2, time * 0.3);
-        qTarget.setFromEuler(euler);
-        qCur.slerp(qTarget, 1 - Math.exp(-dt * 4));
-        b.setNextKinematicRotation(qCur);
-      } else if (P.phase === 'hand' && !P.inHand[i]) {
-        setMode(i, 'fixed');
+      if (!toHand) {
+        if (P.phase === 'hand' && !P.inHand[i]) setMode(i, 'fixed');
+        return;
       }
+      setMode(i, 'hand');
+      const h = hands.current[i];
+      if (!h.ready) {
+        const t = b.translation();
+        h.p.set(t.x, t.y, t.z);
+        h.ready = true;
+      }
+      const spacing = aiming ? 0.19 : 0.3;
+      target
+        .copy(anchor)
+        .addScaledVector(right, onlyOne ? 0 : (i === 0 ? -1 : 1) * spacing)
+        .addScaledVector(camUp, aiming ? 0 : Math.sin(time * 2 + i * 1.3) * 0.02);
+      const k = aiming ? SPRING_K * (i === 0 ? 1 : 0.8) : SPRING_K * 0.5;
+      accel.copy(target).sub(h.p).multiplyScalar(k).addScaledVector(h.v, -SPRING_C * (aiming ? 1 : 0.75));
+      h.v.addScaledVector(accel, dt);
+      if (h.v.length() > 60) h.v.setLength(60);
+      h.p.addScaledVector(h.v, dt);
+
+      axis.crossVectors(WORLD_UP, h.v);
+      const motion = h.v.length();
+      if (axis.lengthSq() > 1e-6) wTarget.copy(axis.normalize()).multiplyScalar(motion * 5);
+      else wTarget.set(0, 0, 0);
+      wTarget.addScaledVector(IDLE_AXIS, aiming ? 0 : 1.2);
+      h.w.lerp(wTarget, 1 - Math.exp(-dt * 8));
+      const angle = h.w.length() * dt;
+      if (angle > 1e-6) {
+        dq.setFromAxisAngle(axis.copy(h.w).normalize(), angle);
+        h.q.premultiply(dq).normalize();
+      }
+      b.setNextKinematicTranslation(h.p);
+      b.setNextKinematicRotation(h.q);
     });
 
-    let n = 0;
-    const fp = P.focus.current.point.set(0, 0, 0);
+    const focus = P.focus.current;
+    const pts: THREE.Vector3[] = [];
     ([0, 1] as const).forEach((i) => {
       const b = bodies[i].current;
       if (!b || modes.current[i] === 'hand') return;
       const t = b.translation();
       if (t.y < -0.6) return;
-      fp.x += t.x;
-      fp.y += t.y;
-      fp.z += t.z;
-      n++;
+      pts.push(new THREE.Vector3(t.x, t.y, t.z));
     });
-    if (n > 0) fp.divideScalar(n);
-    P.focus.current.valid = n > 0;
+    focus.valid = pts.length > 0;
+    if (pts.length === 2) {
+      focus.point.copy(pts[0]!).add(pts[1]!).multiplyScalar(0.5);
+      focus.spread = pts[0]!.distanceTo(pts[1]!);
+    } else if (pts.length === 1) {
+      focus.point.copy(pts[0]!);
+      focus.spread = 0;
+    }
 
     const r = roll.current;
     if (r) {
@@ -237,12 +303,7 @@ export function DiceRig(props: DiceRigProps) {
           position={[(i === 0 ? -1 : 1) * 0.3, 4, 6]}
           onCollisionEnter={() => onHit(i)}
         >
-          <RoundCuboidCollider
-            args={[HALF - 0.03, HALF - 0.03, HALF - 0.03, 0.03]}
-            friction={0.45}
-            restitution={0.35}
-            density={2}
-          />
+          <RoundCuboidCollider args={[HALF - 0.03, HALF - 0.03, HALF - 0.03, 0.03]} friction={0.45} restitution={0.35} density={2} />
           <Die
             style={props.style}
             pips={props.pips}
@@ -278,20 +339,11 @@ function Die({
         onTap();
       }}
     >
-      <mesh
-        geometry={dieGeometry(style, quality)}
-        material={bodyMaterial(style, quality)}
-        castShadow={shadows}
-        receiveShadow={shadows}
-      />
+      <mesh geometry={dieGeometry(style, quality)} material={bodyMaterial(style, quality)} castShadow={shadows} receiveShadow={shadows} />
       {FACES.map((f) => (
         <mesh key={f.value} position={f.pos} rotation={f.rot} geometry={decalGeometry} material={decalMaterial(f.value, style, pips)} />
       ))}
-      {selected && (
-        <mesh scale={1.22} material={highlightMaterial}>
-          <boxGeometry args={[DIE_SIZE, DIE_SIZE, DIE_SIZE]} />
-        </mesh>
-      )}
+      <DieGlow style={style} light={quality === 'high'} visible={selected} />
     </group>
   );
 }

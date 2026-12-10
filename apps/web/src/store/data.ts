@@ -17,7 +17,20 @@ export const DEFAULT_SETTINGS: Settings = {
   devOptions: false,
 };
 
-export const PLAYER_COLORS = ['#d9a441', '#c4473a', '#4f8fd6', '#5bb37a', '#8f5bd6', '#e07b39', '#3fb6b0', '#d65b9a'];
+export const PLAYER_COLORS = [
+  '#d9a441',
+  '#c4473a',
+  '#4f8fd6',
+  '#5bb37a',
+  '#8f5bd6',
+  '#e07b39',
+  '#3fb6b0',
+  '#d65b9a',
+  '#9cc43c',
+  '#e8e1d3',
+  '#6d7a8a',
+  '#f2dc5d',
+];
 
 interface DataState {
   loaded: boolean;

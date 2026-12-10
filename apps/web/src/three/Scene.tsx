@@ -7,7 +7,7 @@ import { extent, seatWorld } from '../lib/table.ts';
 import { TableMesh } from './TableMesh.tsx';
 import { DiceRig } from './DiceRig.tsx';
 import { CameraRig } from './CameraRig.tsx';
-import type { Finger, RollResult, ScenePhase, SeatInfo, ThrowCommand } from './types.ts';
+import type { Finger, Focus, RollResult, ScenePhase, SeatInfo, ThrowCommand } from './types.ts';
 
 export interface SceneProps {
   table: TableConfig;
@@ -30,7 +30,7 @@ export interface SceneProps {
 export default function Scene(props: SceneProps) {
   const { table, seats, viewerId, quality } = props;
   const high = quality === 'high';
-  const focus = useRef({ point: new THREE.Vector3(), valid: false });
+  const focus = useRef<Focus>({ point: new THREE.Vector3(), valid: false, spread: 0 });
   const viewerT = seats.find((s) => s.id === viewerId)?.t ?? 0;
   const viewer = useMemo(() => seatWorld(table, viewerT), [table, viewerT]);
   const { w, h } = extent(table);
@@ -67,7 +67,7 @@ export default function Scene(props: SceneProps) {
       <pointLight position={[0, 6, 0]} intensity={60} distance={40} decay={1.6} color="#ffb366" />
       <Suspense fallback={null}>
         <Physics gravity={[0, -98.1, 0]} timeStep={1 / 90}>
-          <TableMesh table={table} seats={seats} quality={quality} />
+          <TableMesh table={table} seats={seats} quality={quality} viewerId={viewerId} />
           <DiceRig
             phase={props.phase}
             inHand={props.inHand}

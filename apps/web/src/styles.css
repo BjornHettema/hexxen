@@ -321,6 +321,12 @@ input[type='range'] {
   cursor: pointer;
 }
 
+.swatch:disabled {
+  opacity: 0.25;
+  cursor: not-allowed;
+  background-image: linear-gradient(135deg, transparent 45%, var(--bg) 45%, var(--bg) 55%, transparent 55%) !important;
+}
+
 .swatch[aria-pressed='true'] {
   border-color: var(--text);
   box-shadow: 0 0 0 3px var(--bg), 0 0 0 5px var(--gold);
@@ -393,6 +399,29 @@ input[type='range'] {
 
 .chair.dragging {
   cursor: grabbing;
+}
+
+.resize-handle {
+  cursor: nwse-resize;
+  touch-action: none;
+  outline: none;
+}
+
+.resize-handle .pulse {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: handle-pulse 1.6s ease-in-out infinite;
+}
+
+.resize-handle:focus-visible circle:last-child {
+  stroke: var(--text);
+}
+
+@keyframes handle-pulse {
+  50% {
+    transform: scale(1.35);
+    opacity: 0.3;
+  }
 }
 
 .chair:focus-visible rect {
@@ -572,14 +601,34 @@ dialog:modal {
   opacity: 0.55;
 }
 
-.pass-dialog {
+.pass-screen {
+  position: absolute;
+  inset: 0;
+  z-index: 8;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: calc(var(--safe-top) + 24px) calc(var(--safe-right) + 24px) calc(var(--safe-bottom) + 32px)
+    calc(var(--safe-left) + 24px);
   text-align: center;
+  background:
+    radial-gradient(circle at 50% 38%, color-mix(in srgb, var(--player) 35%, transparent), transparent 60%),
+    var(--bg);
+  animation: fade-in 200ms ease-out both;
 }
 
-.pass-dialog .name {
-  font-family: var(--serif);
-  font-size: 2.4rem;
-  margin: 6px 0 18px;
+.pass-screen .name {
+  font-size: clamp(3rem, 16vw, 5rem);
+  color: var(--player);
+  margin: 0;
+  text-shadow: 0 0 40px color-mix(in srgb, var(--player) 50%, transparent);
+}
+
+.pass-screen .btn {
+  margin-top: 28px;
+  max-width: 420px;
 }
 
 .toasts {

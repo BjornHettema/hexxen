@@ -16,6 +16,10 @@ export function SetupPlayers() {
   const [editing, setEditing] = useState<Profile | null | undefined>(undefined);
 
   const selected = draftPlayers.filter((id) => profiles.some((p) => p.id === id));
+  const selectedProfiles = profiles.filter((p) => selected.includes(p.id));
+  const sameColor = selectedProfiles
+    .filter((p) => selectedProfiles.some((q) => q.id !== p.id && q.color === p.color))
+    .map((p) => p.name);
   const toggle = (id: string) =>
     setDraftPlayers(selected.includes(id) ? selected.filter((x) => x !== id) : [...selected, id]);
 
@@ -86,6 +90,12 @@ export function SetupPlayers() {
       <button type="button" className="btn block" onClick={() => setEditing(null)}>
         + {t('profiles.new')}
       </button>
+
+      {sameColor.length > 0 && (
+        <p className="muted small" role="status" style={{ margin: 0, color: 'var(--gold-2)' }}>
+          {t('setup.players.sameColor', { names: joinNames(settings.lang, sameColor) })}
+        </p>
+      )}
 
       <div className="grow" />
       <div className="bottom-actions" style={{ flexDirection: 'column' }}>

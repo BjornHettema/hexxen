@@ -1,7 +1,7 @@
 import { useRef, type MutableRefObject } from 'react';
 import * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
-import type { ScenePhase, WorldSeat } from './types.ts';
+import type { Focus, ScenePhase, WorldSeat } from './types.ts';
 
 const posT = new THREE.Vector3();
 const lookT = new THREE.Vector3();
@@ -20,7 +20,7 @@ export function CameraRig({
   viewer: WorldSeat;
 
   tableSize: number;
-  focus: MutableRefObject<{ point: THREE.Vector3; valid: boolean }>;
+  focus: MutableRefObject<Focus>;
 }) {
   const { camera } = useThree();
   const look = useRef(new THREE.Vector3());
@@ -47,14 +47,21 @@ export function CameraRig({
     if (f.valid && (phase === 'rolling' || phase === 'settled')) {
       lookT.copy(f.point);
       if (phase === 'settled') {
+        const cam = camera as THREE.PerspectiveCamera;
+        const vHalf = THREE.MathUtils.degToRad(cam.fov / 2);
+        const hHalf = Math.atan(Math.tan(vHalf) * cam.aspect);
+        const half = Math.min(hHalf, vHalf * 0.5);
+        const radius = Math.min(f.spread, tableSize) / 2 + 0.45;
+        const dist = Math.max(2.4, radius / Math.tan(half));
+        toward.set(viewer.x + viewer.nx * back - f.point.x, 0, viewer.z + viewer.nz * back - f.point.z).normalize();
         if (top) {
-          posT.set(f.point.x - viewer.nx * 0.01, f.point.y + 4.2, f.point.z - viewer.nz * 0.01);
-          posT.addScaledVector(toward.set(viewer.nx, 0, viewer.nz), 0.4);
+          posT.copy(f.point).addScaledVector(toward, 0.05);
+          posT.y = f.point.y + dist;
         } else {
-          toward.set(viewer.x + viewer.nx * back - f.point.x, 0, viewer.z + viewer.nz * back - f.point.z).normalize();
-          posT.copy(f.point).addScaledVector(toward, 2.2);
-          posT.y = f.point.y + 2.4;
+          posT.copy(f.point).addScaledVector(toward, dist * 0.6);
+          posT.y = f.point.y + dist * 0.8;
         }
+        lookT.copy(f.point).addScaledVector(toward, dist * 0.14);
       }
     }
 

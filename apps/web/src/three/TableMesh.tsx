@@ -60,7 +60,17 @@ function labelTexture(text: string, color: string, witch: boolean): THREE.Canvas
   return tex;
 }
 
-export function TableMesh({ table, seats, quality }: { table: TableConfig; seats: SeatInfo[]; quality: Quality }) {
+export function TableMesh({
+  table,
+  seats,
+  quality,
+  viewerId,
+}: {
+  table: TableConfig;
+  seats: SeatInfo[];
+  quality: Quality;
+  viewerId: string;
+}) {
   const wood = useMemo(() => woodTexture(), []);
   const woodMat = useMemo(() => new THREE.MeshStandardMaterial({ map: wood, roughness: 0.55, metalness: 0.05 }), [wood]);
   const edgeMat = useMemo(() => new THREE.MeshStandardMaterial({ color: '#3b2414', roughness: 0.7 }), []);
@@ -122,13 +132,13 @@ export function TableMesh({ table, seats, quality }: { table: TableConfig; seats
       </mesh>
 
       {seats.map((s) => (
-        <SeatMarker key={s.id} table={table} seat={s} />
+        <SeatMarker key={s.id} table={table} seat={s} showLabel={s.id !== viewerId} />
       ))}
     </group>
   );
 }
 
-function SeatMarker({ table, seat }: { table: TableConfig; seat: SeatInfo }) {
+function SeatMarker({ table, seat, showLabel }: { table: TableConfig; seat: SeatInfo; showLabel: boolean }) {
   const w = seatWorld(table, seat.t);
   const tex = useMemo(() => labelTexture(seat.name, seat.color, seat.isWitch), [seat.name, seat.color, seat.isWitch]);
   const inset = 0.9;
@@ -136,18 +146,20 @@ function SeatMarker({ table, seat }: { table: TableConfig; seat: SeatInfo }) {
     <group>
 
       <mesh position={[w.x - w.nx * inset, 0.012, w.z - w.nz * inset]} rotation={[-Math.PI / 2, 0, 0]}>
-        <circleGeometry args={[0.42, 32]} />
-        <meshStandardMaterial color={seat.color} roughness={0.8} />
+        <circleGeometry args={[0.3, 32]} />
+        <meshStandardMaterial color={seat.color} roughness={0.8} transparent opacity={0.6} />
       </mesh>
       {seat.isWitch && (
         <mesh position={[w.x - w.nx * inset, 0.014, w.z - w.nz * inset]} rotation={[-Math.PI / 2, 0, 0]}>
-          <ringGeometry args={[0.46, 0.56, 32]} />
+          <ringGeometry args={[0.34, 0.42, 32]} />
           <meshBasicMaterial color="#9b6ae0" />
         </mesh>
       )}
-      <sprite position={[w.x + w.nx * 1.2, 1.1, w.z + w.nz * 1.2]} scale={[2.4, 0.6, 1]}>
-        <spriteMaterial map={tex} transparent depthWrite={false} />
-      </sprite>
+      {showLabel && (
+        <sprite position={[w.x + w.nx * 1.2, 1.1, w.z + w.nz * 1.2]} scale={[2.4, 0.6, 1]}>
+          <spriteMaterial map={tex} transparent depthWrite={false} />
+        </sprite>
+      )}
     </group>
   );
 }

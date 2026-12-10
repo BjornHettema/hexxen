@@ -44,7 +44,7 @@ const nl = {
   'setup.table.diameter': 'Diameter',
   'setup.table.length': 'Lengte',
   'setup.table.width': 'Breedte',
-  'setup.table.dragHint': 'Sleep elke stoel naar de plek waar die speler echt zit.',
+  'setup.table.dragHint': 'Sleep de stoelen naar de echte plekken. Sleep het gouden bolletje om de tafel groter of kleiner te maken.',
   'setup.table.direction': 'Speelrichting',
   'setup.table.cw': 'Met de klok mee',
   'setup.table.ccw': 'Tegen de klok in',
@@ -121,6 +121,21 @@ const nl = {
   'settings.swipe.assisted': 'Licht geholpen',
   'settings.swipe.physics': 'Pure physics',
   'rules.title': 'Spelregels',
+  'color.0': 'Goud',
+  'color.1': 'Rood',
+  'color.2': 'Blauw',
+  'color.3': 'Groen',
+  'color.4': 'Paars',
+  'color.5': 'Oranje',
+  'color.6': 'Turquoise',
+  'color.7': 'Roze',
+  'color.8': 'Limoen',
+  'color.9': 'Ivoor',
+  'color.10': 'Leisteen',
+  'color.11': 'Geel',
+  'profiles.colorTaken': '{color} (al gekozen)',
+  'setup.players.sameColor': '{names} hebben dezelfde kleur. Pas er een aan bij Spelers.',
+  'setup.table.resize': 'Tafelgrootte. Pijltjestoetsen om groter of kleiner te maken.',
 } as const;
 
 export type Key = keyof typeof nl;
@@ -167,7 +182,7 @@ const en: Record<Key, string> = {
   'setup.table.diameter': 'Diameter',
   'setup.table.length': 'Length',
   'setup.table.width': 'Width',
-  'setup.table.dragHint': 'Drag each chair to where that player really sits.',
+  'setup.table.dragHint': 'Drag the chairs to where everyone really sits. Drag the gold dot to make the table bigger or smaller.',
   'setup.table.direction': 'Direction of play',
   'setup.table.cw': 'Clockwise',
   'setup.table.ccw': 'Counter-clockwise',
@@ -244,6 +259,21 @@ const en: Record<Key, string> = {
   'settings.swipe.assisted': 'Lightly assisted',
   'settings.swipe.physics': 'Pure physics',
   'rules.title': 'Rules',
+  'color.0': 'Gold',
+  'color.1': 'Red',
+  'color.2': 'Blue',
+  'color.3': 'Green',
+  'color.4': 'Purple',
+  'color.5': 'Orange',
+  'color.6': 'Teal',
+  'color.7': 'Pink',
+  'color.8': 'Lime',
+  'color.9': 'Ivory',
+  'color.10': 'Slate',
+  'color.11': 'Yellow',
+  'profiles.colorTaken': '{color} (already taken)',
+  'setup.players.sameColor': '{names} have the same colour. Change one under Players.',
+  'setup.table.resize': 'Table size. Use arrow keys to make it bigger or smaller.',
 };
 
 const dicts: Record<Lang, Record<Key, string>> = { nl, en };
@@ -273,3 +303,7 @@ export const reasonKey: Record<DrinkReason, Key> = {
   witchDouble: 'drink.witchDouble',
   incapable: 'drink.incapable',
 };
+
+export function colorKey(index: number): Key {
+  return `color.${index}` as Key;
+}

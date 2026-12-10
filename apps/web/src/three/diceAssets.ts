@@ -155,13 +155,6 @@ export function decalMaterial(value: DieFace, style: DiceStyle, pips: PipStyle):
 
 export const decalGeometry = new THREE.PlaneGeometry(DIE_SIZE * 0.9, DIE_SIZE * 0.9);
 
-export const highlightMaterial = new THREE.MeshBasicMaterial({
-  color: '#f0c46a',
-  side: THREE.BackSide,
-  transparent: true,
-  opacity: 0.9,
-});
-
 const boxCache = new Map<string, THREE.BufferGeometry>();
 
 export function dieGeometry(style: DiceStyle, quality: Quality): THREE.BufferGeometry {

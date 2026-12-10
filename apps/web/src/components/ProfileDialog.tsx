@@ -2,15 +2,17 @@ import { useEffect, useRef, useState } from 'react';
 import type { Profile } from '../lib/types.ts';
 import { PLAYER_COLORS, useData } from '../store/data.ts';
 import { uid } from '../lib/random.ts';
-import { useT } from '../i18n/index.ts';
+import { colorKey, useT } from '../i18n/index.ts';
 import { DieSvg, Segmented } from './ui.tsx';
 
 export function ProfileDialog({ profile, onClose }: { profile: Profile | null; onClose: (saved?: Profile) => void }) {
   const t = useT();
   const ref = useRef<HTMLDialogElement>(null);
-  const count = useData((s) => s.profiles.length);
+  const profiles = useData((s) => s.profiles);
   const saveProfile = useData((s) => s.saveProfile);
-  const [draft, setDraft] = useState<Profile>(() => profile ?? blank(count));
+  const [draft, setDraft] = useState<Profile>(() => profile ?? blank(profiles));
+  const taken = new Set(profiles.filter((p) => p.id !== draft.id).map((p) => p.color));
+  const allTaken = PLAYER_COLORS.every((c) => taken.has(c));
 
   useEffect(() => {
     const d = ref.current;
@@ -52,17 +54,21 @@ export function ProfileDialog({ profile, onClose }: { profile: Profile | null; o
         <div className="field" role="group" aria-label={t('profiles.color')}>
           <span>{t('profiles.color')}</span>
           <div className="swatches">
-            {PLAYER_COLORS.map((c) => (
-              <button
-                key={c}
-                type="button"
-                className="swatch"
-                style={{ background: c }}
-                aria-label={c}
-                aria-pressed={draft.color === c}
-                onClick={() => setDraft({ ...draft, color: c })}
-              />
-            ))}
+            {PLAYER_COLORS.map((c, i) => {
+              const blocked = taken.has(c) && !allTaken && draft.color !== c;
+              return (
+                <button
+                  key={c}
+                  type="button"
+                  className="swatch"
+                  style={{ background: c }}
+                  aria-label={blocked ? t('profiles.colorTaken', { color: t(colorKey(i)) }) : t(colorKey(i))}
+                  aria-pressed={draft.color === c}
+                  disabled={blocked}
+                  onClick={() => setDraft({ ...draft, color: c })}
+                />
+              );
+            })}
           </div>
         </div>
         <div className="field">
@@ -107,11 +113,12 @@ export function ProfileDialog({ profile, onClose }: { profile: Profile | null; o
   );
 }
 
-function blank(n: number): Profile {
+function blank(profiles: Profile[]): Profile {
+  const used = new Set(profiles.map((p) => p.color));
   return {
     id: uid(),
     name: '',
-    color: PLAYER_COLORS[n % PLAYER_COLORS.length]!,
+    color: PLAYER_COLORS.find((c) => !used.has(c)) ?? PLAYER_COLORS[profiles.length % PLAYER_COLORS.length]!,
     diceStyle: 'standard',
     pipStyle: 'pips',
     createdAt: Date.now(),
