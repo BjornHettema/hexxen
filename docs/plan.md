@@ -1,6 +1,6 @@
 # Hexxen app: plan
 
-Status: M0 + M1 klaar (10 dec 2026). Beslissingen uit de vragenronde met Bjorn.
+Status: M0 + M1 klaar (10 dec 2026). Beslissingen uit de vragenrondes met Bjorn. **Details van de speelervaring: [`ontwerp-v1.md`](ontwerp-v1.md).**
 
 ## Waarom
 
@@ -16,15 +16,15 @@ Iemand is de dobbelstenen vergeten, of je wilt stats bijhouden. Hexxen op je tel
 | Platform | Web-app (PWA). Openen via link/QR, op beginscherm zetten, geen app store. |
 | 3D | Echte physics. Stenen kunnen van tafel vallen of scheef liggen (= incapabelheid). |
 | Apparaten | **Standaard: iedereen eigen telefoon**, live gesynct. Alternatief: 1 telefoon rondgeven. |
-| Gooien | Swipen/flicken op het scherm (richting + kracht), plus een knop "Gooi". |
+| Gooien | Stenen zweven "in je hand"; vasthouden trekt ze naar je vinger, swipe omhoog gooit. Daarna stenen highlighten → "Opnieuw", of niets → "Stop". |
 | Camera | **Stoel-modus** (jouw scherm kijkt vanaf jouw echte plek aan tafel) en **bovenaanzicht**. |
-| Tafel-editor | Tafelvorm kiezen; spelerstippen naar hun echte plek slepen. Bepaalt camera's en beurtvolgorde. |
-| Sfeer | Tavern, beetje D&D. Houten tafel, direct op het tafelblad gegooid (geen worp-bak). |
-| Personaliseren | Elke speler kiest eigen stenen-stijl. Tafelkleur/-materiaal instelbaar. |
-| Tracker-invoer | Schakelbaar: snel (eindscore per beurt) of uitgebreid (elke worp, beide stenen). Bij multi-device: ieder eigen worpen of 1 scorekeeper, kiezen per spel. Altijd undo. |
+| Setup | Spelers → tafel (rond/rechthoek + formaat-slider, opslaan) → host sleept stoelen langs de rand. Bepaalt camera's en beurtvolgorde. |
+| Sfeer | Tavern, beetje D&D. v1: alleen de tafel, realistisch; kwaliteit hoog/laag/3D uit. Omgeving later. Geen worp-bak. |
+| Personaliseren | Per speler: kleur, stenen-stijl (v1: Standaard, Casino, Steen), ogen (stippen/cijfers). |
+| Tracker-invoer | Per worp een getal tikken (raster met 21 scores). Schakelbaar snel/uitgebreid. Bij multi-device: ieder eigen worpen of 1 scorekeeper. Altijd undo. |
 | Opslag | Lokaal op de telefoon met geschiedenis: vaste spelersprofielen, avonden terugkijken, export. |
 | Taal | Nederlands + Engels. |
-| v1-extra's | "Wie drinkt"-meldingen + slokteller, geluid + trillen, fair-play Heks-check, regels-scherm. |
+| v1-extra's | Drink-meldingen (animatie + 4th-wall-pijl naar de drinker), live slokteller (uit te zetten), scorebord met aan/uit-onderdelen, geluid + trillen, fair-play Heks-check, regels-scherm. |
 | Repo | `BjornHettema/hexxen`, publiek. |
 | Hosting | Cloudflare: Pages (app) + Worker met Durable Objects (rooms). |
 
@@ -76,13 +76,12 @@ apps/rooms        Cloudflare Worker + Durable Object per room (WebSockets).
 
 | Mijlpaal | Inhoud |
 |----------|--------|
-| **M0** | Repo, docs, engine-basis (score, rangorde, magische worpen). ✅ deze sessie |
+| **M0** | Repo, docs, engine-basis (score, rangorde, magische worpen). ✅ 10 dec |
 | **M1** | Engine compleet: beurt/ronde-state machine, alle slok-events, Heks, fair play, in/uitloop. Volledige tests. ✅ 10 dec |
-| **M2** | Web-schil: PWA, NL/EN, spelers, tafel-editor (vorm + stippen slepen), regels-scherm. |
-| **M3** | 3D: tavern-tafel, Rapier-stenen, swipe + knop, vlak uitlezen, ongeldig detecteren, stoel/boven-camera, stenen-stijlen. Rondgeven speelbaar. Drink-meldingen, geluid, trillen. |
-| **M4** | Tracker (snel + uitgebreid) + lokale stats en geschiedenis. |
-| **M5** | Multi-device rooms op Cloudflare: QR-join, baan-replay, herverbinden. |
-| **M6** | Polish: stats-schermen, meer stijlen, easter eggs. Later misschien: AR (Android), Play Store-versie. |
+| **M2** | **Eerste speelbare versie (1 telefoon, 3D).** Web-schil (PWA, NL/EN), profielen, setup (spelers → tafel → stoelen), tafels opslaan, 3D-tafel + 3 stenen-stijlen, hand-worp + highlight/opnieuw/stop, camera, kwaliteit hoog/laag/uit, scorebord, meldingen, regels-scherm. Daarna: online via Cloudflare Pages en **eerste test op telefoon**. |
+| **M3** | Tracker (getal-invoer) + lokale stats en geschiedenis. |
+| **M4** | Multi-device rooms op Cloudflare: QR-join, host plaatst stoelen, worp-replay, 4th-wall-meldingen tussen telefoons, herverbinden. |
+| **M5** | Polish: omgeving/sfeer, meer stenen-stijlen, glazen op tafel + scheve stenen, easter eggs. Later misschien: AR (Android), Play Store-versie. |
 
 ## Skills en tools per fase
 
@@ -90,8 +89,8 @@ apps/rooms        Cloudflare Worker + Durable Object per room (WebSockets).
 |------|--------|
 | Altijd bij code | `headroom`, `code-graph`, `engineering:code-review` |
 | M1 engine | `engineering:testing-strategy` |
-| M2–M3 UI/3D | `modern-web-guidance` (verplicht bij HTML/CSS/JS), `frontend-design`, `design-taste-frontend`, `ui-ux-pro-max`, `design-motion-principles`, `design:ux-copy` (NL/EN teksten), `design:accessibility-review` (contrast in donkere bar) |
-| M4 stats | `dataviz` |
-| M5 rooms | `engineering:system-design`, `engineering:architecture` (ADR voor sync); Cloudflare-plugin (durable-objects, wrangler, workers-best-practices) als die geïnstalleerd is |
+| M2 UI/3D | `modern-web-guidance` (verplicht bij HTML/CSS/JS), `frontend-design`, `design-taste-frontend`, `ui-ux-pro-max`, `design-motion-principles`, `design:ux-copy` (NL/EN teksten), `design:accessibility-review` (contrast in donkere bar) |
+| M3 stats | `dataviz` |
+| M4 rooms | `engineering:system-design`, `engineering:architecture` (ADR voor sync); Cloudflare-plugin (geïnstalleerd: durable-objects, wrangler, workers-best-practices); ook voor Pages-deploy in M2 |
 | Docs | `engineering:documentation` |
 | Werkwijze | `skill-creator`: maak een `hexxen-dev`-skill (setup, testen, push-workflow) zodra M1 staat |
