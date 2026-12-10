@@ -21,7 +21,7 @@ Codes (S1, T2, D3 …) gebruiken we in code-comments en tests.
 - **T4** **Vasthouden:** 1× per beurt mag je 1 steen van je vorige worp laten liggen en alleen de andere gooien. Telt als een gewone worp. Kan pas vanaf de tweede worp. Reset niet na een 32.
 - **T5** **Stoppen:**
   - na de 1e worp op 21: mag, zonder straf;
-  - na de 1e worp op iets anders: mag, maar lafheid (D2);
+  - na de 1e worp op iets anders: mag, maar lafheid (D2). "1e worp" = je eerste geldige worp, ook als die een 32 was;
   - na worp 2 of 3: vrij;
   - na de 3e getelde worp is de beurt voorbij.
 - **T6** Doorgooien na een 21 mag (dom, maar mag).
@@ -29,20 +29,21 @@ Codes (S1, T2, D3 …) gebruiken we in code-comments en tests.
 ## Slokken
 
 - **D1** **Laagste score** aan het einde van de ronde: 1 slok. Gelijkspel: alle laagsten drinken.
-- **D2** **Lafheid:** stoppen na de 1e worp op iets anders dan 21 = 1 slok. Blijkt het ook de laagste score: totaal 2 (lafheid + de gewone laagste-slok), niet 3.
+- **D2** **Lafheid:** stoppen na de 1e geldige worp op iets anders dan 21 = 1 slok. Geldt ook als die 1e worp een 32 was. Blijkt het ook de laagste score: totaal 2 (lafheid + de gewone laagste-slok), niet 3.
 - **D3** **31** (bij elke geldige worp, ook tussenworpen): alle andere actieve spelers 1 slok.
 - **D4** **11 = Heks** (bij elke geldige worp):
   - de werper wordt (of blijft) Heks;
   - alle actieve spelers toosten: ieder 1 slok, de Heks ook;
   - er komt **geen** losse dubbel-slok bij voor die 11. Dus: nieuwe Heks drinkt 1, oude Heks drinkt alleen de toost (directe overdracht), Heks die zelf weer 11 gooit drinkt 1.
 - **D5** **Dubbel** (22, 33, 44, 55, 66) bij elke geldige worp, door wie dan ook (ook de Heks zelf, ook via vasthouden, ook tussenworpen): de Heks drinkt 1 slok, mits de Heks deze ronde actief is.
-- **D6** **Incapabelheid:** ongeldige worp = werper 1 slok.
+- **D6** **Incapabelheid:** ongeldige worp (steen van tafel, of scheef) = werper 1 slok. Er is geen worp-bak: alles op tafel is geldig.
+- **D7** Magische effecten (D3, D4, D5) gelden bij **elke geldige worp**, ook tussenworpen, niet alleen bij je eindscore.
 
 ## Heks
 
 - **H1** De Heks-titel blijft over rondes heen, tot de volgende geworpen 11.
 - **H2** Is de Heks bij de start van een ronde afwezig: diens dubbel-slokken vervallen die ronde. De titel blijft. Een 11 van een actieve speler benoemt intussen wel een nieuwe Heks.
-- **H3** **Fair play:** meldt een Heks zich af binnen 3 rondes na benoeming, dan toont de app een waarschuwing aan de tafel. Geen blokkade.
+- **H3** **Fair play:** meldt een Heks zich af terwijl die nog geen 3 rondes Heks was (de benoemingsronde telt mee), dan toont de app een waarschuwing aan de tafel. Geen blokkade. Gooit de Heks zelf opnieuw 11, dan telt de oorspronkelijke benoemingsronde.
 
 ## Rondes en volgorde
 
@@ -52,13 +53,9 @@ Codes (S1, T2, D3 …) gebruiken we in code-comments en tests.
 - **R4** De richting volgt de stoelvolgorde rond de tafel (de spelerstippen in de tafel-editor).
 - **R5** Minimaal 2 actieve spelers om een ronde te starten.
 - **R6** **Inloop:** een nieuwe speler doet mee vanaf de volgende ronde, op de plek van zijn stip.
-- **R7** **Uitloop:** afmelden geldt vanaf de volgende ronde.
+- **R7** **Uitloop:** afmelden geldt vanaf de volgende ronde; wie zich midden in een ronde afmeldt, speelt die ronde nog uit.
+- **R8** Doet de laatste speler van de vorige ronde niet meer mee, dan begint de eerstvolgende speler in de stoelvolgorde.
 
-## Aannames, nog te bevestigen
+## Open vragen
 
-| # | Vraag | Aanname in de engine |
-|---|-------|----------------------|
-| A1 | Telt een steen die uit de **worp-bak** valt maar op tafel blijft als ongeldig? | Nee, alleen van tafel of scheef = ongeldig. Instelbaar. |
-| A2 | Eerste worp is 32 en je stopt: lafheid? | Ja. Lafheid = stoppen na je eerste fysieke (geldige) worp, ongeacht of die meetelde. |
-| A3 | Gelden magische effecten ook bij tussenworpen? | Ja, bij elke geldige worp (staat zo in D3/D4/D5). |
-| A4 | Starter van de volgende ronde meldt zich af. | De volgende speler in de stoelvolgorde begint. |
+Geen. (A1–A4 van 10 dec zijn beantwoord: geen worp-bak; A2 → T5/D2, A3 → D7, A4 → R8.)

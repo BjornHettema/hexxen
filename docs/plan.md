@@ -1,6 +1,6 @@
 # Hexxen app: plan
 
-Status: opzet (10 dec 2026). Beslissingen uit de vragenronde met Bjorn.
+Status: M0 + M1 klaar (10 dec 2026). Beslissingen uit de vragenronde met Bjorn.
 
 ## Waarom
 
@@ -19,7 +19,7 @@ Iemand is de dobbelstenen vergeten, of je wilt stats bijhouden. Hexxen op je tel
 | Gooien | Swipen/flicken op het scherm (richting + kracht), plus een knop "Gooi". |
 | Camera | **Stoel-modus** (jouw scherm kijkt vanaf jouw echte plek aan tafel) en **bovenaanzicht**. |
 | Tafel-editor | Tafelvorm kiezen; spelerstippen naar hun echte plek slepen. Bepaalt camera's en beurtvolgorde. |
-| Sfeer | Tavern, beetje D&D. Houten tafel met worp-bak waarin gegooid wordt. |
+| Sfeer | Tavern, beetje D&D. Houten tafel, direct op het tafelblad gegooid (geen worp-bak). |
 | Personaliseren | Elke speler kiest eigen stenen-stijl. Tafelkleur/-materiaal instelbaar. |
 | Tracker-invoer | Schakelbaar: snel (eindscore per beurt) of uitgebreid (elke worp, beide stenen). Bij multi-device: ieder eigen worpen of 1 scorekeeper, kiezen per spel. Altijd undo. |
 | Opslag | Lokaal op de telefoon met geschiedenis: vaste spelersprofielen, avonden terugkijken, export. |
@@ -49,10 +49,10 @@ apps/rooms        Cloudflare Worker + Durable Object per room (WebSockets).
 ### 3D-tafel (`apps/web`)
 
 - **react-three-fiber** + **drei** voor de scène, **Rapier** (via `@react-three/rapier`) voor physics.
-- Tavern-tafel met worp-bak. Tafelvorm komt uit de tafel-editor.
+- Tavern-tafel, stenen gaan direct over het tafelblad. Van tafel = ongeldig. Tafelvorm komt uit de tafel-editor.
 - Swipe → impuls + spin op de stenen. Na stilstand: bovenste vlak uitlezen. Te scheef of van tafel → ongeldig.
 - Stenen-stijlen per speler (hout, bot, metaal, kristal, obsidiaan, gegraveerd …). Tafelmateriaal/-kleur instelbaar.
-- Camera: stoel-modus (camera op de stoelpositie van de stip, kijkt naar de bak) en bovenaanzicht. Bij rondgeven schuift de camera naar de stoel van wie aan de beurt is.
+- Camera: stoel-modus (camera op de stoelpositie van de stip, kijkt naar het midden van de tafel) en bovenaanzicht. Bij rondgeven schuift de camera naar de stoel van wie aan de beurt is.
 
 ### Multi-device (`apps/rooms`)
 
@@ -77,9 +77,9 @@ apps/rooms        Cloudflare Worker + Durable Object per room (WebSockets).
 | Mijlpaal | Inhoud |
 |----------|--------|
 | **M0** | Repo, docs, engine-basis (score, rangorde, magische worpen). ✅ deze sessie |
-| **M1** | Engine compleet: beurt/ronde-state machine, alle slok-events, Heks, fair play, in/uitloop. Volledige tests. |
+| **M1** | Engine compleet: beurt/ronde-state machine, alle slok-events, Heks, fair play, in/uitloop. Volledige tests. ✅ 10 dec |
 | **M2** | Web-schil: PWA, NL/EN, spelers, tafel-editor (vorm + stippen slepen), regels-scherm. |
-| **M3** | 3D: tavern-tafel + worp-bak, Rapier-stenen, swipe + knop, vlak uitlezen, ongeldig detecteren, stoel/boven-camera, stenen-stijlen. Rondgeven speelbaar. Drink-meldingen, geluid, trillen. |
+| **M3** | 3D: tavern-tafel, Rapier-stenen, swipe + knop, vlak uitlezen, ongeldig detecteren, stoel/boven-camera, stenen-stijlen. Rondgeven speelbaar. Drink-meldingen, geluid, trillen. |
 | **M4** | Tracker (snel + uitgebreid) + lokale stats en geschiedenis. |
 | **M5** | Multi-device rooms op Cloudflare: QR-join, baan-replay, herverbinden. |
 | **M6** | Polish: stats-schermen, meer stijlen, easter eggs. Later misschien: AR (Android), Play Store-versie. |
