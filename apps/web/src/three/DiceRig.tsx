@@ -79,13 +79,25 @@ function clampToTable(table: TableConfig, x: number, z: number): [number, number
   return [Math.max(-hx, Math.min(hx, x)), Math.max(-hz, Math.min(hz, z))];
 }
 
+function overTable(table: TableConfig, x: number, z: number): boolean {
+  if (table.shape === 'round') return Math.hypot(x, z) < table.diameter / 20;
+  return Math.abs(x) < table.length / 20 && Math.abs(z) < table.width / 20;
+}
+
+const STILL_LIN = 0.2;
+const STILL_ANG = 0.5;
+const LOOSE_AFTER = 1.8;
+const LOOSE_LIN = 1.2;
+const LOOSE_ANG = 4;
+const MAX_ROLL = 3.5;
+
 export function DiceRig(props: DiceRigProps) {
   const b0 = useRef<RapierRigidBody>(null);
   const b1 = useRef<RapierRigidBody>(null);
   const bodies = [b0, b1] as const;
   const modes = useRef<[Mode, Mode]>(['hand', 'hand']);
   const hands = useRef<[HandState, HandState]>([newHand(), newHand()]);
-  const roll = useRef<{ t: number; still: number; thrown: [boolean, boolean] } | null>(null);
+  const roll = useRef<{ t: number; still: number; loose: number; clip: number; thrown: [boolean, boolean] } | null>(null);
   const lastCmd = useRef(-1);
   const watchKey = useRef(-1);
   const yaws = useRef<[number, number]>([0.3, -0.5]);
@@ -172,7 +184,7 @@ export function DiceRig(props: DiceRigProps) {
         .add(handW.multiplyScalar(1.4));
       b.setAngvel({ x: spin.x, y: spin.y, z: spin.z }, true);
     });
-    roll.current = { t: 0, still: 0, thrown };
+    roll.current = { t: 0, still: 0, loose: 0, clip: 0, thrown };
   };
 
   useFrame((state, dtRaw) => {
@@ -265,15 +277,22 @@ export function DiceRig(props: DiceRigProps) {
     if (r) {
       r.t += dt;
       let allStill = true;
+      let allLoose = true;
+      let clipped = false;
       ([0, 1] as const).forEach((i) => {
         const b = bodies[i].current;
         if (!b || !r.thrown[i]) return;
-        const lv = b.linvel();
-        const av = b.angvel();
-        if (Math.hypot(lv.x, lv.y, lv.z) > 0.2 || Math.hypot(av.x, av.y, av.z) > 0.5) allStill = false;
+        const lv = Math.hypot(b.linvel().x, b.linvel().y, b.linvel().z);
+        const av = Math.hypot(b.angvel().x, b.angvel().y, b.angvel().z);
+        if (lv > STILL_LIN || av > STILL_ANG) allStill = false;
+        if (lv > LOOSE_LIN || av > LOOSE_ANG) allLoose = false;
+        const pos = b.translation();
+        if (pos.y > -0.5 && pos.y < HALF * 0.55 && overTable(p.current.table, pos.x, pos.z)) clipped = true;
       });
       r.still = allStill && r.t > 0.4 ? r.still + dt : 0;
-      if (r.still > 0.3 || r.t > 7) {
+      r.loose = allLoose && r.t > LOOSE_AFTER ? r.loose + dt : 0;
+      r.clip = clipped && r.t > 0.6 ? r.clip + dt : 0;
+      if (r.still > 0.3 || r.loose > 0.35 || r.clip > 0.4 || r.t > MAX_ROLL) {
         roll.current = null;
         const values = [1, 1] as RollResult['values'];
         let offTable = false;
@@ -284,6 +303,10 @@ export function DiceRig(props: DiceRigProps) {
           const top = readTop(b.rotation());
           values[i] = top.value;
           if (!r.thrown[i]) return;
+          const pos = b.translation();
+          if (pos.y > -0.5 && pos.y < HALF * 0.55 && overTable(p.current.table, pos.x, pos.z)) {
+            b.setTranslation({ x: pos.x, y: HALF, z: pos.z }, true);
+          }
           setMode(i, 'rest');
           if (b.translation().y < -0.6) offTable = true;
           else if (top.flatness < 0.86) cocked = true;

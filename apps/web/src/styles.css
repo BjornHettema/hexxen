@@ -1373,8 +1373,24 @@ dialog:modal {
   padding-bottom: 6px;
 }
 
-.history-table th.num {
-  text-align: right;
+.history-table .stat {
+  text-align: center;
+  width: 2.6rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.history-table th.stat .sort-btn {
+  position: relative;
+  justify-content: center;
+  width: 100%;
+  padding-inline: 0;
+}
+
+.history-table th.stat .sort-arrow {
+  position: absolute;
+  right: -2px;
+  top: 50%;
+  transform: translateY(-50%);
 }
 
 .sb-lowest {

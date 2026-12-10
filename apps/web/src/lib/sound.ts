@@ -160,25 +160,35 @@ export function party(): void {
     tone(ac, f, now + at, 0.25, 0.08, 'triangle');
 }
 
-export function glug(): void {
+export function drinkTune(): void {
   if (!ctx || ctx.state !== 'running') return;
   const ac = ctx;
   const now = ac.currentTime;
-  for (const f of [2637, 3951]) tone(ac, f, now, 0.35, 0.05, 'sine');
-  [0, 1, 2, 3].forEach((i) => {
-    const t0 = now + 0.3 + i * 0.17;
-    const o = ac.createOscillator();
-    o.type = 'sine';
-    o.frequency.setValueAtTime(170 + i * 12, t0);
-    o.frequency.exponentialRampToValueAtTime(380 + i * 20, t0 + 0.08);
-    const g = ac.createGain();
-    g.gain.setValueAtTime(0.0001, t0);
-    g.gain.exponentialRampToValueAtTime(0.3, t0 + 0.015);
-    g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.11);
-    o.connect(g).connect(ac.destination);
-    o.start(t0);
-    o.stop(t0 + 0.13);
-  });
+  const notes: [number, number, number][] = [
+    [784, 0, 0.16],
+    [659, 0.13, 0.16],
+    [523, 0.26, 0.16],
+    [587, 0.39, 0.16],
+    [392, 0.54, 0.42],
+  ];
+  for (const [f, at, dur] of notes) {
+    const t0 = now + at;
+    for (const [mult, peak] of [
+      [1, 0.2],
+      [4, 0.035],
+    ] as const) {
+      const o = ac.createOscillator();
+      o.type = 'sine';
+      o.frequency.value = f * mult;
+      const g = ac.createGain();
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.exponentialRampToValueAtTime(peak, t0 + 0.006);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+      o.connect(g).connect(ac.destination);
+      o.start(t0);
+      o.stop(t0 + dur + 0.02);
+    }
+  }
 }
 
 export function drip(): void {

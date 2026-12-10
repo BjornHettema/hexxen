@@ -91,6 +91,11 @@ _Last updated: 10 Dec 2026 (evening)_
 - History table: every column (player, 🍺 sips, 📉 lowest, 🧙 Witch, 👑 21s, 🐔 coward) is sortable; tap again to reverse (`aria-sort` on headers).
 - Editable location per saved game (📍, `location` on `HistoryEntry`, `update()` in `store/history.ts`); shown in the list too.
 
+**Roll timeout, drink tune, table alignment, 10 Dec (night):**
+- Roll finishes sooner: still for 0.3 s, or "loose" (slow) for 0.35 s after 1.8 s, or a die clipped into the tabletop for 0.4 s (lifted back onto the table), hard cap 3.5 s (was 7 s).
+- Lowest / full-tie popup: short marimba-style `drinkTune()` instead of the clink + glugs.
+- History table: stat columns centred with tabular numbers, sort arrow no longer shifts the emoji, no colour dots in the table.
+
 **Step 2 (later):** stream the live throw, better per-player "reconnecting" UI, history on every phone.
 
 ## Next step

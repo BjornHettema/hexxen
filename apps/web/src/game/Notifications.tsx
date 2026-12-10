@@ -6,7 +6,7 @@ import { useData } from '../store/data.ts';
 import { arrowAngle } from './direction.ts';
 import type { PlayerLook } from './players.ts';
 import { WitchArt } from './WitchArt.tsx';
-import { cluck, drip, glug, party, witchy } from '../lib/sound.ts';
+import { cluck, drinkTune, drip, party, witchy } from '../lib/sound.ts';
 
 export type Toast =
   | { id: number; kind: 'drink'; reason: DrinkReason; ids: string[]; causedBy: string | null }
@@ -87,7 +87,7 @@ export function BigMoment({ big, ctx, onDone }: { big: Big; ctx: Ctx; onDone: ()
   useEffect(() => {
     if (!sound) return;
     if (big.kind === 'witch' || big.kind === 'witchDouble') witchy();
-    else if (big.kind === 'lowest' || big.kind === 'everyone') glug();
+    else if (big.kind === 'lowest' || big.kind === 'everyone') drinkTune();
     else if (big.kind === 'thirtyOne') party();
     else if (big.kind === 'coward') cluck();
     else if (big.kind === 'water') drip();

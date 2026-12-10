@@ -121,7 +121,7 @@ function Detail({ entry, fresh, onDelete }: { entry: HistoryEntry; fresh: boolea
                   </button>
                 </th>
                 {COLUMNS.map((c) => (
-                  <th key={c.key} scope="col" className="num" aria-sort={ariaSort(c.key)}>
+                  <th key={c.key} scope="col" className="stat" aria-sort={ariaSort(c.key)}>
                     <button type="button" className="sort-btn" onClick={() => pick(c.key)} title={t(c.label)}>
                       <span aria-hidden="true">{c.icon}</span>
                       <span className="sr-only">{t(c.label)}</span>
@@ -136,12 +136,9 @@ function Detail({ entry, fresh, onDelete }: { entry: HistoryEntry; fresh: boolea
             <tbody>
               {rows.map((p) => (
                 <tr key={p.id}>
-                  <td>
-                    <span className="dot" aria-hidden="true" style={{ background: p.color, display: 'inline-block', marginRight: 8 }} />
-                    {p.name}
-                  </td>
+                  <td>{p.name}</td>
                   {COLUMNS.map((c) => (
-                    <td key={c.key} className="num">
+                    <td key={c.key} className="stat">
                       {p[c.key]}
                     </td>
                   ))}
