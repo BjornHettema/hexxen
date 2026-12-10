@@ -14,7 +14,7 @@ export type Toast =
 
 export interface Big {
   id: number;
-  kind: 'witch' | 'lowest' | 'everyone' | 'thirtyOne' | 'coward' | 'clumsy' | 'water';
+  kind: 'witch' | 'witchDouble' | 'lowest' | 'everyone' | 'thirtyOne' | 'coward' | 'clumsy' | 'water';
   ids: string[];
   score?: number;
   count?: number;
@@ -86,7 +86,7 @@ export function BigMoment({ big, ctx, onDone }: { big: Big; ctx: Ctx; onDone: ()
 
   useEffect(() => {
     if (!sound) return;
-    if (big.kind === 'witch') witchy();
+    if (big.kind === 'witch' || big.kind === 'witchDouble') witchy();
     else if (big.kind === 'lowest' || big.kind === 'everyone') glug();
     else if (big.kind === 'thirtyOne') party();
     else if (big.kind === 'coward') cluck();
@@ -111,6 +111,10 @@ export function BigMoment({ big, ctx, onDone }: { big: Big; ctx: Ctx; onDone: ()
     const thrower = big.causedBy ? (ctx.players[big.causedBy]?.name ?? '') : '';
     title = t('big.thirtyOneTitle');
     sub = big.causedBy === ctx.viewerId ? t('big.thirtyOneYou') : t('big.thirtyOneSub', { name: thrower });
+  } else if (big.kind === 'witchDouble') {
+    const thrower = big.causedBy ? (ctx.players[big.causedBy]?.name ?? '') : '';
+    title = isViewer ? t('big.witchDoubleYou') : t('big.witchDoubleTitle', { name: names[0] ?? '' });
+    sub = big.causedBy === single ? t('big.witchDoubleOwn') : t('big.witchDoubleSub', { name: thrower });
   } else if (big.kind === 'clumsy') {
     title = isViewer ? t('big.clumsyYou') : t('big.clumsyTitle', { name: names[0] ?? '' });
     sub = t('big.clumsySub');
@@ -133,7 +137,7 @@ export function BigMoment({ big, ctx, onDone }: { big: Big; ctx: Ctx; onDone: ()
   return (
     <div className={`big-moment ${big.kind}`} role="alertdialog" aria-labelledby={`big-${big.id}`}>
       <div className="big-content">
-        {big.kind === 'witch' ? (
+        {big.kind === 'witch' || big.kind === 'witchDouble' ? (
           <div className="burst">
             <WitchArt size={210} />
           </div>

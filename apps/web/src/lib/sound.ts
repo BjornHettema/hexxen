@@ -272,3 +272,11 @@ export function fanfare(): void {
     }
   }
 }
+
+export function coin(): void {
+  if (!ctx || ctx.state !== 'running') return;
+  const ac = ctx;
+  const now = ac.currentTime;
+  tone(ac, 988, now, 0.09, 0.12, 'square', 3000);
+  tone(ac, 1319, now + 0.08, 0.32, 0.12, 'square', 3000);
+}

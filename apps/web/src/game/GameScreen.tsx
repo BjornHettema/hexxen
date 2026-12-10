@@ -4,7 +4,7 @@ import { useApp } from '../store/app.ts';
 import { useData } from '../store/data.ts';
 import { useT } from '../i18n/index.ts';
 import { rollDie } from '../lib/random.ts';
-import { fanfare, slideWhistle, unlockAudio } from '../lib/sound.ts';
+import { coin, fanfare, slideWhistle, unlockAudio } from '../lib/sound.ts';
 import { hapticPreset } from '../lib/haptics.ts';
 import { DieSvg } from '../components/ui.tsx';
 import type { Finger, RollResult, ScenePhase, SeatInfo, ThrowCommand } from '../three/types.ts';
@@ -108,6 +108,7 @@ export function GameScreen({ src }: { src: GameSource }) {
     if (seq === seenSeq.current) return;
     seenSeq.current = seq;
     const newBigs: Big[] = [];
+    const endsRound = lastEvents.some((e) => e.type === 'roundEnded');
     for (const e of lastEvents) {
       if (e.type === 'witchAppointed') {
         newBigs.push({ id: ++toastSeq, kind: 'witch', ids: [e.playerId] });
@@ -122,6 +123,8 @@ export function GameScreen({ src }: { src: GameSource }) {
       } else if (e.type === 'drink') {
         if (e.reason === 'everyoneElse') {
           newBigs.push({ id: ++toastSeq, kind: 'thirtyOne', ids: e.playerIds, ...(e.causedBy ? { causedBy: e.causedBy } : {}) });
+        } else if (e.reason === 'witchDouble' && endsRound) {
+          newBigs.push({ id: ++toastSeq, kind: 'witchDouble', ids: e.playerIds, ...(e.causedBy ? { causedBy: e.causedBy } : {}) });
         } else if (e.reason === 'coward' && e.playerIds.length === 1 && src.controls(e.playerIds[0]!)) {
           newBigs.push({ id: ++toastSeq, kind: 'coward', ids: e.playerIds });
         } else if (e.reason === 'incapable' && e.playerIds.length === 1 && src.controls(e.playerIds[0]!)) {
@@ -129,6 +132,9 @@ export function GameScreen({ src }: { src: GameSource }) {
         } else if (e.reason !== 'witchToast' && e.reason !== 'lowest') {
           pushToast({ id: ++toastSeq, kind: 'drink', reason: e.reason, ids: e.playerIds, causedBy: e.causedBy });
         }
+      } else if (e.type === 'freeThrow') {
+        if (settings.sound) coin();
+        pushToast({ id: ++toastSeq, kind: 'text', text: t('game.freeThrowToast', { name: nameOf(e.playerId) }) });
       } else if (e.type === 'invalidThrow') {
         if (settings.sound) slideWhistle();
       } else if (e.type === 'thrown' && e.score === 21) {
@@ -472,6 +478,11 @@ export function GameScreen({ src }: { src: GameSource }) {
               {scoreOf(values[0], values[1])}
             </div>
             {showChips && <DiceChips values={values} look={look} selected={selected} onToggle={toggleDie} />}
+            {scoreOf(values[0], values[1]) === 32 && (
+              <p className="free-badge" role="status">
+                🎁 {t('game.freeThrowExplain')}
+              </p>
+            )}
             <p className="hint small">
               {holdUsed ? (keepMode ? t('game.holdUsedKeep') : t('game.holdUsed')) : keepMode ? t('game.selectHintKeep') : t('game.selectHint')}
             </p>

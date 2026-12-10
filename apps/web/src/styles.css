@@ -772,7 +772,7 @@ dialog:modal {
   display: grid;
   place-items: center;
   z-index: 10;
-  background: radial-gradient(circle at 50% 45%, rgb(20 10 30 / 0.84), rgb(5 3 2 / 0.95));
+  background: radial-gradient(circle at 50% 45%, rgb(20 10 30 / 0.94), rgb(5 3 2 / 0.97));
   animation: fade-in 200ms ease-out both;
   padding: calc(var(--safe-top) + 24px) 24px calc(var(--safe-bottom) + 24px);
   text-align: center;
@@ -1408,4 +1408,16 @@ dialog:modal {
 
 .history-hint span:first-child {
   font-size: 1.6rem;
+}
+
+.free-badge {
+  margin: 0;
+  padding: 8px 12px;
+  border: 1px solid var(--gold);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--gold) 16%, rgb(20 14 9 / 0.85));
+  color: var(--gold-2);
+  font-weight: 600;
+  font-size: 0.9rem;
+  text-align: center;
 }

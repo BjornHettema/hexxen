@@ -83,6 +83,10 @@ _Last updated: 10 Dec 2026 (evening)_
 - Lobby share sends one text: "Hé! Gebruik deze link om mee te doen in mijn Hexxen-lobby:" + link + code (also when copied).
 - Table editor: page scrolls when a swipe starts on the table background (`touch-action: pan-y`); chairs and the resize handle block scrolling with a non-passive `touchstart` listener so dragging still works.
 
+**32 and witch double, 10 Dec (night):**
+- 32: toast on every phone ("gratis worp, telt niet mee") with a coin sound, and a gold explanation badge in the thrower's settled view.
+- Witch double (D5) in the same batch as the round end (double on the final, auto-ending throw of the last player): shown as a big "Dubbel: X drinkt!" popup before the lowest-score popup. Other witch doubles stay a toast. Tested with rigged dice (crypto stub) in `/tmp/e2e/rigged.mjs`.
+
 **Step 2 (later):** stream the live throw, better per-player "reconnecting" UI, history on every phone.
 
 ## Next step
