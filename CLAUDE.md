@@ -31,6 +31,10 @@ npm test
 cd apps/web && npx vite build
 ```
 
+## Live
+
+https://hexxen.bjornhettema.workers.dev — Cloudflare Worker `hexxen` met static assets (`wrangler.jsonc`). Elke push naar `main` wordt automatisch gebouwd en gedeployd door Workers Builds. Build-logs lees je in het dashboard (Workers & Pages → hexxen → Deployments).
+
 ## Pushen vanuit een cloud-sessie
 
 Credentials blijven niet bewaard tussen sessies. Bjorn plakt per sessie een fine-grained PAT (alleen repo `hexxen`; Contents + Workflows: read/write). Gebruik die alleen tijdelijk via `http.extraHeader`; nooit in git config, remote-URL of bestand schrijven. De GitHub-API is vanuit de sandbox geblokkeerd; git zelf werkt.

@@ -13,11 +13,12 @@ _Laatst bijgewerkt: 10 dec 2026_
   - End-to-end getest in headless Chrome (setup → hele ronde → ronde 2 → menu), ook met 3D uit.
 - Code-conventies aangescherpt (zie `CLAUDE.md`): geen comments, alles in het Engels, Nederlands alleen in UI-vertalingen. "Heks" heet in code `witch`.
 
+- **Online:** https://hexxen.bjornhettema.workers.dev — Cloudflare Worker `hexxen` (static assets, config in `wrangler.jsonc`). Workers Builds bouwt en deployt automatisch bij elke push naar `main` (build: `npm run build`, deploy: `npx wrangler deploy`).
+
 ## Nog open in M2
 
-1. Online zetten via Cloudflare Pages (Bjorn maakt account, koppelt repo; build command `npm run build`, output `apps/web/dist`).
-2. Eerste test op een echte telefoon: swipe-gevoel, camerahoogte, grootte van de stenen in de hand.
-3. Spelers toevoegen/afmelden tijdens het spel (engine kan het al, UI nog niet).
+1. Eerste test op een echte telefoon: swipe-gevoel, camerahoogte, grootte van de stenen in de hand.
+2. Spelers toevoegen/afmelden tijdens het spel (engine kan het al, UI nog niet).
 
 ## Bekend
 
@@ -27,4 +28,4 @@ _Laatst bijgewerkt: 10 dec 2026_
 
 ## Volgende stap
 
-M2 afronden (deploy + telefoontest), dan M3: tracker (getal-invoer) + stats.
+M2 afronden (telefoontest + feedback verwerken), dan M3: tracker (getal-invoer) + stats.
