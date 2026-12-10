@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useT } from '../i18n/index.ts';
 import { useData } from '../store/data.ts';
 import { SettingsBody } from '../screens/Settings.tsx';
@@ -8,14 +8,18 @@ export function GameMenu({
   open,
   onClose,
   onUndo,
-  onQuit,
   canUndo,
+  showUndo = true,
+  extra,
+  quit,
 }: {
   open: boolean;
   onClose: () => void;
   onUndo: () => void;
-  onQuit: () => void;
   canUndo: boolean;
+  showUndo?: boolean;
+  extra?: ReactNode;
+  quit: { label: string; confirm: string; run: () => void } | null;
 }) {
   const t = useT();
   const lang = useData((s) => s.settings.lang);
@@ -55,26 +59,31 @@ export function GameMenu({
           <button type="button" className="btn block" onClick={() => setView('settings')}>
             {t('home.settings')}
           </button>
-          <button
-            type="button"
-            className="btn block"
-            disabled={!canUndo}
-            onClick={() => {
-              onUndo();
-              onClose();
-            }}
-          >
-            ↶ {t('game.undo')}
-          </button>
-          <button
-            type="button"
-            className="btn block danger"
-            onClick={() => {
-              if (confirm(t('game.quitConfirm'))) onQuit();
-            }}
-          >
-            {t('game.quit')}
-          </button>
+          {showUndo && (
+            <button
+              type="button"
+              className="btn block"
+              disabled={!canUndo}
+              onClick={() => {
+                onUndo();
+                onClose();
+              }}
+            >
+              ↶ {t('game.undo')}
+            </button>
+          )}
+          {extra}
+          {quit && (
+            <button
+              type="button"
+              className="btn block danger"
+              onClick={() => {
+                if (confirm(quit.confirm)) quit.run();
+              }}
+            >
+              {quit.label}
+            </button>
+          )}
         </div>
       )}
       {view === 'rules' && <RulesBody lang={lang} />}

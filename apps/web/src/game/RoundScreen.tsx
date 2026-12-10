@@ -10,6 +10,8 @@ export function RoundScreen({
   players,
   events,
   showSips,
+  online = false,
+  startRole = 'starter',
   onStart,
 }: {
   state: GameState;
@@ -17,6 +19,8 @@ export function RoundScreen({
   players: Record<string, PlayerLook>;
   events: GameEvent[];
   showSips: boolean;
+  online?: boolean;
+  startRole?: 'starter' | 'host' | 'none';
   onStart: () => void;
 }) {
   const t = useT();
@@ -62,11 +66,19 @@ export function RoundScreen({
       <div className="next">
         <span className="muted">{t('game.startRoundWho', { n: nextNo })}</span>
         <strong style={{ color: starter ? players[starter]?.color : undefined }}>{t('game.whoStarts', { name: starterName })}</strong>
-        <span className="muted small">{t('game.keepPhone')}</span>
+        {!online && <span className="muted small">{t('game.keepPhone')}</span>}
+        {startRole !== 'starter' && <span className="muted small">{t('online.waitStart', { name: starterName })}</span>}
       </div>
-      <button type="button" className="btn primary big block" onClick={onStart}>
-        {t('game.startRoundWho', { n: nextNo })}
-      </button>
+      {startRole === 'starter' && (
+        <button type="button" className="btn primary big block" onClick={onStart}>
+          {t('game.startRoundWho', { n: nextNo })}
+        </button>
+      )}
+      {startRole === 'host' && (
+        <button type="button" className="btn block" onClick={onStart}>
+          {t('online.startFor', { name: starterName })}
+        </button>
+      )}
     </section>
   );
 }

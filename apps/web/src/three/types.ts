@@ -1,7 +1,7 @@
 import type { Vector3 } from 'three';
 import type { DieFace } from '@hexxen/engine';
 
-export type ScenePhase = 'idle' | 'hand' | 'rolling' | 'settled';
+export type ScenePhase = 'idle' | 'hand' | 'rolling' | 'settled' | 'watch';
 
 export interface ThrowCommand {
   id: number;
@@ -46,4 +46,10 @@ export interface Focus {
   point: Vector3;
   valid: boolean;
   spread: number;
+}
+
+export interface WatchInfo {
+  seat: WorldSeat;
+  values: [DieFace, DieFace] | null;
+  key: number;
 }

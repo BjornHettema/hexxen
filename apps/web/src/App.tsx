@@ -1,23 +1,63 @@
 import { useEffect } from 'react';
+import { CODE_PATTERN } from '@hexxen/room';
 import { useApp } from './store/app.ts';
 import { useData } from './store/data.ts';
 import { useGame } from './store/game.ts';
+import { useOnline } from './store/online.ts';
 import { Home } from './screens/Home.tsx';
 import { Profiles } from './screens/Profiles.tsx';
 import { SetupPlayers } from './screens/SetupPlayers.tsx';
 import { SetupTable } from './screens/SetupTable.tsx';
 import { SettingsScreen } from './screens/Settings.tsx';
 import { Rules } from './screens/Rules.tsx';
+import { OnlineHome } from './screens/OnlineHome.tsx';
+import { Lobby } from './screens/Lobby.tsx';
 import { GameScreen } from './game/GameScreen.tsx';
+import { useLocalSource, useOnlineSource } from './game/source.ts';
+
+function LocalGame() {
+  return <GameScreen src={useLocalSource()} />;
+}
+
+function OnlineGame() {
+  return <GameScreen src={useOnlineSource()} />;
+}
+
+function readRoomParam(): string | null {
+  const url = new URL(location.href);
+  const code = url.searchParams.get('room')?.toUpperCase() ?? null;
+  if (url.searchParams.has('room')) {
+    url.searchParams.delete('room');
+    history.replaceState(null, '', url.pathname + url.search + url.hash);
+  }
+  return code && CODE_PATTERN.test(code) ? code : null;
+}
 
 export function App() {
   const screen = useApp((s) => s.screen);
   const loaded = useData((s) => s.loaded);
   const lang = useData((s) => s.settings.lang);
+  const roomPhase = useOnline((s) => (s.joined ? (s.snapshot?.phase ?? null) : null));
 
   useEffect(() => {
+    const linked = readRoomParam();
     void useData.getState().load();
     void useGame.getState().load();
+    void useOnline
+      .getState()
+      .init()
+      .then((saved) => {
+        const app = useApp.getState();
+        if (linked && linked !== saved?.code) {
+          app.setPendingCode(linked);
+          app.go('online');
+          return;
+        }
+        if (saved) {
+          useOnline.getState().join(saved.code, saved.profile);
+          app.go('lobby');
+        }
+      });
   }, []);
 
   useEffect(() => {
@@ -27,6 +67,11 @@ export function App() {
   useEffect(() => {
     window.scrollTo(0, 0);
   }, [screen]);
+
+  useEffect(() => {
+    const { go } = useApp.getState();
+    if (screen === 'lobby' && (roomPhase === 'playing' || roomPhase === 'ended')) go('onlineGame');
+  }, [screen, roomPhase]);
 
   if (!loaded) return null;
 
@@ -38,7 +83,13 @@ export function App() {
     case 'setupTable':
       return <SetupTable />;
     case 'game':
-      return <GameScreen />;
+      return <LocalGame />;
+    case 'online':
+      return <OnlineHome />;
+    case 'lobby':
+      return <Lobby />;
+    case 'onlineGame':
+      return <OnlineGame />;
     case 'settings':
       return <SettingsScreen />;
     case 'rules':

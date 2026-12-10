@@ -26,6 +26,14 @@ export const FACES: { axis: THREE.Vector3; value: DieFace; pos: [number, number,
 })();
 
 const tmp = new THREE.Vector3();
+const UP = new THREE.Vector3(0, 1, 0);
+const yawQ = new THREE.Quaternion();
+
+export function faceUp(value: DieFace, yaw: number, out: THREE.Quaternion): THREE.Quaternion {
+  const face = FACES.find((f) => f.value === value) ?? FACES[0]!;
+  out.setFromUnitVectors(face.axis, UP);
+  return out.premultiply(yawQ.setFromAxisAngle(UP, yaw));
+}
 
 export function readTop(q: { x: number; y: number; z: number; w: number }): { value: DieFace; flatness: number } {
   const quat = new THREE.Quaternion(q.x, q.y, q.z, q.w);

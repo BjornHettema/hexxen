@@ -45,9 +45,9 @@ export function CameraRig({
     }
 
     const f = focus.current;
-    if (f.valid && (phase === 'rolling' || phase === 'settled')) {
+    if (f.valid && (phase === 'rolling' || phase === 'settled' || phase === 'watch')) {
       lookT.copy(f.point);
-      if (phase === 'settled') {
+      if (phase === 'settled' || phase === 'watch') {
         const cam = camera as THREE.PerspectiveCamera;
         const vHalf = THREE.MathUtils.degToRad(cam.fov / 2);
         const hHalf = Math.atan(Math.tan(vHalf) * cam.aspect);

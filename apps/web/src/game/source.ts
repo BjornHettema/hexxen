@@ -1,0 +1,114 @@
+import { useMemo } from 'react';
+import type { Action, GameEvent, GameState } from '@hexxen/engine';
+import type { RoomPlayer, RoomSnapshot, TableSpec } from '@hexxen/room';
+import { useData } from '../store/data.ts';
+import { useGame } from '../store/game.ts';
+import { useOnline } from '../store/online.ts';
+import type { TableConfig } from '../lib/types.ts';
+import { playerLooks, type PlayerLook } from './players.ts';
+
+export interface GameSource {
+  online: boolean;
+  state: GameState | null;
+  events: GameEvent[];
+  lastEvents: GameEvent[];
+  seq: number;
+  resync: number;
+  table: TableConfig | null;
+  players: Record<string, PlayerLook>;
+  me: string | null;
+  isHost: boolean;
+  canUndo: boolean;
+  latest: () => GameState | null;
+  dispatch: (action: Action) => GameEvent[] | null;
+  undo: () => void;
+  controls: (playerId: string) => boolean;
+  isGuest: (playerId: string) => boolean;
+  startRole: 'starter' | 'host' | 'none';
+}
+
+const UNDOABLE = new Set<Action['type']>(['throw', 'invalidThrow', 'stop', 'skipTurn', 'startRound']);
+
+export function tableFromSpec(spec: TableSpec, code: string): TableConfig {
+  return { ...spec, id: `room-${code}`, name: '', updatedAt: 0 };
+}
+
+export function looksFromRoom(players: RoomPlayer[]): Record<string, PlayerLook> {
+  const out: Record<string, PlayerLook> = {};
+  for (const p of players) out[p.id] = { id: p.id, name: p.name, color: p.color, diceStyle: p.diceStyle, pipStyle: p.pipStyle };
+  return out;
+}
+
+export function onlineCanUndo(snapshot: RoomSnapshot | null): boolean {
+  if (!snapshot || snapshot.phase !== 'playing') return false;
+  const actions = snapshot.actions;
+  const last = actions[actions.length - 1];
+  const firstStart = actions.findIndex((a) => a.type === 'startRound');
+  return !!last && UNDOABLE.has(last.type) && actions.length - 1 > firstStart;
+}
+
+export function useLocalSource(): GameSource {
+  const { record, state, events, lastEvents, seq, dispatch, undo } = useGame();
+  const profiles = useData((s) => s.profiles);
+  const players = useMemo(() => (state ? playerLooks(state, profiles) : {}), [state, profiles]);
+  return {
+    online: false,
+    state,
+    events,
+    lastEvents,
+    seq,
+    resync: 0,
+    table: record?.table ?? null,
+    players,
+    me: null,
+    isHost: true,
+    canUndo: !!record && record.actions.length > record.profileIds.length + 2,
+    latest: () => useGame.getState().state,
+    dispatch,
+    undo,
+    controls: () => true,
+    isGuest: () => false,
+    startRole: 'starter',
+  };
+}
+
+export function useOnlineSource(): GameSource {
+  const { state, events, lastEvents, seq, resync, snapshot, clientId, dispatch, send } = useOnline();
+  const players = useMemo(() => looksFromRoom(snapshot?.players ?? []), [snapshot?.players]);
+  const table = useMemo(
+    () => (snapshot ? tableFromSpec(snapshot.table, snapshot.code) : null),
+    [snapshot?.table, snapshot?.code],
+  );
+  const owners = useMemo(() => {
+    const map = new Map<string, RoomPlayer>();
+    for (const p of snapshot?.players ?? []) map.set(p.id, p);
+    return map;
+  }, [snapshot?.players]);
+  const isHost = !!clientId && snapshot?.hostId === clientId;
+  const starter = state?.lastRoundFinalPlayer ?? null;
+  const starterOwner = starter ? owners.get(starter) : undefined;
+  const startRole = starterOwner && !starterOwner.left && starterOwner.ownerId === clientId ? 'starter' : isHost ? 'host' : 'none';
+
+  return {
+    online: true,
+    state,
+    events,
+    lastEvents,
+    seq,
+    resync,
+    table,
+    players,
+    me: clientId,
+    isHost,
+    canUndo: isHost && onlineCanUndo(snapshot),
+    latest: () => useOnline.getState().state,
+    dispatch,
+    undo: () => send({ t: 'undo' }),
+    controls: (id) => {
+      const p = owners.get(id);
+      return !!p && !p.left && p.ownerId === clientId;
+    },
+    isGuest: (id) => !!owners.get(id)?.guest,
+    startRole,
+  };
+}

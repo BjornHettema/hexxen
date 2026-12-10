@@ -4,9 +4,9 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { RigidBody, RoundCuboidCollider, type RapierRigidBody } from '@react-three/rapier';
 import { RigidBodyType } from '@dimforge/rapier3d-compat';
 import type { DiceStyle, PipStyle, Quality, TableConfig } from '../lib/types.ts';
-import { DIE_SIZE, FACES, bodyMaterial, decalGeometry, decalMaterial, dieGeometry, readTop } from './diceAssets.ts';
+import { DIE_SIZE, FACES, bodyMaterial, decalGeometry, decalMaterial, dieGeometry, faceUp, readTop } from './diceAssets.ts';
 import { DieGlow } from './DieGlow.tsx';
-import type { Finger, Focus, RollResult, ScenePhase, ThrowCommand, WorldSeat } from './types.ts';
+import type { Finger, Focus, RollResult, ScenePhase, ThrowCommand, WatchInfo, WorldSeat } from './types.ts';
 import { clack } from '../lib/sound.ts';
 
 const G = 98.1;
@@ -36,6 +36,7 @@ export interface DiceRigProps {
   table: TableConfig;
   viewer: WorldSeat;
   throwCmd: ThrowCommand | null;
+  watch: WatchInfo | null;
   finger: MutableRefObject<Finger>;
   focus: MutableRefObject<Focus>;
   sound: boolean;
@@ -56,6 +57,7 @@ const ndc = new THREE.Vector2();
 const raycaster = new THREE.Raycaster();
 const WORLD_UP = new THREE.Vector3(0, 1, 0);
 const IDLE_AXIS = new THREE.Vector3(0.4, 1, 0.2).normalize();
+const restQ = new THREE.Quaternion();
 
 function newHand(): HandState {
   return { ready: false, p: new THREE.Vector3(), v: new THREE.Vector3(), q: new THREE.Quaternion(), w: new THREE.Vector3() };
@@ -85,6 +87,8 @@ export function DiceRig(props: DiceRigProps) {
   const hands = useRef<[HandState, HandState]>([newHand(), newHand()]);
   const roll = useRef<{ t: number; still: number; thrown: [boolean, boolean] } | null>(null);
   const lastCmd = useRef(-1);
+  const watchKey = useRef(-1);
+  const yaws = useRef<[number, number]>([0.3, -0.5]);
   const p = useRef(props);
   p.current = props;
   const { camera, size } = useThree();
@@ -193,6 +197,10 @@ export function DiceRig(props: DiceRigProps) {
     }
 
     const time = state.clock.elapsedTime;
+    if (P.phase === 'watch' && P.watch) {
+      watchFrame(P.watch, dt, time);
+      return;
+    }
     const onlyOne = P.phase === 'hand' && P.inHand[0] !== P.inHand[1];
     ([0, 1] as const).forEach((i) => {
       const b = bodies[i].current;
@@ -284,6 +292,47 @@ export function DiceRig(props: DiceRigProps) {
       }
     }
   });
+
+  const watchFrame = (w: WatchInfo, dt: number, time: number) => {
+    roll.current = null;
+    const hop = watchKey.current !== w.key;
+    if (hop) {
+      watchKey.current = w.key;
+      yaws.current = [Math.random() * Math.PI * 2, Math.random() * Math.PI * 2];
+    }
+    const [cx, cz] = clampToTable(p.current.table, w.seat.x * 0.45, w.seat.z * 0.45);
+    const px = -w.seat.nz;
+    const pz = w.seat.nx;
+    ([0, 1] as const).forEach((i) => {
+      const b = bodies[i].current;
+      if (!b) return;
+      setMode(i, 'hand');
+      const h = hands.current[i];
+      const side = i === 0 ? -1 : 1;
+      if (w.values) {
+        target.set(cx + px * side * 0.3, HALF, cz + pz * side * 0.3);
+        if (hop) h.v.y += 9 + i * 2;
+      } else {
+        target.set(w.seat.x * 0.82 + px * side * 0.32, 1.5 + Math.sin(time * 2 + i * 1.3) * 0.05, w.seat.z * 0.82 + pz * side * 0.32);
+      }
+      accel.copy(target).sub(h.p).multiplyScalar(SPRING_K * 0.6).addScaledVector(h.v, -SPRING_C * 1.2);
+      h.v.addScaledVector(accel, dt);
+      if (h.v.length() > 60) h.v.setLength(60);
+      h.p.addScaledVector(h.v, dt);
+      if (w.values) {
+        h.q.slerp(faceUp(w.values[i], yaws.current[i], restQ), 1 - Math.exp(-dt * 7));
+      } else {
+        const angle = 1.2 * dt;
+        h.q.premultiply(dq.setFromAxisAngle(IDLE_AXIS, angle)).normalize();
+      }
+      b.setNextKinematicTranslation(h.p);
+      b.setNextKinematicRotation(h.q);
+    });
+    const focus = p.current.focus.current;
+    focus.valid = !!w.values;
+    focus.point.set(cx, HALF, cz);
+    focus.spread = 0.6;
+  };
 
   const onHit = (i: 0 | 1) => {
     if (modes.current[i] !== 'flying') return;

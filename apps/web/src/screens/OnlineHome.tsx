@@ -1,0 +1,160 @@
+import { useEffect, useState } from 'react';
+import { get as idbGet, set as idbSet } from 'idb-keyval';
+import { CODE_PATTERN } from '@hexxen/room';
+import { useApp } from '../store/app.ts';
+import { useData } from '../store/data.ts';
+import { profileSpec, useOnline } from '../store/online.ts';
+import { useT, type Key } from '../i18n/index.ts';
+import { TopBar } from '../components/ui.tsx';
+import { ProfileDialog } from '../components/ProfileDialog.tsx';
+
+export function errorText(t: ReturnType<typeof useT>, code: string, message: string): string {
+  if (code === 'COLOR_TAKEN') return t('online.colorTaken');
+  const known = ['NETWORK', 'NOT_FOUND', 'ROOM_FULL', 'ROOM_ENDED', 'KICKED', 'NAME_REQUIRED'];
+  return known.includes(code) ? t(`online.error.${code}` as Key) : t('online.error.generic', { message });
+}
+
+export function OnlineHome() {
+  const t = useT();
+  const { go, pendingCode, setPendingCode } = useApp();
+  const profiles = useData((s) => s.profiles);
+  const { createRoom, join, error, clearError } = useOnline();
+  const [profileId, setProfileId] = useState<string | null>(null);
+  const [code, setCode] = useState(pendingCode ?? '');
+  const [busy, setBusy] = useState(false);
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const [localError, setLocalError] = useState<string | null>(null);
+
+  useEffect(() => {
+    clearError();
+    void idbGet<string>('onlineProfileId').then((id) => {
+      setProfileId((cur) => cur ?? (id && profiles.some((p) => p.id === id) ? id : (profiles[0]?.id ?? null)));
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!profileId && profiles[0]) setProfileId(profiles[0].id);
+  }, [profiles, profileId]);
+
+  useEffect(() => {
+    if (pendingCode) setPendingCode(null);
+  }, [pendingCode, setPendingCode]);
+
+  const profile = profiles.find((p) => p.id === profileId) ?? null;
+  const cleanCode = code.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
+  const codeOk = CODE_PATTERN.test(cleanCode);
+
+  const enter = (roomCode: string) => {
+    if (!profile) return;
+    void idbSet('onlineProfileId', profile.id);
+    join(roomCode, profileSpec(profile));
+    go('lobby');
+  };
+
+  const host = async () => {
+    if (!profile || busy) return;
+    setBusy(true);
+    setLocalError(null);
+    const roomCode = await createRoom();
+    setBusy(false);
+    if (roomCode) enter(roomCode);
+  };
+
+  const joinRoom = async () => {
+    if (!profile || !codeOk || busy) return;
+    setBusy(true);
+    setLocalError(null);
+    try {
+      const res = await fetch(`/api/rooms/${cleanCode}`);
+      const info = (await res.json()) as { exists: boolean; phase?: string };
+      setBusy(false);
+      if (!info.exists) return setLocalError(t('online.error.NOT_FOUND'));
+      if (info.phase === 'ended') return setLocalError(t('online.error.ROOM_ENDED'));
+      enter(cleanCode);
+    } catch {
+      setBusy(false);
+      setLocalError(t('online.error.NETWORK'));
+    }
+  };
+
+  const shownError = localError ?? (error ? errorText(t, error.code, error.message) : null);
+
+  return (
+    <main className="screen">
+      <TopBar title={t('online.title')} onBack={() => go('home')} />
+      <p className="muted" style={{ margin: 0 }}>
+        {t('online.intro')}
+      </p>
+
+      <div className="card stack">
+        <strong>{t('online.profile')}</strong>
+        {profiles.length === 0 && <p className="muted small">{t('online.noProfile')}</p>}
+        <div className="row" role="radiogroup" aria-label={t('online.profile')}>
+          {profiles.map((p) => (
+            <button
+              key={p.id}
+              type="button"
+              role="radio"
+              aria-checked={p.id === profileId}
+              className="btn small chip-btn"
+              style={p.id === profileId ? { borderColor: p.color, boxShadow: `0 0 0 2px ${p.color}` } : undefined}
+              onClick={() => setProfileId(p.id)}
+            >
+              <span className="dot" aria-hidden="true" style={{ background: p.color, display: 'inline-block', marginRight: 6 }} />
+              {p.name}
+            </button>
+          ))}
+          <button type="button" className="btn small" onClick={() => setDialogOpen(true)}>
+            + {profiles.length === 0 ? t('online.makeProfile') : t('profiles.new')}
+          </button>
+        </div>
+      </div>
+
+      <button type="button" className="btn primary big block" disabled={!profile || busy} onClick={host}>
+        {t('online.host')}
+      </button>
+
+      <div className="card stack">
+        <label htmlFor="room-code">
+          <strong>{t('online.codeLabel')}</strong>
+        </label>
+        <div className="row">
+          <input
+            id="room-code"
+            className="code-input"
+            inputMode="text"
+            autoCapitalize="characters"
+            autoComplete="off"
+            spellCheck={false}
+            placeholder={t('online.codePlaceholder')}
+            value={cleanCode}
+            maxLength={4}
+            onChange={(e) => setCode(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') void joinRoom();
+            }}
+          />
+          <button type="button" className="btn primary" disabled={!profile || !codeOk || busy} onClick={joinRoom}>
+            {t('online.join')}
+          </button>
+        </div>
+      </div>
+
+      {shownError && (
+        <p className="error-text" role="alert">
+          {shownError}
+        </p>
+      )}
+
+      {dialogOpen && (
+        <ProfileDialog
+          profile={null}
+          onClose={(saved) => {
+            setDialogOpen(false);
+            if (saved) setProfileId(saved.id);
+          }}
+        />
+      )}
+    </main>
+  );
+}

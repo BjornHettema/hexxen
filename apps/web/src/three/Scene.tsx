@@ -7,7 +7,7 @@ import { extent, seatWorld } from '../lib/table.ts';
 import { TableMesh } from './TableMesh.tsx';
 import { DiceRig } from './DiceRig.tsx';
 import { CameraRig } from './CameraRig.tsx';
-import type { Finger, Focus, RollResult, ScenePhase, SeatInfo, ThrowCommand } from './types.ts';
+import type { Finger, Focus, RollResult, ScenePhase, SeatInfo, ThrowCommand, WatchInfo } from './types.ts';
 
 export interface SceneProps {
   table: TableConfig;
@@ -21,6 +21,7 @@ export interface SceneProps {
   pipStyle: PipStyle;
   quality: Exclude<Quality, 'off'>;
   throwCmd: ThrowCommand | null;
+  watch?: { seatId: string; values: WatchInfo['values']; key: number } | null;
   finger: React.MutableRefObject<Finger>;
   sound: boolean;
   onRolled: (r: RollResult) => void;
@@ -33,6 +34,10 @@ export default function Scene(props: SceneProps) {
   const focus = useRef<Focus>({ point: new THREE.Vector3(), valid: false, spread: 0 });
   const viewerT = seats.find((s) => s.id === viewerId)?.t ?? 0;
   const viewer = useMemo(() => seatWorld(table, viewerT), [table, viewerT]);
+  const watchT = props.watch ? (seats.find((s) => s.id === props.watch!.seatId)?.t ?? 0) : null;
+  const watchSeat = useMemo(() => (watchT === null ? null : seatWorld(table, watchT)), [table, watchT]);
+  const watch: WatchInfo | null =
+    props.watch && watchSeat ? { seat: watchSeat, values: props.watch.values, key: props.watch.key } : null;
   const { w, h } = extent(table);
   const tableSize = Math.max(w, h) / 10;
 
@@ -78,6 +83,7 @@ export default function Scene(props: SceneProps) {
             table={table}
             viewer={viewer}
             throwCmd={props.throwCmd}
+            watch={watch}
             finger={props.finger}
             focus={focus}
             sound={props.sound}

@@ -1,6 +1,6 @@
 # Handoff
 
-_Laatst bijgewerkt: 10 dec 2026_
+_Laatst bijgewerkt: 10 dec 2026 (avond)_
 
 ## Stand
 
@@ -26,6 +26,28 @@ _Laatst bijgewerkt: 10 dec 2026_
 - In headless Chrome is de swipe te traag om te meten; daar testen we met de knop "Gooi".
 - Scheve stenen worden opnieuw gegooid zonder slok (v1-afspraak).
 
+## M3 multi-device: stand
+
+**Op `main` (live):** server-kant.
+- Engine: acties `skipTurn` en `quit` (regels R9, R10), 102 tests.
+- `packages/room`: protocol + `RoomCore` (joinen, kleurcheck, gasten, tafel, start, wie mag gooien, skip, undo, kick, quit, einde), 15 tests.
+- `apps/worker`: Worker-API (`POST /api/rooms`, `GET /api/rooms/:code`, WS `/api/rooms/:code/ws`) + Durable Object `Room` (hibernation, alarm na 12 uur).
+
+**Op branch `m3-online` (nog niet op main):** client-kant.
+- `store/online.ts`: WebSocket, clientId in IndexedDB, optimistisch dispatchen, snapshot-reconcile (anders volledige replay = resync), automatisch herverbinden, kamer onthouden en bij openen opnieuw joinen.
+- `game/source.ts`: `GameSource` (lokaal of online); `GameScreen` werkt met beide.
+- Schermen: `OnlineHome` (profiel kiezen, hosten, code invullen, `?room=CODE`-link), `Lobby` (QR, code, deel-link, spelers met badges/offline, gast toevoegen, kleur-al-bezet-kiezer, tafel/stoelen voor host, start).
+- Spel online: fase `watch` (stenen van de werper in 3D vanaf je eigen stoel, met uitslag-kaartje), pass-scherm voor gasten, "jouw beurt"-melding + trillen, rondescherm met "wachten tot X start" (host: "start voor X"), hostmenu (overslaan, tafel en stoelen, kicken, einde spel), "spel verlaten" voor anderen, verbindingsbanner, einde/gekickt-scherm, melding "nieuwe speler: zet de stoel neer".
+- Getest met wrangler dev + 2 headless browsers (host met gast + tweede telefoon): lobby, kleur bezet, start, 7 beurten over 2 rondes, popups op beide telefoons. Test-script: `/tmp/e2e/online.mjs` (niet in repo).
+
+**Nog doen voor merge naar main:**
+1. Lokale modus (1 telefoon) opnieuw testen na de refactor van `GameScreen` (round.mjs/shot.mjs).
+2. Laatste stuk van de online test afmaken (menu, verlaten, einde spel).
+3. Debug-`console.warn` voor resync eventueel weghalen.
+4. Mergen naar `main` → Workers Builds deployt.
+
+**Stap 2 (later):** live worp streamen, beter "reconnecting"-UI per speler, geschiedenis op elke telefoon.
+
 ## Volgende stap
 
-M2 is getest door Bjorn op Android en akkoord ("satisfied for now"). Volgende: **M3 multi-device** (eerder dan de tracker, op zijn verzoek).
+Verder met de lijst "Nog doen voor merge" hierboven. Lokaal testen: `npx vite build apps/web` en dan `wrangler dev --port 8787` in de repo-root (serveert de build + API).

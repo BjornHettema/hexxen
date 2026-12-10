@@ -962,3 +962,128 @@ dialog:modal {
     transition-duration: 1ms !important;
   }
 }
+
+.net-banner {
+  position: absolute;
+  top: calc(var(--safe-top) + 64px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 12;
+  background: rgb(36 26 16 / 0.92);
+  border: 1px solid var(--danger);
+  color: var(--text);
+  border-radius: 999px;
+  padding: 6px 14px;
+  font-size: 0.9rem;
+  white-space: nowrap;
+}
+
+.pending-banner {
+  position: absolute;
+  top: calc(var(--safe-top) + 108px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 6;
+  border-color: var(--gold);
+  white-space: nowrap;
+}
+
+.watch-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  border-color: color-mix(in srgb, var(--player) 60%, var(--line));
+  background: rgb(26 18 11 / 0.82);
+  backdrop-filter: blur(6px);
+}
+
+.watch-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+}
+
+.watch-result {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.watch-result .result {
+  font-size: 2.4rem;
+}
+
+.watch-result .dice-chips {
+  gap: 6px;
+}
+
+.lobby-code {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  flex-wrap: wrap;
+}
+
+.qr {
+  width: 156px;
+  height: 156px;
+  border-radius: 10px;
+  flex: none;
+}
+
+.room-code {
+  font-family: var(--serif);
+  font-size: 2.6rem;
+  letter-spacing: 0.18em;
+  color: var(--gold);
+  line-height: 1;
+}
+
+.lobby-players {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.lobby-players li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+}
+
+.lobby-players li.offline {
+  opacity: 0.55;
+}
+
+.icon-btn.small {
+  width: 34px;
+  height: 34px;
+  font-size: 0.85rem;
+}
+
+.code-input {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--serif);
+  font-size: 1.6rem;
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  text-align: center;
+}
+
+.error-text {
+  color: var(--danger);
+  margin: 0;
+}
+
+.chip-btn {
+  display: inline-flex;
+  align-items: center;
+}

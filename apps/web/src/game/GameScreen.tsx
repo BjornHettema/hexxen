@@ -1,8 +1,7 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { scoreOf, sipsByPlayer, type Action, type DieFace, type GameEvent } from '@hexxen/engine';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { scoreOf, sipsByPlayer, type Action, type DieFace, type GameEvent, type GameState } from '@hexxen/engine';
 import { useApp } from '../store/app.ts';
 import { useData } from '../store/data.ts';
-import { useGame } from '../store/game.ts';
 import { useT } from '../i18n/index.ts';
 import { rollDie } from '../lib/random.ts';
 import { chime, unlockAudio } from '../lib/sound.ts';
@@ -13,24 +12,40 @@ import { Scoreboard } from './Scoreboard.tsx';
 import { BigMoment, Toasts, type Big, type Toast } from './Notifications.tsx';
 import { GameMenu } from './GameMenu.tsx';
 import { RoundScreen } from './RoundScreen.tsx';
-import { playerLooks } from './players.ts';
 import { useSwipe } from './useSwipe.ts';
+import type { GameSource } from './source.ts';
+import { OnlineHud, OnlineMenuItems } from './OnlineHud.tsx';
 
 const Scene = lazy(() => import('../three/Scene.tsx'));
 
-type Phase = 'pass' | 'hand' | 'rolling' | 'settled' | 'turnDone' | 'roundDone';
+type Phase = 'pass' | 'hand' | 'rolling' | 'settled' | 'turnDone' | 'roundDone' | 'watch';
 type RoundEnded = Extract<GameEvent, { type: 'roundEnded' }>;
+
+const OWN_PHASES = new Set<Phase>(['pass', 'hand', 'rolling', 'settled', 'turnDone']);
 
 let toastSeq = 0;
 
-export function GameScreen() {
+function turnKey(s: GameState | null): string {
+  if (!s) return 'none';
+  return s.round ? `${s.round.number}:${s.round.turn.playerId}` : `done:${s.completedRounds}`;
+}
+
+function initialPhase(src: GameSource): Phase {
+  const s = src.state;
+  if (!s?.round) return 'roundDone';
+  if (!src.online) return 'pass';
+  const cur = s.round.turn.playerId;
+  if (!src.controls(cur)) return 'watch';
+  return src.isGuest(cur) ? 'pass' : 'hand';
+}
+
+export function GameScreen({ src }: { src: GameSource }) {
   const t = useT();
   const go = useApp((s) => s.go);
-  const { record, state, events, seq, lastEvents, dispatch, undo } = useGame();
-  const profiles = useData((s) => s.profiles);
   const settings = useData((s) => s.settings);
+  const { state, events, seq, lastEvents, dispatch, table, players } = src;
 
-  const [phase, setPhase] = useState<Phase>(() => (state?.round ? 'pass' : 'roundDone'));
+  const [phase, setPhase] = useState<Phase>(() => initialPhase(src));
   const [inHand, setInHand] = useState<[boolean, boolean]>([true, true]);
   const [selected, setSelected] = useState<[boolean, boolean]>([false, false]);
   const [values, setValues] = useState<[DieFace, DieFace] | null>(null);
@@ -44,45 +59,47 @@ export function GameScreen() {
   const finger = useRef<Finger>({ active: false, x: 0, y: 0 });
   const throwId = useRef(0);
   const seenSeq = useRef(seq);
+  const seenTurn = useRef(turnKey(state));
+  const seenResync = useRef(src.resync);
+  const holder = useRef<string | null>(src.me);
   const firstTurn = useRef(true);
 
   useEffect(() => {
-    if (!record || !state) go('home');
-  }, [record, state, go]);
+    if (!src.online && !state) go('home');
+  }, [src.online, state, go]);
 
-  const players = useMemo(() => (state ? playerLooks(state, profiles) : {}), [state, profiles]);
-  const sips = useMemo(() => sipsByPlayer(events), [events]);
-
+  const sips = sipsByPlayer(events);
   const current = state?.round?.turn.playerId ?? null;
-  const viewerId =
-    (phase === 'turnDone' ? lastTurn?.playerId : phase === 'roundDone' ? state?.lastRoundFinalPlayer : current) ??
-    current ??
-    state?.lastRoundFinalPlayer ??
-    state?.seatOrder[0] ??
-    '';
+  const ownTurn = !!current && src.controls(current) && OWN_PHASES.has(phase);
+  const meSeated = !!src.me && !!state?.players[src.me] && state.players[src.me]!.status !== 'absent';
+  const viewerId = src.online
+    ? ((ownTurn ? current : meSeated ? src.me : current) ?? state?.seatOrder[0] ?? '')
+    : ((phase === 'turnDone' ? lastTurn?.playerId : phase === 'roundDone' ? state?.lastRoundFinalPlayer : current) ??
+      current ??
+      state?.lastRoundFinalPlayer ??
+      state?.seatOrder[0] ??
+      '');
   const viewer = players[viewerId];
-  const table = record?.table;
 
-  const seats: SeatInfo[] = useMemo(
-    () =>
-      state && table
-        ? state.seatOrder
-            .filter((id) => state.players[id]?.status !== 'absent')
-            .map((id) => ({
-              id,
-              name: players[id]?.name ?? id,
-              color: players[id]?.color ?? '#999',
-              t: table.seats[id] ?? 0,
-              isWitch: state.witch?.playerId === id,
-            }))
-        : [],
-    [state, table, players],
-  );
+  const seats: SeatInfo[] =
+    state && table
+      ? state.seatOrder
+          .filter((id) => state.players[id]?.status !== 'absent')
+          .map((id) => ({
+            id,
+            name: players[id]?.name ?? id,
+            color: players[id]?.color ?? '#999',
+            t: table.seats[id] ?? 0,
+            isWitch: state.witch?.playerId === id,
+          }))
+      : [];
 
   const pushToast = useCallback((toast: Toast) => {
     setToasts((cur) => [...cur.slice(-3), toast]);
     setTimeout(() => setToasts((cur) => cur.filter((x) => x.id !== toast.id)), 3800);
   }, []);
+
+  const nameOf = (id: string | null | undefined) => (id ? (players[id]?.name ?? '') : '');
 
   useEffect(() => {
     if (seq === seenSeq.current) return;
@@ -95,6 +112,7 @@ export function GameScreen() {
         const low = e.results.find((r) => e.lowest.includes(r.playerId));
         const everyone = e.results.length > 1 && e.lowest.length === e.results.length;
         newBigs.push({ id: ++toastSeq, kind: everyone ? 'everyone' : 'lowest', ids: e.lowest, ...(low ? { score: low.score } : {}) });
+        setLastRound(e);
       } else if (e.type === 'drink') {
         if (e.reason === 'everyoneElse') {
           newBigs.push({ id: ++toastSeq, kind: 'thirtyOne', ids: e.playerIds, ...(e.causedBy ? { causedBy: e.causedBy } : {}) });
@@ -102,11 +120,13 @@ export function GameScreen() {
           pushToast({ id: ++toastSeq, kind: 'drink', reason: e.reason, ids: e.playerIds, causedBy: e.causedBy });
         }
       } else if (e.type === 'fairPlayWarning') {
-        pushToast({
-          id: ++toastSeq,
-          kind: 'text',
-          text: t('fair.warning', { name: players[e.playerId]?.name ?? '', n: e.roundsAsWitch }),
-        });
+        pushToast({ id: ++toastSeq, kind: 'text', text: t('fair.warning', { name: nameOf(e.playerId), n: e.roundsAsWitch }) });
+      } else if (src.online && e.type === 'turnSkipped') {
+        pushToast({ id: ++toastSeq, kind: 'text', text: t('online.skipped', { name: nameOf(e.playerId) }) });
+      } else if (src.online && e.type === 'playerQuit') {
+        pushToast({ id: ++toastSeq, kind: 'text', text: t('online.left', { name: nameOf(e.playerId) }) });
+      } else if (src.online && e.type === 'playerAdded') {
+        pushToast({ id: ++toastSeq, kind: 'text', text: t('online.joinedLate', { name: nameOf(e.playerId) }) });
       }
     }
     if (newBigs.length) {
@@ -116,28 +136,91 @@ export function GameScreen() {
     }
   }, [seq, lastEvents, pushToast, players, settings.sound, t]);
 
+  const resetDice = () => {
+    setInHand([true, true]);
+    setSelected([false, false]);
+    setValues(null);
+  };
+
+  const enterTurn = (s: GameState | null, notice: 'turn' | 'start' | null) => {
+    seenTurn.current = turnKey(s);
+    if (!s) return;
+    if (!s.round) {
+      resetDice();
+      setPhase('roundDone');
+      return;
+    }
+    const cur = s.round.turn.playerId;
+    if (!src.controls(cur)) {
+      setPhase('watch');
+      return;
+    }
+    resetDice();
+    const handover = holder.current !== null && holder.current !== cur && (src.isGuest(cur) || src.isGuest(holder.current));
+    if (src.isGuest(cur) || handover) {
+      hapticPreset('nextPlayer');
+      setPhase('pass');
+      return;
+    }
+    holder.current = cur;
+    if (notice) {
+      hapticPreset('nextPlayer');
+      pushToast({
+        id: ++toastSeq,
+        kind: 'text',
+        text: notice === 'start' ? t('game.youStart', { n: s.round.number, name: nameOf(cur) }) : t('online.yourTurn', { name: nameOf(cur) }),
+      });
+    }
+    setPhase('hand');
+  };
+
+  const liveKey = turnKey(state);
+  useEffect(() => {
+    if (!src.online || liveKey === seenTurn.current) return;
+    enterTurn(src.latest(), 'turn');
+  }, [liveKey, src.online]);
+
+  useEffect(() => {
+    if (!src.online || src.resync === seenResync.current) return;
+    seenResync.current = src.resync;
+    setLastRound(null);
+    setBigs([]);
+    enterTurn(src.latest(), null);
+  }, [src.resync, src.online]);
+
   const afterEvents = (ev: GameEvent[]) => {
     const ended = ev.find((e): e is Extract<GameEvent, { type: 'turnEnded' }> => e.type === 'turnEnded');
     const roundEnd = ev.find((e): e is RoundEnded => e.type === 'roundEnded');
-    if (ended) {
-      setLastTurn({ playerId: ended.playerId, score: ended.score, coward: ended.coward });
-      if (roundEnd) {
-        setLastRound(roundEnd);
-        resetDice();
-        setPhase('roundDone');
-      } else {
-        setPhase('turnDone');
-      }
-    } else {
+    if (!ended) {
       setSelected([false, false]);
       setPhase('settled');
+      return;
     }
+    const next = src.latest();
+    seenTurn.current = turnKey(next);
+    setLastTurn({ playerId: ended.playerId, score: ended.score, coward: ended.coward });
+    if (roundEnd) {
+      setLastRound(roundEnd);
+      resetDice();
+      setPhase('roundDone');
+      return;
+    }
+    const nextId = next?.round?.turn.playerId ?? null;
+    if (src.online && nextId && !src.controls(nextId)) {
+      pushToast({ id: ++toastSeq, kind: 'text', text: t('online.yourScore', { score: ended.score, name: nameOf(nextId) }) });
+      setPhase('watch');
+      return;
+    }
+    setPhase('turnDone');
   };
 
   const onRolled = (r: RollResult) => {
     setValues(r.values);
     if (r.offTable) {
-      dispatch({ type: 'invalidThrow' });
+      if (!dispatch({ type: 'invalidThrow' }) && src.online) {
+        enterTurn(src.latest(), null);
+        return;
+      }
       pushToast({ id: ++toastSeq, kind: 'text', text: t('game.offTable') });
       setInHand(r.thrown);
       setPhase('hand');
@@ -154,6 +237,10 @@ export function GameScreen() {
       held === null ? { type: 'throw', dice: r.values } : { type: 'throw', dice: r.values, heldValue: r.values[held] };
     const ev = dispatch(action);
     if (!ev) {
+      if (src.online) {
+        enterTurn(src.latest(), null);
+        return;
+      }
       setInHand([true, true]);
       setPhase('hand');
       return;
@@ -212,12 +299,7 @@ export function GameScreen() {
   const stop = () => {
     const ev = dispatch({ type: 'stop' });
     if (ev) afterEvents(ev);
-  };
-
-  const resetDice = () => {
-    setInHand([true, true]);
-    setSelected([false, false]);
-    setValues(null);
+    else if (src.online) enterTurn(src.latest(), null);
   };
 
   const nextAfterTurn = () => {
@@ -228,20 +310,21 @@ export function GameScreen() {
   };
 
   const startNextRound = () => {
-    const holder = state?.lastRoundFinalPlayer ?? null;
+    const holderId = state?.lastRoundFinalPlayer ?? null;
     const ev = dispatch({ type: 'startRound' });
     if (!ev) return;
     firstTurn.current = false;
     setLastRound(null);
     resetDice();
-    const next = useGame.getState().state;
+    const next = src.latest();
+    if (src.online) {
+      enterTurn(next, 'start');
+      return;
+    }
+    seenTurn.current = turnKey(next);
     const starter = next?.round?.turn.playerId ?? null;
-    if (starter && starter === holder) {
-      pushToast({
-        id: ++toastSeq,
-        kind: 'text',
-        text: t('game.youStart', { n: next?.round?.number ?? 1, name: players[starter]?.name ?? '' }),
-      });
+    if (starter && starter === holderId) {
+      pushToast({ id: ++toastSeq, kind: 'text', text: t('game.youStart', { n: next?.round?.number ?? 1, name: nameOf(starter) }) });
       setPhase('hand');
     } else {
       setPhase('pass');
@@ -249,23 +332,28 @@ export function GameScreen() {
   };
 
   const onUndo = () => {
-    undo();
+    src.undo();
+    if (src.online) return;
     resetDice();
     setLastRound(null);
-    setPhase(useGame.getState().state?.round ? 'hand' : 'roundDone');
+    setPhase(src.latest()?.round ? 'hand' : 'roundDone');
   };
 
-  if (!record || !state || !table) return null;
+  if (!state || !table) {
+    return src.online ? <OnlineHud src={src} onMenu={() => setMenuOpen(true)} loading /> : null;
+  }
 
-  const scenePhase: ScenePhase =
-    phase === 'hand' ? 'hand' : phase === 'rolling' ? 'rolling' : phase === 'settled' ? 'settled' : 'idle';
-  const ctx = { table, viewerId, players };
-  const look = viewer ?? { diceStyle: 'standard' as const, pipStyle: 'pips' as const, name: '', color: '#999' };
   const turn = state.round?.turn;
+  const watching = phase === 'watch' && !!current;
+  const scenePhase: ScenePhase =
+    phase === 'hand' ? 'hand' : phase === 'rolling' ? 'rolling' : phase === 'settled' ? 'settled' : watching ? 'watch' : 'idle';
+  const ctx = { table, viewerId, players };
+  const fallbackLook = { diceStyle: 'standard' as const, pipStyle: 'pips' as const, name: '', color: '#999' };
+  const look = viewer ?? fallbackLook;
+  const diceLook = watching ? (players[current!] ?? look) : look;
   const coward = !!turn && turn.validThrows === 1 && turn.lastScore !== 21;
   const showChips = (phase === 'settled' || (quality === 'off' && phase === 'hand' && values)) && values;
-  const nextName = current ? (players[current]?.name ?? '') : '';
-  const canUndo = record.actions.length > record.profileIds.length + 2;
+  const nextName = nameOf(current);
 
   return (
     <div className="game">
@@ -280,10 +368,11 @@ export function GameScreen() {
               phase={scenePhase}
               inHand={inHand}
               selected={selected}
-              diceStyle={look.diceStyle}
-              pipStyle={look.pipStyle}
+              diceStyle={diceLook.diceStyle}
+              pipStyle={diceLook.pipStyle}
               quality={quality}
               throwCmd={throwCmd}
+              watch={watching && turn ? { seatId: current!, values: turn.lastDice, key: turn.throws.length } : null}
               finger={finger}
               sound={settings.sound}
               onRolled={onRolled}
@@ -351,11 +440,26 @@ export function GameScreen() {
 
         {phase === 'turnDone' && lastTurn && (
           <div className="card stack" style={{ textAlign: 'center' }}>
-            <div className="muted">{players[lastTurn.playerId]?.name}</div>
+            <div className="muted">{nameOf(lastTurn.playerId)}</div>
             <div className="result">{lastTurn.score}</div>
             <button type="button" className="btn primary big block" onClick={nextAfterTurn}>
               {t('game.passTo', { name: nextName })}
             </button>
+          </div>
+        )}
+
+        {watching && (
+          <div className="card watch-card" aria-live="polite" style={{ '--player': players[current!]?.color ?? 'var(--gold)' } as React.CSSProperties}>
+            <div className="watch-name">
+              <span className="dot" aria-hidden="true" style={{ background: players[current!]?.color }} />
+              {t('online.throwing', { name: nextName })}
+            </div>
+            {turn?.lastDice && (
+              <div className="watch-result">
+                <DiceChips values={turn.lastDice} look={players[current!] ?? look} selected={[false, false]} small />
+                <div className="result">{turn.lastScore ?? scoreOf(turn.lastDice[0], turn.lastDice[1])}</div>
+              </div>
+            )}
           </div>
         )}
       </div>
@@ -380,6 +484,7 @@ export function GameScreen() {
             className="btn primary big block"
             onClick={() => {
               unlockAudio();
+              holder.current = current;
               setPhase('hand');
             }}
           >
@@ -395,21 +500,35 @@ export function GameScreen() {
           players={players}
           events={events}
           showSips={settings.sipCounter && settings.scoreboard.sips}
+          online={src.online}
+          startRole={src.startRole}
           onStart={startNextRound}
         />
       )}
 
       {bigs[0] && <BigMoment key={bigs[0].id} big={bigs[0]} ctx={ctx} onDone={() => setBigs((cur) => cur.slice(1))} />}
 
+      {src.online && <OnlineHud src={src} onMenu={() => setMenuOpen(true)} />}
+
       <GameMenu
         open={menuOpen}
         onClose={() => setMenuOpen(false)}
-        canUndo={canUndo}
+        canUndo={src.canUndo}
+        showUndo={src.isHost}
         onUndo={onUndo}
-        onQuit={() => {
-          setMenuOpen(false);
-          go('home');
-        }}
+        extra={src.online ? <OnlineMenuItems src={src} onDone={() => setMenuOpen(false)} /> : null}
+        quit={
+          src.online
+            ? null
+            : {
+                label: t('game.quit'),
+                confirm: t('game.quitConfirm'),
+                run: () => {
+                  setMenuOpen(false);
+                  go('home');
+                },
+              }
+        }
       />
     </div>
   );
@@ -420,12 +539,14 @@ function DiceChips({
   look,
   selected,
   held,
+  small,
   onToggle,
 }: {
   values: [DieFace, DieFace];
   look: { diceStyle: 'standard' | 'casino' | 'stone'; pipStyle: 'pips' | 'numbers' };
   selected: [boolean, boolean];
   held?: [boolean, boolean];
+  small?: boolean;
   onToggle?: (i: 0 | 1) => void;
 }) {
   const t = useT();
@@ -441,7 +562,7 @@ function DiceChips({
           disabled={!onToggle}
           onClick={() => onToggle?.(i)}
         >
-          <DieSvg value={values[i]} style={look.diceStyle} pips={look.pipStyle} size={64} />
+          <DieSvg value={values[i]} style={look.diceStyle} pips={look.pipStyle} size={small ? 40 : 64} />
         </button>
       ))}
     </div>

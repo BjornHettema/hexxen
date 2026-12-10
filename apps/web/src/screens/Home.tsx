@@ -1,6 +1,7 @@
 import { useApp } from '../store/app.ts';
 import { useData } from '../store/data.ts';
 import { useGame } from '../store/game.ts';
+import { useOnline } from '../store/online.ts';
 import { useT } from '../i18n/index.ts';
 
 export function Home() {
@@ -8,6 +9,7 @@ export function Home() {
   const { go, open, setDraftPlayers, setDraftTable } = useApp();
   const hasGame = useGame((s) => s.record !== null);
   const lastSetup = useData((s) => s.lastSetup);
+  const roomCode = useOnline((s) => (s.code && s.status !== 'closed' ? s.code : null));
 
   const newGame = () => {
     setDraftPlayers(lastSetup?.profileIds ?? []);
@@ -27,8 +29,16 @@ export function Home() {
             {t('home.continue')}
           </button>
         )}
-        <button type="button" className={`btn big block ${hasGame ? '' : 'primary'}`} onClick={newGame}>
+        {roomCode && (
+          <button type="button" className="btn primary big block" onClick={() => go('lobby')}>
+            {t('online.rejoin', { code: roomCode })}
+          </button>
+        )}
+        <button type="button" className={`btn big block ${hasGame || roomCode ? '' : 'primary'}`} onClick={newGame}>
           {t('home.newGame')}
+        </button>
+        <button type="button" className="btn big block" onClick={() => go('online')}>
+          📱 {t('home.online')}
         </button>
         <button type="button" className="btn block" onClick={() => open('profiles')}>
           {t('home.players')}
