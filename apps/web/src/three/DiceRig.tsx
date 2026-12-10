@@ -12,8 +12,8 @@ import { clack } from '../lib/sound.ts';
 const G = 98.1;
 const HALF = DIE_SIZE / 2;
 const HAND_DISTANCE = 2.5;
-const SPRING_K = 260;
-const SPRING_C = 22;
+const SPRING_K = 210;
+const SPRING_C = 13;
 const CAMERA_FOV = 50;
 
 type Mode = 'hand' | 'flying' | 'rest' | 'fixed';
@@ -205,13 +205,13 @@ export function DiceRig(props: DiceRigProps) {
         h.p.set(t.x, t.y, t.z);
         h.ready = true;
       }
-      const spacing = aiming ? 0.19 : 0.3;
+      const spacing = aiming ? 0.34 : 0.32;
       target
         .copy(anchor)
         .addScaledVector(right, onlyOne ? 0 : (i === 0 ? -1 : 1) * spacing)
         .addScaledVector(camUp, aiming ? 0 : Math.sin(time * 2 + i * 1.3) * 0.02);
-      const k = aiming ? SPRING_K * (i === 0 ? 1 : 0.8) : SPRING_K * 0.5;
-      accel.copy(target).sub(h.p).multiplyScalar(k).addScaledVector(h.v, -SPRING_C * (aiming ? 1 : 0.75));
+      const k = aiming ? SPRING_K * (i === 0 ? 1 : 0.72) : SPRING_K * 0.6;
+      accel.copy(target).sub(h.p).multiplyScalar(k).addScaledVector(h.v, -SPRING_C * (aiming ? 1 : 1.2));
       h.v.addScaledVector(accel, dt);
       if (h.v.length() > 60) h.v.setLength(60);
       h.p.addScaledVector(h.v, dt);
@@ -343,7 +343,7 @@ function Die({
       {FACES.map((f) => (
         <mesh key={f.value} position={f.pos} rotation={f.rot} geometry={decalGeometry} material={decalMaterial(f.value, style, pips)} />
       ))}
-      <DieGlow style={style} light={quality === 'high'} visible={selected} />
+      <DieGlow light={quality === 'high'} visible={selected} />
     </group>
   );
 }

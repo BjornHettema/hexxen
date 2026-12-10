@@ -14,6 +14,7 @@ export const DEFAULT_SETTINGS: Settings = {
   sound: true,
   haptics: true,
   swipeMode: 'assisted',
+  selectMode: 'keep',
   devOptions: false,
 };
 

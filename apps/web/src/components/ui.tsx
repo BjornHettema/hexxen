@@ -126,3 +126,48 @@ export function DieSvg({
     </svg>
   );
 }
+
+function TurnArrow({ ccw }: { ccw: boolean }) {
+  return (
+    <svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true" style={ccw ? { transform: 'scaleX(-1)' } : undefined}>
+      <path d="M12 4a8 8 0 1 1-7.4 5" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
+      <path d="M2.2 4.6 4.6 9.6 9.3 7" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+export function DirectionSwitch({
+  value,
+  onChange,
+  label,
+  cwLabel,
+  ccwLabel,
+}: {
+  value: 'cw' | 'ccw';
+  onChange: (v: 'cw' | 'ccw') => void;
+  label: string;
+  cwLabel: string;
+  ccwLabel: string;
+}) {
+  const ccw = value === 'ccw';
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={ccw}
+      aria-label={`${label}: ${ccw ? ccwLabel : cwLabel}`}
+      className="direction-switch"
+      onClick={() => onChange(ccw ? 'cw' : 'ccw')}
+    >
+      <span className={ccw ? '' : 'on'} title={cwLabel}>
+        <TurnArrow ccw={false} />
+      </span>
+      <span className="track" aria-hidden="true">
+        <span className="knob" style={{ transform: ccw ? 'translateX(22px)' : 'none' }} />
+      </span>
+      <span className={ccw ? 'on' : ''} title={ccwLabel}>
+        <TurnArrow ccw />
+      </span>
+    </button>
+  );
+}

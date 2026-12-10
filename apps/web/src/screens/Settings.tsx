@@ -68,6 +68,20 @@ export function SettingsBody() {
         </div>
       </div>
       <div className="card stack">
+        <div className="field">
+          <span>{t('settings.select')}</span>
+          <Segmented
+            label={t('settings.select')}
+            value={settings.selectMode}
+            onChange={(selectMode) => updateSettings({ selectMode })}
+            options={[
+              { value: 'keep', label: t('settings.select.keep') },
+              { value: 'reroll', label: t('settings.select.reroll') },
+            ]}
+          />
+        </div>
+      </div>
+      <div className="card stack">
         <strong>{t('settings.scoreboard')}</strong>
         <Switch label={t('settings.sb.scores')} checked={sb.scores} onChange={(v) => updateSettings({ scoreboard: { ...sb, scores: v } })} />
         <Switch label={t('settings.sb.witch')} checked={sb.witch} onChange={(v) => updateSettings({ scoreboard: { ...sb, witch: v } })} />

@@ -43,6 +43,7 @@ export interface Settings {
   sound: boolean;
   haptics: boolean;
   swipeMode: 'assisted' | 'physics';
+  selectMode: 'keep' | 'reroll';
   devOptions: boolean;
 }
 

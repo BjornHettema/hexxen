@@ -30,7 +30,7 @@ export function CameraRig({
   useFrame((_, dtRaw) => {
     const dt = Math.min(dtRaw, 0.05);
     const top = mode === 'top';
-    const back = 3 + tableSize * 0.12;
+    const back = 1.8;
 
     if (top) {
       const h = tableSize * 1.15 + 3;
@@ -38,8 +38,9 @@ export function CameraRig({
       lookT.set(0, 0, 0);
       upT.set(-viewer.nx, 0, -viewer.nz);
     } else {
-      posT.set(viewer.x + viewer.nx * back, 5 + tableSize * 0.18, viewer.z + viewer.nz * back);
-      lookT.set(viewer.x * 0.2, 0, viewer.z * 0.2);
+      const reach = Math.min(Math.hypot(viewer.x, viewer.z), 6);
+      posT.set(viewer.x + viewer.nx * back, 4.6, viewer.z + viewer.nz * back);
+      lookT.set(viewer.x - viewer.nx * reach, 0, viewer.z - viewer.nz * reach);
       upT.set(0, 1, 0);
     }
 

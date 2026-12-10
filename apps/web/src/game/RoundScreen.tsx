@@ -1,0 +1,72 @@
+import { sipsByPlayer, type GameEvent, type GameState } from '@hexxen/engine';
+import { useT } from '../i18n/index.ts';
+import type { PlayerLook } from './players.ts';
+
+type RoundEnded = Extract<GameEvent, { type: 'roundEnded' }>;
+
+export function RoundScreen({
+  state,
+  lastRound,
+  players,
+  events,
+  showSips,
+  onStart,
+}: {
+  state: GameState;
+  lastRound: RoundEnded | null;
+  players: Record<string, PlayerLook>;
+  events: GameEvent[];
+  showSips: boolean;
+  onStart: () => void;
+}) {
+  const t = useT();
+  const nextNo = state.completedRounds + 1;
+  const starter = state.lastRoundFinalPlayer;
+  const starterName = starter ? (players[starter]?.name ?? '') : '';
+  const roundSips = lastRound ? sipsByPlayer(events.filter((e) => e.type === 'drink' && e.round === lastRound.round)) : {};
+
+  return (
+    <section className="round-screen" aria-labelledby="round-title">
+      <h1 id="round-title">{lastRound ? t('game.roundOver', { n: lastRound.round }) : t('game.round', { n: nextNo })}</h1>
+      {lastRound && (
+        <div className="card">
+          <table className="summary-table">
+            <tbody>
+              {lastRound.results.map((r) => {
+                const lowest = lastRound.lowest.includes(r.playerId);
+                return (
+                  <tr key={r.playerId} className={lowest ? 'lowest' : ''}>
+                    <td>
+                      <span
+                        className="dot"
+                        aria-hidden="true"
+                        style={{ background: players[r.playerId]?.color, display: 'inline-block', marginRight: 8 }}
+                      />
+                      {players[r.playerId]?.name}
+                      {r.coward ? ' 🐔' : ''}
+                      {lowest ? ` · ${t('game.lowest')}` : ''}
+                    </td>
+                    {showSips && (
+                      <td className="num muted" title={t('game.roundSips')}>
+                        {roundSips[r.playerId] ? `+${roundSips[r.playerId]} 🍺` : ''}
+                      </td>
+                    )}
+                    <td className="num">{r.score}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <div className="next">
+        <span className="muted">{t('game.startRoundWho', { n: nextNo })}</span>
+        <strong style={{ color: starter ? players[starter]?.color : undefined }}>{t('game.whoStarts', { name: starterName })}</strong>
+        <span className="muted small">{t('game.keepPhone')}</span>
+      </div>
+      <button type="button" className="btn primary big block" onClick={onStart}>
+        {t('game.startRoundWho', { n: nextNo })}
+      </button>
+    </section>
+  );
+}

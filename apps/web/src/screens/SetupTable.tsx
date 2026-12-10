@@ -4,7 +4,7 @@ import { useApp } from '../store/app.ts';
 import { useData } from '../store/data.ts';
 import { useGame } from '../store/game.ts';
 import { useT } from '../i18n/index.ts';
-import { Segmented, Switch, TopBar } from '../components/ui.tsx';
+import { DirectionSwitch, Segmented, Switch, TopBar } from '../components/ui.tsx';
 import { TableEditor } from '../components/TableEditor.tsx';
 import { LIMITS, fillSeats } from '../lib/table.ts';
 import { uid } from '../lib/random.ts';
@@ -115,16 +115,13 @@ export function SetupTable() {
         {t('setup.table.dragHint')}
       </p>
 
-      <div className="field">
-        <span>{t('setup.table.direction')}</span>
-        <Segmented
-          label={t('setup.table.direction')}
+      <div className="row" style={{ justifyContent: 'center' }}>
+        <DirectionSwitch
           value={table.direction}
           onChange={(direction) => update({ direction })}
-          options={[
-            { value: 'cw', label: t('setup.table.cw') },
-            { value: 'ccw', label: t('setup.table.ccw') },
-          ]}
+          label={t('setup.table.direction')}
+          cwLabel={t('setup.table.cw')}
+          ccwLabel={t('setup.table.ccw')}
         />
       </div>
 

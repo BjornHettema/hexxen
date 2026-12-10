@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import type { Profile, TableConfig } from '../lib/types.ts';
-import { CHAIR_GAP, CHAIR_SIZE, LIMITS, chairCenter, extent, nearestT, rimPoint, seatOrder } from '../lib/table.ts';
+import { CHAIR_GAP, CHAIR_SIZE, LIMITS, chairCenter, extent, nearestT, seatOrder } from '../lib/table.ts';
 import { useT } from '../i18n/index.ts';
 
 export function TableEditor({
@@ -116,13 +116,6 @@ export function TableEditor({
       ? { x: (table.diameter / 2) * Math.SQRT1_2, y: -(table.diameter / 2) * Math.SQRT1_2 }
       : { x: table.length / 2, y: -table.width / 2 };
 
-  const inset = Math.min(w, h) * 0.16;
-  const arc = Array.from({ length: 14 }, (_, i) => {
-    const tv = table.direction === 'cw' ? 0.04 + i * 0.012 : 0.2 - i * 0.012;
-    const p = rimPoint(table, tv);
-    return `${(p.x - p.nx * inset).toFixed(1)},${(p.y - p.ny * inset).toFixed(1)}`;
-  });
-
   return (
     <>
       <svg
@@ -137,16 +130,12 @@ export function TableEditor({
             <stop offset="0%" stopColor="#8a5a33" />
             <stop offset="100%" stopColor="#5a3820" />
           </radialGradient>
-          <marker id="arrowhead" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="3.5" markerHeight="3.5" orient="auto">
-            <path d="M0,0 L10,5 L0,10 z" fill="#f0c46a" />
-          </marker>
         </defs>
         {table.shape === 'round' ? (
           <circle r={table.diameter / 2} fill="url(#wood)" stroke="#2c1a0c" strokeWidth="4" />
         ) : (
           <rect x={-w / 2} y={-h / 2} width={w} height={h} rx="8" fill="url(#wood)" stroke="#2c1a0c" strokeWidth="4" />
         )}
-        <polyline points={arc.join(' ')} fill="none" stroke="#f0c46a" strokeWidth="4" strokeLinecap="round" markerEnd="url(#arrowhead)" opacity="0.85" />
         {players.map((p) => {
           const c = chairCenter(table, table.seats[p.id] ?? 0);
           const turn = order.indexOf(p.id) + 1;

@@ -11,6 +11,7 @@ import type { Finger, RollResult, ScenePhase, SeatInfo, ThrowCommand } from '../
 import { Scoreboard } from './Scoreboard.tsx';
 import { BigMoment, Toasts, type Big, type Toast } from './Notifications.tsx';
 import { GameMenu } from './GameMenu.tsx';
+import { RoundScreen } from './RoundScreen.tsx';
 import { playerLooks } from './players.ts';
 import { useSwipe } from './useSwipe.ts';
 
@@ -120,8 +121,13 @@ export function GameScreen() {
     const roundEnd = ev.find((e): e is RoundEnded => e.type === 'roundEnded');
     if (ended) {
       setLastTurn({ playerId: ended.playerId, score: ended.score, coward: ended.coward });
-      if (roundEnd) setLastRound(roundEnd);
-      setPhase('turnDone');
+      if (roundEnd) {
+        setLastRound(roundEnd);
+        resetDice();
+        setPhase('roundDone');
+      } else {
+        setPhase('turnDone');
+      }
     } else {
       setSelected([false, false]);
       setPhase('settled');
@@ -178,8 +184,10 @@ export function GameScreen() {
   );
 
   const holdUsed = state?.round?.turn.holdUsed ?? false;
+  const keepMode = settings.selectMode === 'keep';
   const toggleDie = (i: 0 | 1) => {
     if (phase !== 'settled') return;
+    if (keepMode && holdUsed) return;
     setSelected((cur) => {
       if (holdUsed) {
         const all = !(cur[0] && cur[1]);
@@ -191,8 +199,12 @@ export function GameScreen() {
     });
   };
 
+  const rerollMask: [boolean, boolean] = keepMode ? [!selected[0], !selected[1]] : [selected[0], selected[1]];
+  const rerollCount = Number(rerollMask[0]) + Number(rerollMask[1]);
+
   const reroll = () => {
-    setInHand([selected[0], selected[1]]);
+    if (rerollCount === 0) return;
+    setInHand(rerollMask);
     setSelected([false, false]);
     setPhase('hand');
   };
@@ -211,15 +223,28 @@ export function GameScreen() {
   const nextAfterTurn = () => {
     resetDice();
     firstTurn.current = false;
-    setPhase(lastRound ? 'roundDone' : 'pass');
+    setPhase('pass');
   };
 
   const startNextRound = () => {
+    const holder = state?.lastRoundFinalPlayer ?? null;
     const ev = dispatch({ type: 'startRound' });
     if (!ev) return;
+    firstTurn.current = false;
     setLastRound(null);
     resetDice();
-    setPhase('pass');
+    const next = useGame.getState().state;
+    const starter = next?.round?.turn.playerId ?? null;
+    if (starter && starter === holder) {
+      pushToast({
+        id: ++toastSeq,
+        kind: 'text',
+        text: t('game.youStart', { n: next?.round?.number ?? 1, name: players[starter]?.name ?? '' }),
+      });
+      setPhase('hand');
+    } else {
+      setPhase('pass');
+    }
   };
 
   const onUndo = () => {
@@ -237,7 +262,6 @@ export function GameScreen() {
   const look = viewer ?? { diceStyle: 'standard' as const, pipStyle: 'pips' as const, name: '', color: '#999' };
   const turn = state.round?.turn;
   const coward = !!turn && turn.validThrows === 1 && turn.lastScore !== 21;
-  const anySelected = selected[0] || selected[1];
   const showChips = (phase === 'settled' || (quality === 'off' && phase === 'hand' && values)) && values;
   const nextName = current ? (players[current]?.name ?? '') : '';
   const canUndo = record.actions.length > record.profileIds.length + 2;
@@ -310,16 +334,17 @@ export function GameScreen() {
               {scoreOf(values[0], values[1])}
             </div>
             {showChips && <DiceChips values={values} look={look} selected={selected} onToggle={toggleDie} />}
-            <p className="hint small">{holdUsed ? t('game.holdUsed') : t('game.selectHint')}</p>
-            {anySelected ? (
-              <button type="button" className="btn primary big block" onClick={reroll}>
-                {t('game.reroll')}
-              </button>
-            ) : (
-              <button type="button" className={`btn big block ${coward ? 'danger' : 'primary'}`} onClick={stop}>
+            <p className="hint small">
+              {holdUsed ? (keepMode ? t('game.holdUsedKeep') : t('game.holdUsed')) : keepMode ? t('game.selectHintKeep') : t('game.selectHint')}
+            </p>
+            <div className="action-row">
+              <button type="button" className={`btn big ${coward ? 'danger' : ''}`} onClick={stop}>
                 {coward ? t('game.stopCoward') : t('game.stop')}
               </button>
-            )}
+              <button type="button" className="btn primary big" disabled={rerollCount === 0} onClick={reroll}>
+                {rerollCount === 1 ? t('game.rerollOne') : t('game.rerollBoth')}
+              </button>
+            </div>
           </>
         )}
 
@@ -328,35 +353,7 @@ export function GameScreen() {
             <div className="muted">{players[lastTurn.playerId]?.name}</div>
             <div className="result">{lastTurn.score}</div>
             <button type="button" className="btn primary big block" onClick={nextAfterTurn}>
-              {lastRound ? t('game.continue') : t('game.passTo', { name: nextName })}
-            </button>
-          </div>
-        )}
-
-        {phase === 'roundDone' && (
-          <div className="card">
-            {lastRound ? (
-              <>
-                <h2 style={{ fontSize: '1.4rem' }}>{t('game.roundOver', { n: lastRound.round })}</h2>
-                <table className="summary-table">
-                  <tbody>
-                    {lastRound.results.map((r) => (
-                      <tr key={r.playerId} className={lastRound.lowest.includes(r.playerId) ? 'lowest' : ''}>
-                        <td>
-                          <span className="dot" style={{ background: players[r.playerId]?.color, display: 'inline-block', marginRight: 8 }} />
-                          {players[r.playerId]?.name}
-                          {r.coward ? ' 🐔' : ''}
-                          {lastRound.lowest.includes(r.playerId) ? ` · ${t('game.lowest')}` : ''}
-                        </td>
-                        <td className="num">{r.score}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </>
-            ) : null}
-            <button type="button" className="btn primary big block" onClick={startNextRound}>
-              {lastRound ? t('game.nextRound') : t('game.startRound', { n: state.completedRounds + 1 })}
+              {t('game.passTo', { name: nextName })}
             </button>
           </div>
         )}
@@ -388,6 +385,17 @@ export function GameScreen() {
             {t('game.iAm', { name: nextName })}
           </button>
         </section>
+      )}
+
+      {phase === 'roundDone' && (
+        <RoundScreen
+          state={state}
+          lastRound={lastRound}
+          players={players}
+          events={events}
+          showSips={settings.sipCounter && settings.scoreboard.sips}
+          onStart={startNextRound}
+        />
       )}
 
       {bigs[0] && <BigMoment key={bigs[0].id} big={bigs[0]} ctx={ctx} onDone={() => setBigs((cur) => cur.slice(1))} />}
