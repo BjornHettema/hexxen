@@ -1,6 +1,6 @@
 # Hexxen app: plan
 
-Status: M0–M2 done (10 Dec 2026). M3 multi-device step 1 built: server live on `main`, client on branch `m3-online` (still to test and merge, see `handoff.md`). Decisions from the question rounds with Bjorn. **Details of the play experience: [`design-v1.md`](design-v1.md).**
+Status: M0–M2 done (10 Dec 2026). M3 multi-device step 1 live (10 Dec 2026), see `handoff.md`. Decisions from the question rounds with Bjorn. **Details of the play experience: [`design-v1.md`](design-v1.md).**
 
 ## Why
 

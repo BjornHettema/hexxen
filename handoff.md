@@ -33,21 +33,17 @@ _Last updated: 10 Dec 2026 (evening)_
 - `packages/room`: protocol + `RoomCore` (join, colour check, guests, table, start, who may throw, skip, undo, kick, quit, end), 15 tests.
 - `apps/worker`: Worker API (`POST /api/rooms`, `GET /api/rooms/:code`, WS `/api/rooms/:code/ws`) + Durable Object `Room` (hibernation, alarm after 12 hours).
 
-**On branch `m3-online` (not yet on main):** client side.
+**Also on `main` (merged 10 Dec, live):** client side.
 - `store/online.ts`: WebSocket, clientId in IndexedDB, optimistic dispatch, snapshot reconcile (otherwise full replay = resync), automatic reconnect, remembers the room and rejoins on open.
 - `game/source.ts`: `GameSource` (local or online); `GameScreen` works with both.
 - Screens: `OnlineHome` (pick profile, host, enter code, `?room=CODE` link), `Lobby` (QR, code, share link, players with badges/offline, add guest, colour-already-taken picker, table/seats for host, start).
 - Online game: phase `watch` (the thrower's dice in 3D from your own seat, with a result card), pass screen for guests, "your turn" notification + vibration, round screen with "waiting for X to start" (host: "start for X"), host menu (skip, table and seats, kick, end game), "leave game" for others, connection banner, ended/kicked screen, notification "new player: place the chair".
 - Tested with wrangler dev + 2 headless browsers (host with guest + second phone): lobby, colour taken, start, 7 turns over 2 rounds, popups on both phones. Test script: `/tmp/e2e/online.mjs` (not in the repo).
 
-**Still to do before merging to main:**
-1. Retest local mode (1 phone) after the `GameScreen` refactor (round.mjs/shot.mjs).
-2. Finish the last part of the online test (menu, leaving, end of game).
-3. Possibly remove the debug `console.warn` for resync.
-4. Merge to `main` → Workers Builds deploys.
+**Status:** merged to `main` on Bjorn's go-ahead after his own check; single-phone mode retested after the `GameScreen` refactor (full round + round 2 start + menu, OK). Not yet tested: leaving and ending the game from the menu (online). The debug `console.warn` for resync is still in `store/online.ts`.
 
 **Step 2 (later):** stream the live throw, better per-player "reconnecting" UI, history on every phone.
 
 ## Next step
 
-Continue with the "Still to do before merging" list above. Test locally: `npx vite build apps/web`, then `wrangler dev --port 8787` in the repo root (serves the build + API).
+Wait for Bjorn's feedback from a real multi-phone test. Then step 2 of M3, or fixes. Test locally: `npx vite build apps/web`, then `wrangler dev --port 8787` in the repo root (serves the build + API).
