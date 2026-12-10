@@ -42,7 +42,7 @@ apps/rooms        Cloudflare Worker + Durable Object per room (WebSockets).
 
 - Volgt [`regels-engine.md`](regels-engine.md) regel voor regel, met tests per regelcode.
 - State machine: spel → ronde → beurt → worp.
-- Input = acties (`throw`, `hold`, `stop`, `invalidThrow`, `join`, `leave`). Output = nieuwe state + events (`drink`, `heksAppointed`, `roundEnded`, `fairPlayWarning`, …).
+- Input = acties (`addPlayer`, `leave`, `rejoin`, `setSeatOrder`, `startRound`, `throw` met optioneel `heldValue`, `invalidThrow`, `stop`). Output = nieuwe state + events (`drink`, `heksAppointed`, `roundEnded`, `fairPlayWarning`, …).
 - State is puur data (serialiseerbaar): makkelijk te syncen, op te slaan en terug te spelen.
 - Weet niets van 3D of netwerk. Krijgt alleen "worp = 4 en 2, geldig".
 
