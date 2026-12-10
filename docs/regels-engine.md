@@ -55,6 +55,8 @@ Codes (S1, T2, D3 …) gebruiken we in code-comments en tests.
 - **R6** **Inloop:** een nieuwe speler doet mee vanaf de volgende ronde, op de plek van zijn stip.
 - **R7** **Uitloop:** afmelden geldt vanaf de volgende ronde; wie zich midden in een ronde afmeldt, speelt die ronde nog uit.
 - **R8** Doet de laatste speler van de vorige ronde niet meer mee, dan begint de eerstvolgende speler in de stoelvolgorde.
+- **R9** **Beurt overslaan** (host, bij een weggevallen telefoon): die speler krijgt deze ronde geen score en telt niet mee voor de laagste score. Slaat iedereen over, dan drinkt niemand.
+- **R10** **Stoppen met spelen** (zelf, of gekickt door de host): direct weg, ook uit volgende rondes. Tijdens je eigen beurt wordt die overgeslagen; nog niet geweest = deze ronde niet meer aan de beurt; al geweest = je score telt nog mee. Een vertrekkende Heks krijgt de fair-play-check (H3).
 
 ## Open vragen
 

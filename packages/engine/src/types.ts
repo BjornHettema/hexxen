@@ -50,6 +50,7 @@ export interface RoundState {
 
   order: PlayerId[];
   results: TurnResult[];
+  skipped: PlayerId[];
   turn: TurnState;
 }
 
@@ -73,7 +74,9 @@ export type Action =
   | { type: 'startRound'; starterId?: PlayerId }
   | { type: 'throw'; dice: Dice; heldValue?: DieFace }
   | { type: 'invalidThrow' }
-  | { type: 'stop' };
+  | { type: 'stop' }
+  | { type: 'skipTurn' }
+  | { type: 'quit'; playerId: PlayerId };
 
 export type DrinkReason =
 
@@ -125,6 +128,8 @@ export type GameEvent =
       coward: boolean;
       reason: 'stopped' | 'maxThrows';
     }
+  | { type: 'turnSkipped'; round: number; playerId: PlayerId }
+  | { type: 'playerQuit'; playerId: PlayerId }
   | { type: 'roundEnded'; round: number; results: TurnResult[]; lowest: PlayerId[] }
   | { type: 'fairPlayWarning'; playerId: PlayerId; roundsAsWitch: number };
 

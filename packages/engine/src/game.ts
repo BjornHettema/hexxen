@@ -54,6 +54,12 @@ export function apply(state: GameState, action: Action): ApplyResult {
     case 'stop':
       ctx.stop();
       break;
+    case 'skipTurn':
+      ctx.skipTurn();
+      break;
+    case 'quit':
+      ctx.quit(action.playerId);
+      break;
     default: {
       const never: never = action;
       throw new EngineError('BAD_STATUS', `Unknown action: ${JSON.stringify(never)}`);
@@ -161,7 +167,7 @@ class Ctx {
     const at = participants.indexOf(starter);
     const order = [...participants.slice(at), ...participants.slice(0, at)];
     const number = this.s.completedRounds + 1;
-    this.s.round = { number, order, results: [], turn: newTurn(order[0]!) };
+    this.s.round = { number, order, results: [], skipped: [], turn: newTurn(order[0]!) };
     this.events.push({ type: 'roundStarted', round: number, order: [...order] });
     this.events.push({ type: 'turnStarted', round: number, playerId: order[0]! });
   }
@@ -252,14 +258,42 @@ class Ctx {
     this.endTurn('stopped', coward);
   }
 
+  skipTurn(): void {
+    const round = this.round();
+    const playerId = round.turn.playerId;
+    round.skipped.push(playerId);
+    this.events.push({ type: 'turnSkipped', round: round.number, playerId });
+    this.advance();
+  }
+
+  quit(id: PlayerId): void {
+    const p = this.player(id);
+    if (p.status === 'absent') throw new EngineError('BAD_STATUS', `${id} is already not playing`);
+    this.setStatus(id, 'absent');
+    this.events.push({ type: 'playerQuit', playerId: id });
+    this.checkFairPlay(id);
+    const round = this.s.round;
+    if (!round || !round.order.includes(id)) return;
+    if (round.turn.playerId === id) {
+      this.skipTurn();
+      return;
+    }
+    const played = round.results.some((r) => r.playerId === id) || round.skipped.includes(id);
+    if (!played) round.order = round.order.filter((x) => x !== id);
+  }
+
   private endTurn(reason: 'stopped' | 'maxThrows', coward: boolean): void {
     const round = this.round();
     const turn = round.turn;
     const score = turn.lastScore!;
     round.results.push({ playerId: turn.playerId, score, coward });
     this.events.push({ type: 'turnEnded', round: round.number, playerId: turn.playerId, score, coward, reason });
+    this.advance();
+  }
 
-    const next = round.order[round.results.length];
+  private advance(): void {
+    const round = this.round();
+    const next = round.order[round.results.length + round.skipped.length];
     if (next !== undefined) {
       round.turn = newTurn(next);
       this.events.push({ type: 'turnStarted', round: round.number, playerId: next });

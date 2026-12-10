@@ -1,0 +1,381 @@
+import { EngineError, apply, replay, type Action, type GameEvent, type GameState } from '@hexxen/engine';
+import {
+  MAX_PLAYERS,
+  type ClientMessage,
+  type ProfileSpec,
+  type RoomData,
+  type RoomErrorCode,
+  type RoomPlayer,
+  type RoomSnapshot,
+  type TableSpec,
+} from './protocol.ts';
+
+export interface HandleResult {
+  changed: boolean;
+  welcome?: boolean;
+  error?: { code: RoomErrorCode; message: string; takenColors?: string[] };
+  events?: GameEvent[];
+  kick?: string[];
+}
+
+export interface RoomDeps {
+  now: () => number;
+  random: (maxExclusive: number) => number;
+  newId: () => string;
+}
+
+const DICE_STYLES = new Set(['standard', 'casino', 'stone']);
+const PIP_STYLES = new Set(['pips', 'numbers']);
+const TURN_ACTIONS = new Set<Action['type']>(['throw', 'invalidThrow', 'stop']);
+const UNDOABLE = new Set<Action['type']>(['throw', 'invalidThrow', 'stop', 'skipTurn', 'startRound']);
+
+const defaultDeps: RoomDeps = {
+  now: () => Date.now(),
+  random: (n) => Math.floor(Math.random() * n),
+  newId: () => Math.random().toString(36).slice(2, 10),
+};
+
+function fail(code: RoomErrorCode, message: string, takenColors?: string[]): HandleResult {
+  return { changed: false, error: takenColors ? { code, message, takenColors } : { code, message } };
+}
+
+function clamp(v: unknown, min: number, max: number, fallback: number): number {
+  const n = typeof v === 'number' && Number.isFinite(v) ? v : fallback;
+  return Math.min(max, Math.max(min, n));
+}
+
+export function parseProfile(raw: unknown): ProfileSpec | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const p = raw as Record<string, unknown>;
+  const name = typeof p.name === 'string' ? p.name.trim().slice(0, 16) : '';
+  const color = typeof p.color === 'string' && /^#[0-9a-f]{6}$/i.test(p.color) ? p.color.toLowerCase() : null;
+  if (!color || typeof p.diceStyle !== 'string' || !DICE_STYLES.has(p.diceStyle)) return null;
+  if (typeof p.pipStyle !== 'string' || !PIP_STYLES.has(p.pipStyle)) return null;
+  return { name, color, diceStyle: p.diceStyle as ProfileSpec['diceStyle'], pipStyle: p.pipStyle as ProfileSpec['pipStyle'] };
+}
+
+export function parseTable(raw: unknown): TableSpec | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const t = raw as Record<string, unknown>;
+  if (t.shape !== 'round' && t.shape !== 'rect') return null;
+  const seats: Record<string, number> = {};
+  if (t.seats && typeof t.seats === 'object') {
+    for (const [id, v] of Object.entries(t.seats as Record<string, unknown>)) {
+      if (typeof v === 'number' && Number.isFinite(v)) seats[id] = ((v % 1) + 1) % 1;
+    }
+  }
+  return {
+    shape: t.shape,
+    diameter: clamp(t.diameter, 60, 220, 100),
+    length: clamp(t.length, 80, 360, 160),
+    width: clamp(t.width, 60, 160, 90),
+    seats,
+    direction: t.direction === 'ccw' ? 'ccw' : 'cw',
+  };
+}
+
+export function seatOrderOf(table: TableSpec, ids: string[]): string[] {
+  const sorted = [...ids].sort((a, b) => (table.seats[a] ?? 2) - (table.seats[b] ?? 2));
+  return table.direction === 'cw' ? sorted : sorted.reverse();
+}
+
+export function freeSeat(seats: Record<string, number>, ids: string[]): number {
+  const taken = ids
+    .map((id) => seats[id])
+    .filter((v): v is number => v !== undefined)
+    .sort((a, b) => a - b);
+  if (taken.length === 0) return 0;
+  let bestStart = taken[taken.length - 1]!;
+  let bestGap = taken[0]! + 1 - bestStart;
+  for (let i = 0; i < taken.length - 1; i++) {
+    const gap = taken[i + 1]! - taken[i]!;
+    if (gap > bestGap) {
+      bestGap = gap;
+      bestStart = taken[i]!;
+    }
+  }
+  return (((bestStart + bestGap / 2) % 1) + 1) % 1;
+}
+
+export class RoomCore {
+  data: RoomData;
+  private engine: GameState;
+  private readonly deps: RoomDeps;
+
+  constructor(data: RoomData, deps: Partial<RoomDeps> = {}) {
+    this.data = data;
+    this.deps = { ...defaultDeps, ...deps };
+    this.engine = replay(data.actions).state;
+  }
+
+  static create(code: string, now = Date.now()): RoomData {
+    return {
+      code,
+      hostId: null,
+      phase: 'lobby',
+      players: [],
+      table: { shape: 'round', diameter: 100, length: 160, width: 90, seats: {}, direction: 'cw' },
+      actions: [],
+      pendingSeats: [],
+      kicked: [],
+      version: 0,
+      createdAt: now,
+      updatedAt: now,
+    };
+  }
+
+  get game(): GameState {
+    return this.engine;
+  }
+
+  snapshot(connected: string[]): RoomSnapshot {
+    const { createdAt: _c, updatedAt: _u, ...rest } = this.data;
+    return { ...(JSON.parse(JSON.stringify(rest)) as Omit<RoomData, 'createdAt' | 'updatedAt'>), connected };
+  }
+
+  handle(clientId: string | null, raw: unknown): HandleResult {
+    if (!raw || typeof raw !== 'object' || typeof (raw as { t?: unknown }).t !== 'string') {
+      return fail('BAD_MESSAGE', 'Message must be an object with a type');
+    }
+    const msg = raw as ClientMessage;
+    if (msg.t === 'hello') return this.hello(msg.clientId, msg.profile);
+    if (!clientId) return fail('NOT_JOINED', 'Say hello first');
+    const me = this.activePlayer(clientId);
+    if (!me) return fail('NOT_JOINED', 'You are not in this room');
+    const isHost = this.data.hostId === clientId;
+    const hostOnly = () => fail('NOT_HOST', 'Only the host can do this');
+
+    switch (msg.t) {
+      case 'addGuest':
+        return isHost ? this.addGuest(msg.profile) : hostOnly();
+      case 'setTable':
+        return isHost ? this.setTable(msg.table) : hostOnly();
+      case 'start':
+        return isHost ? this.start() : hostOnly();
+      case 'action':
+        return this.action(clientId, isHost, msg.action);
+      case 'skip':
+        return isHost ? this.skip() : hostOnly();
+      case 'undo':
+        return isHost ? this.undo() : hostOnly();
+      case 'removePlayer':
+        return isHost ? this.remove(msg.playerId, true) : hostOnly();
+      case 'quit':
+        return isHost ? this.end() : this.remove(clientId, false);
+      case 'end':
+        return isHost ? this.end() : hostOnly();
+      default:
+        return fail('BAD_MESSAGE', 'Unknown message type');
+    }
+  }
+
+  private activePlayer(id: string): RoomPlayer | undefined {
+    return this.data.players.find((p) => p.id === id && !p.left);
+  }
+
+  private takenColors(exceptId?: string): string[] {
+    return this.data.players.filter((p) => !p.left && p.id !== exceptId).map((p) => p.color);
+  }
+
+  private touch(events: GameEvent[] = []): HandleResult {
+    this.data.version += 1;
+    this.data.updatedAt = this.deps.now();
+    return { changed: true, events };
+  }
+
+  private runEngine(actions: Action[]): GameEvent[] | HandleResult {
+    let state = this.engine;
+    const events: GameEvent[] = [];
+    try {
+      for (const a of actions) {
+        const r = apply(state, a);
+        state = r.state;
+        events.push(...r.events);
+      }
+    } catch (e) {
+      if (e instanceof EngineError) return fail('ENGINE', `${e.code}: ${e.message}`);
+      throw e;
+    }
+    this.engine = state;
+    this.data.actions.push(...actions);
+    return events;
+  }
+
+  private seatNewPlayer(id: string): void {
+    const ids = this.data.players.filter((p) => !p.left && p.id !== id).map((p) => p.id);
+    if (this.data.table.seats[id] === undefined) this.data.table.seats[id] = freeSeat(this.data.table.seats, ids);
+  }
+
+  private hello(clientId: unknown, rawProfile: unknown): HandleResult {
+    if (typeof clientId !== 'string' || clientId.length < 8 || clientId.length > 64) {
+      return fail('BAD_MESSAGE', 'Invalid client id');
+    }
+    const profile = parseProfile(rawProfile);
+    if (!profile) return fail('BAD_MESSAGE', 'Invalid profile');
+    if (!profile.name) return fail('NAME_REQUIRED', 'Name is required');
+    if (this.data.kicked.includes(clientId)) return fail('KICKED', 'You were removed from this room');
+
+    const existing = this.data.players.find((p) => p.id === clientId && !p.guest);
+    const taken = this.takenColors(clientId);
+    if (existing && !existing.left) {
+      const colorFree = !taken.includes(profile.color);
+      Object.assign(existing, { ...profile, color: colorFree ? profile.color : existing.color });
+      const result = this.touch();
+      return { ...result, welcome: true };
+    }
+    if (this.data.phase === 'ended') return fail('ROOM_ENDED', 'This game has ended');
+    if (taken.includes(profile.color)) return fail('COLOR_TAKEN', 'That colour is already taken', taken);
+    if (this.data.players.filter((p) => !p.left).length >= MAX_PLAYERS) return fail('ROOM_FULL', 'The room is full');
+
+    let events: GameEvent[] = [];
+    if (existing) {
+      Object.assign(existing, profile, { left: false });
+      if (this.data.phase === 'playing' && this.engine.players[clientId]) {
+        const r = this.runEngine([{ type: 'rejoin', playerId: clientId }]);
+        if (!Array.isArray(r)) return r;
+        events = r;
+      }
+    } else {
+      this.data.players.push({ ...profile, id: clientId, ownerId: clientId, guest: false, left: false });
+      this.data.hostId ??= clientId;
+      if (this.data.phase === 'playing') {
+        const r = this.runEngine([{ type: 'addPlayer', id: clientId, name: profile.name }]);
+        if (!Array.isArray(r)) return r;
+        events = r;
+      }
+    }
+    this.seatNewPlayer(clientId);
+    if (this.data.phase === 'playing' && !this.data.pendingSeats.includes(clientId)) this.data.pendingSeats.push(clientId);
+    return { ...this.touch(events), welcome: true };
+  }
+
+  private addGuest(rawProfile: unknown): HandleResult {
+    const profile = parseProfile(rawProfile);
+    if (!profile) return fail('BAD_MESSAGE', 'Invalid profile');
+    if (!profile.name) return fail('NAME_REQUIRED', 'Name is required');
+    if (this.data.phase === 'ended') return fail('ROOM_ENDED', 'This game has ended');
+    const taken = this.takenColors();
+    if (taken.includes(profile.color)) return fail('COLOR_TAKEN', 'That colour is already taken', taken);
+    if (this.data.players.filter((p) => !p.left).length >= MAX_PLAYERS) return fail('ROOM_FULL', 'The room is full');
+    const id = `guest-${this.deps.newId()}`;
+    this.data.players.push({ ...profile, id, ownerId: this.data.hostId!, guest: true, left: false });
+    let events: GameEvent[] = [];
+    if (this.data.phase === 'playing') {
+      const r = this.runEngine([{ type: 'addPlayer', id, name: profile.name }]);
+      if (!Array.isArray(r)) return r;
+      events = r;
+      this.data.pendingSeats.push(id);
+    }
+    this.seatNewPlayer(id);
+    return this.touch(events);
+  }
+
+  private setTable(raw: unknown): HandleResult {
+    const table = parseTable(raw);
+    if (!table) return fail('BAD_MESSAGE', 'Invalid table');
+    const known = new Set(this.data.players.map((p) => p.id));
+    const seats: Record<string, number> = {};
+    for (const [id, v] of Object.entries(table.seats)) if (known.has(id)) seats[id] = v;
+    for (const [id, v] of Object.entries(this.data.table.seats)) if (seats[id] === undefined && known.has(id)) seats[id] = v;
+    this.data.table = { ...table, seats };
+    this.data.pendingSeats = [];
+    return this.touch();
+  }
+
+  private start(): HandleResult {
+    if (this.data.phase !== 'lobby') return fail('WRONG_PHASE', 'The game has already started');
+    const active = this.data.players.filter((p) => !p.left);
+    if (active.length < 2) return fail('NOT_ENOUGH_PLAYERS', 'At least 2 players are needed');
+    const ids = active.map((p) => p.id);
+    const order = seatOrderOf(this.data.table, ids);
+    const actions: Action[] = [
+      ...active.map((p): Action => ({ type: 'addPlayer', id: p.id, name: p.name })),
+      { type: 'setSeatOrder', seatOrder: order },
+      { type: 'startRound', starterId: order[this.deps.random(order.length)]! },
+    ];
+    const r = this.runEngine(actions);
+    if (!Array.isArray(r)) return r;
+    this.data.phase = 'playing';
+    this.data.pendingSeats = [];
+    return this.touch(r);
+  }
+
+  private action(clientId: string, isHost: boolean, action: Action): HandleResult {
+    if (this.data.phase !== 'playing') return fail('WRONG_PHASE', 'The game is not running');
+    if (!action || typeof action !== 'object' || typeof action.type !== 'string') return fail('BAD_MESSAGE', 'Invalid action');
+
+    if (TURN_ACTIONS.has(action.type)) {
+      const current = this.engine.round?.turn.playerId;
+      const owner = current ? this.data.players.find((p) => p.id === current)?.ownerId : undefined;
+      if (!current || owner !== clientId) return fail('NOT_YOUR_TURN', 'It is not your turn');
+      const r = this.runEngine([action]);
+      return Array.isArray(r) ? this.touch(r) : r;
+    }
+
+    if (action.type === 'startRound') {
+      if (this.engine.round) return fail('WRONG_PHASE', 'A round is already running');
+      const starter = this.engine.lastRoundFinalPlayer;
+      const starterOwner = starter ? this.data.players.find((p) => p.id === starter && !p.left)?.ownerId : undefined;
+      if (!isHost && starterOwner !== clientId) return fail('NOT_YOUR_TURN', 'The next starter starts the round');
+      const desired = seatOrderOf(this.data.table, this.engine.seatOrder);
+      const actions: Action[] = [];
+      if (desired.join('|') !== this.engine.seatOrder.join('|')) actions.push({ type: 'setSeatOrder', seatOrder: desired });
+      actions.push({ type: 'startRound' });
+      const r = this.runEngine(actions);
+      if (!Array.isArray(r)) return r;
+      this.data.pendingSeats = [];
+      return this.touch(r);
+    }
+
+    return fail('BAD_MESSAGE', `Action ${action.type} is not allowed here`);
+  }
+
+  private skip(): HandleResult {
+    if (this.data.phase !== 'playing' || !this.engine.round) return fail('WRONG_PHASE', 'No turn to skip');
+    const r = this.runEngine([{ type: 'skipTurn' }]);
+    return Array.isArray(r) ? this.touch(r) : r;
+  }
+
+  private undo(): HandleResult {
+    if (this.data.phase !== 'playing') return fail('WRONG_PHASE', 'The game is not running');
+    const actions = this.data.actions;
+    const last = actions[actions.length - 1];
+    const firstStart = actions.findIndex((a) => a.type === 'startRound');
+    if (!last || !UNDOABLE.has(last.type) || actions.length - 1 <= firstStart) {
+      return fail('WRONG_PHASE', 'Nothing to undo');
+    }
+    let cut = actions.length - 1;
+    if (last.type === 'startRound' && actions[cut - 1]?.type === 'setSeatOrder') cut -= 1;
+    this.data.actions = actions.slice(0, cut);
+    this.engine = replay(this.data.actions).state;
+    return this.touch();
+  }
+
+  private remove(playerId: string, byHost: boolean): HandleResult {
+    const target = this.activePlayer(playerId);
+    if (!target) return fail('BAD_MESSAGE', 'Unknown player');
+    if (byHost && playerId === this.data.hostId) return fail('BAD_MESSAGE', 'The host cannot remove themselves');
+    let events: GameEvent[] = [];
+    if (this.data.phase === 'lobby') {
+      this.data.players = this.data.players.filter((p) => p.id !== playerId);
+      delete this.data.table.seats[playerId];
+    } else {
+      target.left = true;
+      if (this.engine.players[playerId] && this.engine.players[playerId]!.status !== 'absent') {
+        const r = this.runEngine([{ type: 'quit', playerId }]);
+        if (!Array.isArray(r)) return r;
+        events = r;
+      }
+    }
+    this.data.pendingSeats = this.data.pendingSeats.filter((id) => id !== playerId);
+    const kick = byHost && !target.guest ? [playerId] : [];
+    if (kick.length) this.data.kicked.push(playerId);
+    return { ...this.touch(events), ...(kick.length ? { kick } : {}) };
+  }
+
+  private end(): HandleResult {
+    if (this.data.phase === 'ended') return fail('ROOM_ENDED', 'This game has ended');
+    this.data.phase = 'ended';
+    return this.touch();
+  }
+}

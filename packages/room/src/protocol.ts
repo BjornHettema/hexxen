@@ -1,0 +1,82 @@
+import type { Action, GameEvent } from '@hexxen/engine';
+
+export type DiceStyle = 'standard' | 'casino' | 'stone';
+export type PipStyle = 'pips' | 'numbers';
+
+export interface TableSpec {
+  shape: 'round' | 'rect';
+  diameter: number;
+  length: number;
+  width: number;
+  seats: Record<string, number>;
+  direction: 'cw' | 'ccw';
+}
+
+export interface ProfileSpec {
+  name: string;
+  color: string;
+  diceStyle: DiceStyle;
+  pipStyle: PipStyle;
+}
+
+export interface RoomPlayer extends ProfileSpec {
+  id: string;
+  ownerId: string;
+  guest: boolean;
+  left: boolean;
+}
+
+export type RoomPhase = 'lobby' | 'playing' | 'ended';
+
+export interface RoomData {
+  code: string;
+  hostId: string | null;
+  phase: RoomPhase;
+  players: RoomPlayer[];
+  table: TableSpec;
+  actions: Action[];
+  pendingSeats: string[];
+  kicked: string[];
+  version: number;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface RoomSnapshot extends Omit<RoomData, 'createdAt' | 'updatedAt'> {
+  connected: string[];
+}
+
+export type ClientMessage =
+  | { t: 'hello'; clientId: string; profile: ProfileSpec }
+  | { t: 'addGuest'; profile: ProfileSpec }
+  | { t: 'setTable'; table: TableSpec }
+  | { t: 'start' }
+  | { t: 'action'; action: Action }
+  | { t: 'skip' }
+  | { t: 'undo' }
+  | { t: 'removePlayer'; playerId: string }
+  | { t: 'quit' }
+  | { t: 'end' };
+
+export type RoomErrorCode =
+  | 'BAD_MESSAGE'
+  | 'NOT_JOINED'
+  | 'NOT_HOST'
+  | 'NOT_YOUR_TURN'
+  | 'COLOR_TAKEN'
+  | 'NAME_REQUIRED'
+  | 'ROOM_FULL'
+  | 'ROOM_ENDED'
+  | 'KICKED'
+  | 'WRONG_PHASE'
+  | 'NOT_ENOUGH_PLAYERS'
+  | 'ENGINE';
+
+export type ServerMessage =
+  | { t: 'welcome'; you: string; snapshot: RoomSnapshot }
+  | { t: 'snapshot'; snapshot: RoomSnapshot; events: GameEvent[] }
+  | { t: 'error'; code: RoomErrorCode; message: string; takenColors?: string[] };
+
+export const MAX_PLAYERS = 12;
+export const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+export const CODE_PATTERN = /^[A-HJ-NP-Z]{4}$/;
