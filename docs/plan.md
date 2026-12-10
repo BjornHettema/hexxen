@@ -74,14 +74,7 @@ apps/rooms        Cloudflare Worker + Durable Object per room (WebSockets).
 
 ## Roadmap
 
-| Milestone | Contents |
-|-----------|----------|
-| **M0** | Repo, docs, engine basics (score, ranking, magic throws). ✅ 10 Dec |
-| **M1** | Engine complete: turn/round state machine, all sip events, Witch, fair play, joining/leaving. Full tests. ✅ 10 Dec |
-| **M2** | **First playable version (1 phone, 3D).** Web shell (PWA, NL/EN), profiles, setup (players → table → seats), saving tables, 3D table + 3 dice styles, hand throw + highlight/again/stop, camera, quality high/low/off, scoreboard, notifications, rules screen. Then: online via Cloudflare Pages and **first test on a phone**. |
-| **M3** | Multi-device rooms on Cloudflare: QR join, host places seats, throw replay, 4th-wall notifications between phones, reconnecting. (Moved forward at Bjorn's request, 10 Dec.) Step 1 (rooms, lobby, guests, synced game, host tools) built 10 Dec; step 2: stream the live throw, reconnect UI, history. |
-| **M4** | Tracker (number input) + local stats and history. |
-| **M5** | Polish: environment/atmosphere, more dice styles, glasses on the table + crooked dice, easter eggs. Maybe later: AR (Android), Play Store version. |
+The up-to-date task list, with priorities and open questions, is [`roadmap.md`](roadmap.md).
 
 ## Skills and tools per phase
 

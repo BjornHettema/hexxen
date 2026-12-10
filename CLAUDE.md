@@ -1,6 +1,6 @@
 # CLAUDE.md: Hexxen
 
-At the start of every session, read `handoff.md` first, and rewrite it before you stop.
+At the start of every session, read `docs/roadmap.md` (what to build next) and `handoff.md` (what was done, in detail). Update both before you stop.
 
 ## What this is
 
