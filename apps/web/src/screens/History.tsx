@@ -20,12 +20,18 @@ function useDateFormat() {
     });
 }
 
-function Detail({ entry, onDelete }: { entry: HistoryEntry; onDelete: () => void }) {
+function Detail({ entry, fresh, onDelete }: { entry: HistoryEntry; fresh: boolean; onDelete: () => void }) {
   const t = useT();
   const fmt = useDateFormat();
   const [confirming, setConfirming] = useState(false);
   return (
     <>
+      {fresh && (
+        <div className="card history-hint" role="note">
+          <span aria-hidden="true">📸</span>
+          <span>{t('history.screenshotHint')}</span>
+        </div>
+      )}
       <div className="card stack">
         <div className="muted small">
           {fmt(entry.endedAt)} · {entry.mode === 'online' ? t('play.multi') : t('play.single')}
@@ -99,7 +105,7 @@ export function History() {
   const t = useT();
   const lang = useData((s) => s.settings.lang);
   const fmt = useDateFormat();
-  const { go, historyId, setHistoryId } = useApp();
+  const { go, historyId, historyFresh, setHistoryId } = useApp();
   const { entries, loaded, load, remove } = useHistory();
 
   useEffect(() => {
@@ -114,6 +120,7 @@ export function History() {
         <TopBar title={t('history.title')} onBack={() => setHistoryId(null)} />
         <Detail
           entry={selected}
+          fresh={historyFresh}
           onDelete={() => {
             remove(selected.id);
             setHistoryId(null);

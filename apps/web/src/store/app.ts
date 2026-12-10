@@ -11,6 +11,7 @@ interface AppState {
   draftTable: TableConfig | null;
   pendingCode: string | null;
   historyId: string | null;
+  historyFresh: boolean;
   go: (screen: Screen) => void;
   open: (screen: 'rules' | 'settings' | 'profiles') => void;
   back: () => void;
@@ -18,7 +19,7 @@ interface AppState {
   setDraftTable: (t: TableConfig | null) => void;
   setPendingCode: (code: string | null) => void;
   setHistoryId: (id: string | null) => void;
-  showHistory: (id: string | null) => void;
+  showHistory: (id: string | null, fresh?: boolean) => void;
 }
 
 export const useApp = create<AppState>((set, get) => ({
@@ -28,12 +29,13 @@ export const useApp = create<AppState>((set, get) => ({
   draftTable: null,
   pendingCode: null,
   historyId: null,
+  historyFresh: false,
   go: (screen) => set({ screen }),
   open: (screen) => set({ returnTo: get().screen, screen }),
   back: () => set({ screen: get().returnTo, returnTo: 'home' }),
   setDraftPlayers: (draftPlayers) => set({ draftPlayers }),
   setDraftTable: (draftTable) => set({ draftTable }),
   setPendingCode: (pendingCode) => set({ pendingCode }),
-  setHistoryId: (historyId) => set({ historyId }),
-  showHistory: (historyId) => set({ historyId, screen: 'history' }),
+  setHistoryId: (historyId) => set({ historyId, historyFresh: false }),
+  showHistory: (historyId, fresh = false) => set({ historyId, historyFresh: fresh, screen: 'history' }),
 }));

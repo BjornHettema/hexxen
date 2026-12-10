@@ -74,7 +74,7 @@ export function OnlineHud({ src, onMenu, loading = false }: { src: GameSource; o
               onClick={() => {
                 const id = onlineHistoryId(snapshot);
                 leave();
-                showHistory(id);
+                showHistory(id, true);
               }}
             >
               {t('online.viewResults')}

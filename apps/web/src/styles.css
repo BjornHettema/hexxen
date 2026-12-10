@@ -422,7 +422,7 @@ input[type='range'] {
   width: 100%;
   aspect-ratio: 1;
   max-height: 52dvh;
-  touch-action: none;
+  touch-action: pan-y;
   display: block;
 }
 
@@ -1396,4 +1396,16 @@ dialog:modal {
 .sb-lowest-score {
   margin-left: auto;
   color: #ff8f7e;
+}
+
+.history-hint {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-color: var(--gold);
+  background: color-mix(in srgb, var(--gold) 12%, var(--panel));
+}
+
+.history-hint span:first-child {
+  font-size: 1.6rem;
 }

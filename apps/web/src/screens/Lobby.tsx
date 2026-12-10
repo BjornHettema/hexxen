@@ -69,17 +69,19 @@ export function Lobby() {
   const active = snapshot.players.filter((p) => !p.left);
   const link = roomLink(snapshot.code);
 
+  const message = t('online.shareMessage', { url: link, code: snapshot.code });
+
   const share = async () => {
     try {
       if (navigator.share) {
-        await navigator.share({ title: 'Hexxen', text: `Hexxen · ${snapshot.code}`, url: link });
+        await navigator.share({ title: 'Hexxen', text: message });
         return;
       }
     } catch {
       return;
     }
     try {
-      await navigator.clipboard.writeText(link);
+      await navigator.clipboard.writeText(message);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {

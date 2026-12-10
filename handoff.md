@@ -77,6 +77,12 @@ _Last updated: 10 Dec 2026 (evening)_
 - Keep confirmation button: "Beurt toch beëindigen" / "End turn anyway".
 - Popup backdrop darker so text behind it no longer shows through.
 
+**Small fixes 10 Dec (night):**
+- History detail shows a "take a screenshot" hint right after a game was ended (`historyFresh` in the app store).
+- Home labels: "Speelgeschiedenis" / "Playing history" and "Opgeslagen spelers" / "Saved players" (profiles screen title too).
+- Lobby share sends one text: "Hé! Gebruik deze link om mee te doen in mijn Hexxen-lobby:" + link + code (also when copied).
+- Table editor: page scrolls when a swipe starts on the table background (`touch-action: pan-y`); chairs and the resize handle block scrolling with a non-passive `touchstart` listener so dragging still works.
+
 **Step 2 (later):** stream the live throw, better per-player "reconnecting" UI, history on every phone.
 
 ## Next step

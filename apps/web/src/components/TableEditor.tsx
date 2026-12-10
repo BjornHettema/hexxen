@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Profile, TableConfig } from '../lib/types.ts';
 import { CHAIR_GAP, CHAIR_SIZE, LIMITS, chairCenter, extent, nearestT, seatOrder } from '../lib/table.ts';
 import { useT } from '../i18n/index.ts';
@@ -114,6 +114,21 @@ export function TableEditor({
     e.preventDefault();
     onResize({ length: snap(table.length + dl, LIMITS.length), width: snap(table.width + dw, LIMITS.width) });
   };
+
+  useEffect(() => {
+    const el = svgRef.current;
+    if (!el) return;
+    const hold = (e: TouchEvent) => {
+      const target = e.target as Element | null;
+      if (target?.closest?.('.chair, .resize-handle')) e.preventDefault();
+    };
+    el.addEventListener('touchstart', hold, { passive: false });
+    el.addEventListener('touchmove', hold, { passive: false });
+    return () => {
+      el.removeEventListener('touchstart', hold);
+      el.removeEventListener('touchmove', hold);
+    };
+  }, []);
 
   const handle =
     table.shape === 'round'

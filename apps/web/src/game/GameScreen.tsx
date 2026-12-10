@@ -584,7 +584,7 @@ export function GameScreen({ src }: { src: GameSource }) {
           onConfirm={() => {
             setConfirm(null);
             const id = src.endGame();
-            if (!src.online) showHistory(id);
+            if (!src.online) showHistory(id, true);
           }}
           onCancel={() => setConfirm(null)}
         />
