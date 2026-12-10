@@ -54,6 +54,14 @@ let socket: WebSocket | null = null;
 let wanted = false;
 let retries = 0;
 let retryTimer: ReturnType<typeof setTimeout> | null = null;
+let connectTimer: ReturnType<typeof setTimeout> | null = null;
+let heartbeat: ReturnType<typeof setInterval> | null = null;
+let lastSeen = 0;
+
+const CONNECT_TIMEOUT_MS = 8000;
+const PING_EVERY_MS = 15000;
+const DEAD_AFTER_MS = 40000;
+const WAKE_PROBE_MS = 4000;
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -85,7 +93,6 @@ export const useOnline = create<OnlineStore>((set, get) => {
   };
 
   const hardSync = (snapshot: RoomSnapshot) => {
-    console.warn('[hexxen] resync', get().actions.length, snapshot.actions.length);
     const { state, events } = fullReplay(snapshot.actions);
     set({
       actions: snapshot.actions,
@@ -132,13 +139,70 @@ export const useOnline = create<OnlineStore>((set, get) => {
     else void idbDel('onlineRoom');
   };
 
+  const clearTimers = () => {
+    if (connectTimer) clearTimeout(connectTimer);
+    if (heartbeat) clearInterval(heartbeat);
+    connectTimer = null;
+    heartbeat = null;
+  };
+
+  const abandon = (s: WebSocket) => {
+    s.onopen = null;
+    s.onmessage = null;
+    s.onclose = null;
+    s.onerror = null;
+    try {
+      s.close();
+    } catch {
+      return;
+    }
+  };
+
   const stopSocket = () => {
     wanted = false;
     if (retryTimer) clearTimeout(retryTimer);
     retryTimer = null;
+    clearTimers();
     const s = socket;
     socket = null;
-    if (s && s.readyState <= WebSocket.OPEN) s.close(1000, 'leave');
+    if (s) abandon(s);
+  };
+
+  const gone = (code: 'NOT_FOUND' | 'ROOM_ENDED') => {
+    stopSocket();
+    persist(null);
+    set({ status: 'closed', error: { code, message: '' } });
+  };
+
+  const checkRoom = async () => {
+    const code = get().code;
+    if (!code) return;
+    try {
+      const res = await fetch(`/api/rooms/${code}`);
+      if (!res.ok && res.status !== 404) return;
+      const info = (await res.json()) as { exists: boolean; phase?: string };
+      if (get().code !== code || !wanted) return;
+      if (!info.exists) gone('NOT_FOUND');
+      else if (info.phase === 'ended' && !get().joined) gone('ROOM_ENDED');
+    } catch {
+      return;
+    }
+  };
+
+  const scheduleRetry = () => {
+    retries += 1;
+    set({ status: 'reconnecting' });
+    if (!get().joined || retries % 3 === 0) void checkRoom();
+    if (retryTimer) clearTimeout(retryTimer);
+    retryTimer = setTimeout(connect, Math.min(8000, 400 * 2 ** Math.min(retries, 5)));
+  };
+
+  const fail = (s: WebSocket) => {
+    if (socket !== s) return;
+    socket = null;
+    clearTimers();
+    abandon(s);
+    if (wanted) scheduleRetry();
   };
 
   const onMessage = (msg: ServerMessage) => {
@@ -175,17 +239,38 @@ export const useOnline = create<OnlineStore>((set, get) => {
     const code = get().code;
     if (!code || socket) return;
     wanted = true;
+    retryTimer = null;
     set({ status: retries > 0 ? 'reconnecting' : 'connecting' });
     const s = new WebSocket(socketUrl(code));
     socket = s;
+    connectTimer = setTimeout(() => {
+      if (socket === s && s.readyState !== WebSocket.OPEN) fail(s);
+    }, CONNECT_TIMEOUT_MS);
     s.onopen = () => {
       if (socket !== s) return;
+      if (connectTimer) clearTimeout(connectTimer);
+      connectTimer = null;
       retries = 0;
+      lastSeen = Date.now();
       set({ status: 'open' });
       hello();
+      heartbeat = setInterval(() => {
+        if (socket !== s) return;
+        if (Date.now() - lastSeen > DEAD_AFTER_MS) {
+          fail(s);
+          return;
+        }
+        try {
+          s.send('ping');
+        } catch {
+          fail(s);
+        }
+      }, PING_EVERY_MS);
     };
     s.onmessage = (e) => {
       if (socket !== s || typeof e.data !== 'string') return;
+      lastSeen = Date.now();
+      if (e.data === 'pong') return;
       try {
         onMessage(JSON.parse(e.data) as ServerMessage);
       } catch (err) {
@@ -195,27 +280,49 @@ export const useOnline = create<OnlineStore>((set, get) => {
     s.onclose = (e) => {
       if (socket !== s) return;
       socket = null;
-      if (!wanted || e.code === 4000 || e.code === 4001) {
-        set({ status: 'closed' });
-        if (e.code === 4000) persist(null);
+      clearTimers();
+      if (e.code === 4000) {
+        gone('NOT_FOUND');
         return;
       }
-      retries += 1;
-      set({ status: 'reconnecting' });
-      retryTimer = setTimeout(connect, Math.min(8000, 400 * 2 ** Math.min(retries, 5)));
+      if (!wanted || e.code === 4001) {
+        set({ status: 'closed' });
+        return;
+      }
+      scheduleRetry();
     };
   };
 
   if (typeof window !== 'undefined') {
     const wake = () => {
       if (!wanted || document.visibilityState !== 'visible') return;
-      if (socket && socket.readyState <= WebSocket.OPEN) return;
-      socket = null;
-      if (retryTimer) clearTimeout(retryTimer);
-      connect();
+      const s = socket;
+      if (!s) {
+        if (retryTimer) clearTimeout(retryTimer);
+        retries = Math.min(retries, 1);
+        connect();
+        return;
+      }
+      if (s.readyState === WebSocket.CONNECTING) return;
+      if (s.readyState !== WebSocket.OPEN) {
+        fail(s);
+        return;
+      }
+      const before = lastSeen;
+      try {
+        s.send('ping');
+      } catch {
+        fail(s);
+        return;
+      }
+      setTimeout(() => {
+        if (socket === s && lastSeen === before) fail(s);
+      }, WAKE_PROBE_MS);
     };
     document.addEventListener('visibilitychange', wake);
     window.addEventListener('online', wake);
+    window.addEventListener('pageshow', wake);
+    window.addEventListener('focus', wake);
   }
 
   return {

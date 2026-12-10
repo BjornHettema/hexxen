@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { scoreOf, sipsByPlayer, type Action, type DieFace, type GameEvent, type GameState } from '@hexxen/engine';
 import { useApp } from '../store/app.ts';
 import { useData } from '../store/data.ts';
@@ -9,7 +9,7 @@ import { hapticPreset } from '../lib/haptics.ts';
 import { DieSvg } from '../components/ui.tsx';
 import type { Finger, RollResult, ScenePhase, SeatInfo, ThrowCommand } from '../three/types.ts';
 import { Scoreboard } from './Scoreboard.tsx';
-import { BigMoment, Toasts, type Big, type Toast } from './Notifications.tsx';
+import { BigMoment, EdgeGlows, Toasts, type Big, type Toast } from './Notifications.tsx';
 import { GameMenu } from './GameMenu.tsx';
 import { RoundScreen } from './RoundScreen.tsx';
 import { useSwipe } from './useSwipe.ts';
@@ -73,7 +73,7 @@ export function GameScreen({ src }: { src: GameSource }) {
   const ownTurn = !!current && src.controls(current) && OWN_PHASES.has(phase);
   const meSeated = !!src.me && !!state?.players[src.me] && state.players[src.me]!.status !== 'absent';
   const viewerId = src.online
-    ? ((ownTurn ? current : meSeated ? src.me : current) ?? state?.seatOrder[0] ?? '')
+    ? ((phase === 'turnDone' ? lastTurn?.playerId : ownTurn ? current : meSeated ? src.me : current) ?? state?.seatOrder[0] ?? '')
     : ((phase === 'turnDone' ? lastTurn?.playerId : phase === 'roundDone' ? state?.lastRoundFinalPlayer : current) ??
       current ??
       state?.lastRoundFinalPlayer ??
@@ -173,6 +173,18 @@ export function GameScreen({ src }: { src: GameSource }) {
     }
     setPhase('hand');
   };
+
+  useEffect(() => {
+    if (phase === 'hand') setCamMode('seat');
+  }, [phase]);
+
+  const lastThrown = useMemo(() => {
+    for (let i = events.length - 1; i >= 0; i--) {
+      const e = events[i]!;
+      if (e.type === 'thrown') return { seatId: e.playerId, values: e.dice, key: i };
+    }
+    return null;
+  }, [events]);
 
   const liveKey = turnKey(state);
   useEffect(() => {
@@ -346,14 +358,25 @@ export function GameScreen({ src }: { src: GameSource }) {
   const turn = state.round?.turn;
   const watching = phase === 'watch' && !!current;
   const scenePhase: ScenePhase =
-    phase === 'hand' ? 'hand' : phase === 'rolling' ? 'rolling' : phase === 'settled' ? 'settled' : watching ? 'watch' : 'idle';
+    phase === 'hand'
+      ? 'hand'
+      : phase === 'rolling'
+        ? 'rolling'
+        : phase === 'settled' || phase === 'turnDone'
+          ? 'settled'
+          : watching
+            ? 'watch'
+            : 'idle';
+  const watchView = watching ? (lastThrown ?? { seatId: current!, values: null, key: -1 }) : null;
+  const camLocked = phase === 'hand' || phase === 'rolling' || phase === 'pass';
   const ctx = { table, viewerId, players };
   const fallbackLook = { diceStyle: 'standard' as const, pipStyle: 'pips' as const, name: '', color: '#999' };
   const look = viewer ?? fallbackLook;
-  const diceLook = watching ? (players[current!] ?? look) : look;
+  const diceLook = watchView ? (players[watchView.seatId] ?? look) : look;
   const coward = !!turn && turn.validThrows === 1 && turn.lastScore !== 21;
   const showChips = (phase === 'settled' || (quality === 'off' && phase === 'hand' && values)) && values;
   const nextName = nameOf(current);
+  const glowIds = [...new Set([...(bigs[0]?.ids ?? []), ...toasts.flatMap((x) => (x.kind === 'drink' ? x.ids : []))])];
 
   return (
     <div className="game">
@@ -364,7 +387,7 @@ export function GameScreen({ src }: { src: GameSource }) {
               table={table}
               seats={seats}
               viewerId={viewerId}
-              camMode={camMode}
+              camMode={camLocked ? 'seat' : camMode}
               phase={scenePhase}
               inHand={inHand}
               selected={selected}
@@ -372,7 +395,7 @@ export function GameScreen({ src }: { src: GameSource }) {
               pipStyle={diceLook.pipStyle}
               quality={quality}
               throwCmd={throwCmd}
-              watch={watching && turn ? { seatId: current!, values: turn.lastDice, key: turn.throws.length } : null}
+              watch={watchView}
               finger={finger}
               sound={settings.sound}
               onRolled={onRolled}
@@ -388,7 +411,7 @@ export function GameScreen({ src }: { src: GameSource }) {
           <button type="button" className="icon-btn" aria-label={t('game.menu')} onClick={() => setMenuOpen(true)}>
             ☰
           </button>
-          {quality !== 'off' && (
+          {quality !== 'off' && !camLocked && (
             <button
               type="button"
               className="icon-btn"
@@ -507,6 +530,8 @@ export function GameScreen({ src }: { src: GameSource }) {
       )}
 
       {bigs[0] && <BigMoment key={bigs[0].id} big={bigs[0]} ctx={ctx} onDone={() => setBigs((cur) => cur.slice(1))} />}
+
+      {glowIds.length > 0 && <EdgeGlows ids={glowIds} ctx={ctx} />}
 
       {src.online && <OnlineHud src={src} onMenu={() => setMenuOpen(true)} />}
 

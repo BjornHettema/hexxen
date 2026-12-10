@@ -39,7 +39,7 @@ Answers from the second question round with Bjorn (10 Dec 2026). This is the bar
    - After your 1st throw (not 21) the stop button reads **"Stop (laf +1)"** (coward +1).
    - After the 3rd counted throw the turn ends automatically.
    - Highlight: a soft gold glow around the die.
-6. The dice only return to your hand **after your decision**.
+6. The dice only return to your hand **after your decision**. When the turn ends (stop or 3rd throw), the dice stay on the table until the phone is passed on.
 
 - **Swipe mode:** lightly assisted (default) and pure physics, switchable in dev options.
 - **Off the table = invalid:** the app announces the sip and you throw again.
@@ -47,7 +47,7 @@ Answers from the second question round with Bjorn (10 Dec 2026). This is the bar
 
 ## 4. Camera
 
-- Modes: **seat mode** (from your own spot, eye level just behind the table edge; the hand always hovers above the edge) and **top view**.
+- Modes: **seat mode** (from your own spot, eye level just behind the table edge; the hand always hovers above the edge) and **top view**. Throwing is always in seat mode: the camera locks to the seat until the dice land.
 - After a throw the camera zooms out until both dice are in view.
 - **Multi-device, someone else throws:** you watch from your own seat and zoom in when the pips are read.
 - **Passing around (1 phone):** full-screen "Geef de telefoon aan X" (Give the phone to X), then the camera turns to X's seat.
@@ -56,8 +56,8 @@ Answers from the second question round with Bjorn (10 Dec 2026). This is the bar
 ## 5. Notifications
 
 - **New Witch** (a witch raising a beer mug), **31** (everyone except the thrower drinks) and **end of round (lowest score):** full-screen popup. It does not go away by itself: after ~1.5 seconds a button "Proost!" (Cheers!) (or "Verder" (Continue)) appears, and the screen waits until someone presses it.
-- **The other phones** get a similar notification that **points to that player's spot** (4th wall). The app knows where everyone sits and calculates the direction from your seat.
-- Other sips (31, double for the Witch, coward, off the table): shorter notification with names, with the same direction arrow.
+- **Edge glow** (changed 10 Dec, replaces the direction arrows): the drinker's phone glows on **all edges** in the drinker's colour; **the other phones** glow on **the edge facing the drinker** (4th wall). The app knows where everyone sits and calculates the direction from your seat.
+- Other sips (31, double for the Witch, coward, off the table): shorter notification with names, with the same edge glow.
 - Sound + vibration: on throwing, tapping a die, dice landing, sips and big moments. Android via the Vibration API; iPhone (iOS 18+) via the haptic tick of a switch element. On iPhone this works reliably on touch; vibration on landing dice may not fire there.
 
 ## 6. Scoreboard

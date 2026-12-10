@@ -21,8 +21,30 @@ function iosSwitch(): HTMLLabelElement | null {
   return label;
 }
 
+function silentVibrate(): boolean {
+  return typeof navigator !== 'undefined' && /Android/.test(navigator.userAgent) && /Firefox\//.test(navigator.userAgent);
+}
+
 function canVibrate(): boolean {
-  return typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function';
+  return typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function' && !silentVibrate();
+}
+
+export function browserName(): string {
+  if (typeof navigator === 'undefined') return '';
+  const ua = navigator.userAgent;
+  const pick = (re: RegExp, name: string) => {
+    const m = ua.match(re);
+    return m ? `${name} ${m[1]}` : null;
+  };
+  return (
+    pick(/SamsungBrowser\/(\d+)/, 'Samsung Internet') ??
+    pick(/Firefox\/(\d+)/, 'Firefox') ??
+    pick(/EdgA?\/(\d+)/, 'Edge') ??
+    pick(/OPR\/(\d+)/, 'Opera') ??
+    pick(/Chrome\/(\d+)/, 'Chrome') ??
+    pick(/Version\/(\d+).*Safari/, 'Safari') ??
+    '?'
+  ) + (/Android/.test(ua) ? ' · Android' : /iPhone|iPad/.test(ua) ? ' · iOS' : '');
 }
 
 export function haptic(pattern: number | number[], force = false): boolean {

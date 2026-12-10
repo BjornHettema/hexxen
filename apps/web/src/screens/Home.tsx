@@ -3,6 +3,7 @@ import { useData } from '../store/data.ts';
 import { useGame } from '../store/game.ts';
 import { useOnline } from '../store/online.ts';
 import { useT } from '../i18n/index.ts';
+import { LangFlags } from '../components/LangFlags.tsx';
 
 export function Home() {
   const t = useT();
@@ -19,6 +20,7 @@ export function Home() {
 
   return (
     <main className="screen">
+      <LangFlags />
       <div className="hero">
         <h1>Hexxen</h1>
         <p className="muted">{t('app.tagline')}</p>

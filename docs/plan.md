@@ -23,8 +23,8 @@ Someone forgot the dice, or you want to keep stats. Hexxen on your phone:
 | Personalisation | Per player: colour, dice style (v1: Standard, Casino, Stone), faces (pips/numbers). |
 | Tracker input | Tap a number per throw (grid with 21 scores). Switchable quick/extended. With multi-device: everyone enters their own throws, or 1 scorekeeper. Always undo. |
 | Storage | Local on the phone with history: saved player profiles, review evenings, export. |
-| Language | Dutch + English. |
-| v1 extras | Drink notifications (animation + 4th-wall arrow to the drinker), live sip counter (can be turned off), scoreboard with toggleable parts, sound + vibration, fair-play Witch check, rules screen. |
+| Language | Dutch + English, switched with flag buttons on the home screen. |
+| v1 extras | Drink notifications (animation + screen-edge glow in the drinker's colour: all edges on the drinker's phone, the edge facing the drinker on other phones), live sip counter (can be turned off), scoreboard with toggleable parts, sound + vibration, fair-play Witch check, rules screen. |
 | Repo | `BjornHettema/hexxen`, public. |
 | Hosting | Cloudflare: Pages (app) + Worker with Durable Objects (rooms). |
 

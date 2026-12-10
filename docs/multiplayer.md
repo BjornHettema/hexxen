@@ -7,7 +7,7 @@ Decisions from the question rounds with Bjorn (10 Dec 2026).
 | Topic | Decision |
 |-------|----------|
 | Joining | QR code, 4-letter code and a share link (`/?room=HXKB`). |
-| No phone | Host can add guest seats; at a guest's turn the host's phone shows a full-screen hand-over screen. |
+| No phone | Any phone can add guest seats (lobby or in-game menu). A guest belongs to the phone that added it; at the guest's turn that phone shows a full-screen hand-over screen. The owner or the host can remove a guest; a phone that leaves takes its guests along. |
 | Profiles | Each phone joins with its own saved profile (name, colour, dice style, faces). |
 | Colours | A taken colour cannot join; the joiner picks a free colour first. |
 | Host only | Place seats, undo, skip a turn, kick players, start and end the whole game. |
@@ -15,7 +15,7 @@ Decisions from the question rounds with Bjorn (10 Dec 2026).
 | Next round | Started by the next starter on their own phone (host as fallback). |
 | Watching | Other phones see the throw live from their own seat (step 2). In step 1 they see the result. |
 | Disconnect | Others see "reconnecting"; the host gets a Skip button. |
-| Popups | Witch, 31 and round end appear on every phone, with an arrow pointing at the player. |
+| Popups | Witch, 31 and round end appear on every phone. Drinkers are shown with a screen-edge glow in their colour: all edges on their own phone, the edge facing them on other phones. |
 | History | Saved on every phone. |
 | Rejoin | The app remembers the room and reconnects when reopened. |
 | Late join | Joins from the next round (rule R6); the host is prompted to place the chair. |

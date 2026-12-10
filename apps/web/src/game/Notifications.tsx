@@ -25,16 +25,24 @@ interface Ctx {
   players: Record<string, PlayerLook>;
 }
 
-function Arrow({ ctx, target }: { ctx: Ctx; target: string }) {
+function Who({ ctx, target }: { ctx: Ctx; target: string }) {
   const t = useT();
   if (target === ctx.viewerId) return <span className="arrow">{t('game.you')}</span>;
-  const from = ctx.table.seats[ctx.viewerId] ?? 0;
-  const to = ctx.table.seats[target] ?? 0;
-  const deg = arrowAngle(ctx.table, from, to);
+  return <span className="arrow who" aria-hidden="true" style={{ background: ctx.players[target]?.color ?? 'var(--gold)' }} />;
+}
+
+export function EdgeGlows({ ids, ctx }: { ids: string[]; ctx: Ctx }) {
   return (
-    <span className="arrow" aria-hidden="true">
-      <span style={{ display: 'inline-block', transform: `rotate(${deg}deg)` }}>↑</span>
-    </span>
+    <div className="edge-glows" aria-hidden="true">
+      {ids.map((id) => {
+        const color = ctx.players[id]?.color ?? '#e0b04b';
+        if (id === ctx.viewerId) {
+          return <div key={id} className="edge-glow self" style={{ '--glow': color } as React.CSSProperties} />;
+        }
+        const deg = arrowAngle(ctx.table, ctx.table.seats[ctx.viewerId] ?? 0, ctx.table.seats[id] ?? 0);
+        return <div key={id} className="edge-glow" style={{ '--glow': color, '--dir': `${deg}deg` } as React.CSSProperties} />;
+      })}
+    </div>
   );
 }
 
@@ -57,7 +65,7 @@ export function Toasts({ toasts, ctx }: { toasts: Toast[]; ctx: Ctx }) {
         const who = t(names.length > 1 ? 'drink.drinkPlural' : 'drink.drinks', { names: joinNames(lang, names) });
         return (
           <div key={toast.id} className={`toast ${toast.reason === 'witchDouble' ? 'witch' : ''}`}>
-            {toast.ids.length === 1 ? <Arrow ctx={ctx} target={toast.ids[0]!} /> : <span className="arrow">🍺</span>}
+            {toast.ids.length === 1 ? <Who ctx={ctx} target={toast.ids[0]!} /> : <span className="arrow">🍺</span>}
             <span>
               <strong>{label}</strong> · {who}
             </span>
@@ -84,7 +92,6 @@ export function BigMoment({ big, ctx, onDone }: { big: Big; ctx: Ctx; onDone: ()
   const isViewer = single === ctx.viewerId;
   let title: string;
   let sub: string;
-  let pointerTo: string | null = single && !isViewer ? single : null;
   if (big.kind === 'witch') {
     title = isViewer ? t('big.witchYou') : t('big.witchTitle', { name: names[0] ?? '' });
     sub = t('big.witchSub');
@@ -92,21 +99,15 @@ export function BigMoment({ big, ctx, onDone }: { big: Big; ctx: Ctx; onDone: ()
     const thrower = big.causedBy ? (ctx.players[big.causedBy]?.name ?? '') : '';
     title = t('big.thirtyOneTitle');
     sub = big.causedBy === ctx.viewerId ? t('big.thirtyOneYou') : t('big.thirtyOneSub', { name: thrower });
-    pointerTo = null;
   } else if (big.kind === 'everyone') {
     title = t('big.everyoneTitle');
     sub = t('big.everyoneSub', { score: big.score ?? '' });
-    pointerTo = null;
   } else {
     title = isViewer
       ? `${t('game.you')}!`
       : t(names.length > 1 ? 'big.lowestTitlePlural' : 'big.lowestTitle', { names: joinNames(lang, names) });
     sub = t('big.lowestSub', { score: big.score ?? '' });
   }
-
-  const pointer = pointerTo
-    ? arrowAngle(ctx.table, ctx.table.seats[ctx.viewerId] ?? 0, ctx.table.seats[pointerTo] ?? 0)
-    : null;
 
   return (
     <div className={`big-moment ${big.kind}`} role="alertdialog" aria-labelledby={`big-${big.id}`}>
@@ -130,13 +131,6 @@ export function BigMoment({ big, ctx, onDone }: { big: Big; ctx: Ctx; onDone: ()
         )}
         <h2 id={`big-${big.id}`}>{title}</h2>
         <p>{sub}</p>
-        {pointer !== null && (
-          <div aria-hidden="true">
-            <span className="pointer" style={{ rotate: `${pointer}deg` }}>
-              ⬆
-            </span>
-          </div>
-        )}
         <div className="big-actions">
           {ready && (
             <button type="button" className="btn primary big" onClick={onDone} autoFocus>

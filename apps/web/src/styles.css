@@ -882,14 +882,6 @@ dialog:modal {
   color: var(--gold-2);
 }
 
-.big-moment .pointer {
-  margin-top: 18px;
-  font-size: 3rem;
-  color: var(--gold-2);
-  animation: nudge 900ms ease-in-out infinite;
-  display: inline-block;
-}
-
 @keyframes fade-in {
   from {
     opacity: 0;
@@ -907,12 +899,6 @@ dialog:modal {
   from {
     transform: translateY(14px);
     opacity: 0;
-  }
-}
-
-@keyframes nudge {
-  50% {
-    translate: 0 -8px;
   }
 }
 
@@ -964,6 +950,9 @@ dialog:modal {
 }
 
 .net-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   position: absolute;
   top: calc(var(--safe-top) + 64px);
   left: 50%;
@@ -1086,4 +1075,92 @@ dialog:modal {
 .chip-btn {
   display: inline-flex;
   align-items: center;
+}
+
+.toast .arrow.who {
+  width: 18px;
+  height: 18px;
+}
+
+.edge-glows {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 20;
+}
+
+.edge-glow {
+  --dir: 0deg;
+  position: absolute;
+  inset: 0;
+  box-shadow:
+    inset 0 0 0 3px color-mix(in srgb, var(--glow) 80%, white),
+    inset 0 0 46px 14px var(--glow),
+    inset 0 0 120px 28px color-mix(in srgb, var(--glow) 45%, transparent);
+  -webkit-mask-image: conic-gradient(from calc(var(--dir) - 80deg) at 50% 50%, transparent 0deg, #000 40deg, #000 120deg, transparent 160deg, transparent 360deg);
+  mask-image: conic-gradient(from calc(var(--dir) - 80deg) at 50% 50%, transparent 0deg, #000 40deg, #000 120deg, transparent 160deg, transparent 360deg);
+  animation: glow-pulse 1.1s ease-in-out infinite alternate;
+}
+
+.edge-glow.self {
+  -webkit-mask-image: none;
+  mask-image: none;
+  box-shadow:
+    inset 0 0 0 4px color-mix(in srgb, var(--glow) 75%, white),
+    inset 0 0 60px 20px var(--glow),
+    inset 0 0 150px 40px color-mix(in srgb, var(--glow) 50%, transparent);
+}
+
+@keyframes glow-pulse {
+  from {
+    opacity: 0.55;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .edge-glow {
+    animation: none;
+  }
+}
+
+.lang-flags {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-bottom: -8px;
+}
+
+.flag-btn {
+  width: 48px;
+  height: 36px;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: 8px;
+  background: none;
+  cursor: pointer;
+  opacity: 0.55;
+  display: grid;
+  place-items: center;
+  transition: opacity 150ms ease, border-color 150ms ease;
+}
+
+.flag-btn svg {
+  width: 40px;
+  height: 26px;
+  border-radius: 4px;
+  display: block;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.4);
+}
+
+.flag-btn[aria-pressed='true'] {
+  opacity: 1;
+  border-color: var(--gold);
+}
+
+.flag-btn:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
 }

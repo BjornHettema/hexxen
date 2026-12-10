@@ -8,7 +8,7 @@ _Last updated: 10 Dec 2026 (evening)_
 - **M2 mostly done:** `apps/web` is playable on 1 phone, in 3D and with 3D off.
   - Screens: home, players (profiles), setup step 1 (players) and step 2 (table + drag seats + save), game, settings, rules (NL/EN).
   - 3D: react-three-fiber + Rapier. Round/rectangular table, 3 dice styles (standard, casino, stone), pips/numbers, hand throw (hold → dice to finger, swipe up), camera to the dice, tap = highlight, Again/Stop, seat and top views.
-  - Quality high/low/3D off. Scoreboard with toggleable parts, sip counter, notifications (toasts with 4th-wall arrow, big animation for Witch and end of round), sound (WebAudio) and vibration.
+  - Quality high/low/3D off. Scoreboard with toggleable parts, sip counter, notifications (toasts, big animation for Witch and end of round, screen-edge glow in the drinker's colour), sound (WebAudio) and vibration.
   - PWA: manifest + service worker (offline).
   - Tested end-to-end in headless Chrome (setup → full round → round 2 → menu), also with 3D off.
 - Code conventions tightened (see `CLAUDE.md`): no comments, everything in English, Dutch only in UI translations. "Heks" is `witch` in code.
@@ -41,6 +41,15 @@ _Last updated: 10 Dec 2026 (evening)_
 - Tested with wrangler dev + 2 headless browsers (host with guest + second phone): lobby, colour taken, start, 7 turns over 2 rounds, popups on both phones. Test script: `/tmp/e2e/online.mjs` (not in the repo).
 
 **Status:** merged to `main` on Bjorn's go-ahead after his own check; single-phone mode retested after the `GameScreen` refactor (full round + round 2 start + menu, OK). Not yet tested: leaving and ending the game from the menu (online). The debug `console.warn` for resync is still in `store/online.ts`.
+
+**Feedback round 10 Dec (evening), done:**
+- Camera locks to seat mode while the dice are in hand or rolling (top view only after landing; reset to seat on every new throw).
+- Any phone can add a guest (lobby + in-game menu). Guest belongs to that phone; owner or host can remove it; leaving takes your guests along (`packages/room`, 17 tests).
+- Drink arrows replaced by edge glow (`EdgeGlows` in `game/Notifications.tsx`).
+- Language: NL/UK flag buttons on the home screen (`components/LangFlags.tsx`), removed from settings.
+- Dice stay on the table during `turnDone`; online watchers keep seeing the last throw (at the thrower's seat) until the next player throws.
+- Reconnect: 8 s connect timeout, ping/pong heartbeat (Durable Object auto-response, no wake-up), probe on wake/focus/pageshow, deleted or ended room detected via `GET /api/rooms/:code` and shown as a screen with a home button; banner gets a home button after 10 s.
+- Vibration: still not confirmed working. Firefox on Android ignores `navigator.vibrate` silently (now detected as unsupported). The settings test now shows the browser name. Waiting for Bjorn: which browser/phone, and what the test says.
 
 **Step 2 (later):** stream the live throw, better per-player "reconnecting" UI, history on every phone.
 

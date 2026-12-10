@@ -3,7 +3,7 @@ import { useData } from '../store/data.ts';
 import { useT } from '../i18n/index.ts';
 import { useState } from 'react';
 import { Segmented, Switch, TopBar } from '../components/ui.tsx';
-import { canHaptic, haptic } from '../lib/haptics.ts';
+import { browserName, canHaptic, haptic } from '../lib/haptics.ts';
 
 export function SettingsScreen() {
   const t = useT();
@@ -43,18 +43,6 @@ export function SettingsBody() {
   return (
     <>
       <div className="card stack">
-        <div className="field">
-          <span>{t('settings.language')}</span>
-          <Segmented
-            label={t('settings.language')}
-            value={settings.lang}
-            onChange={(lang) => updateSettings({ lang })}
-            options={[
-              { value: 'nl', label: 'Nederlands' },
-              { value: 'en', label: 'English' },
-            ]}
-          />
-        </div>
         <div className="field">
           <span>{t('settings.quality')}</span>
           <Segmented
@@ -110,7 +98,7 @@ function HapticsTest() {
         className="btn small"
         onClick={() => {
           const ok = canHaptic() && haptic([300, 120, 300], true);
-          setResult(ok ? t('settings.hapticsSent') : t('settings.hapticsUnsupported'));
+          setResult(`${ok ? t('settings.hapticsSent') : t('settings.hapticsUnsupported')} (${browserName()})`);
         }}
       >
         📳 {t('settings.hapticsTest')}

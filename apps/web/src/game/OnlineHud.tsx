@@ -3,6 +3,7 @@ import { useOnline } from '../store/online.ts';
 import { useApp } from '../store/app.ts';
 import { useT } from '../i18n/index.ts';
 import { RoomTableEditor } from '../components/RoomTable.tsx';
+import { GuestForm } from '../components/GuestForm.tsx';
 import type { GameSource } from './source.ts';
 
 export function OnlineHud({ src, onMenu, loading = false }: { src: GameSource; onMenu: () => void; loading?: boolean }) {
@@ -10,6 +11,17 @@ export function OnlineHud({ src, onMenu, loading = false }: { src: GameSource; o
   const go = useApp((s) => s.go);
   const { status, snapshot, error, leave } = useOnline();
   const [tableOpen, setTableOpen] = useState(false);
+  const [stuck, setStuck] = useState(false);
+  const trying = status === 'connecting' || status === 'reconnecting';
+
+  useEffect(() => {
+    if (!trying) {
+      setStuck(false);
+      return;
+    }
+    const timer = setTimeout(() => setStuck(true), 10000);
+    return () => clearTimeout(timer);
+  }, [trying]);
 
   const home = () => {
     leave();
@@ -17,17 +29,23 @@ export function OnlineHud({ src, onMenu, loading = false }: { src: GameSource; o
   };
 
   const kicked = error?.code === 'KICKED';
-  const ended = snapshot?.phase === 'ended';
+  const missing = error?.code === 'NOT_FOUND';
+  const ended = snapshot?.phase === 'ended' || error?.code === 'ROOM_ENDED';
   const pending = src.isHost && snapshot ? snapshot.pendingSeats.filter((id) => snapshot.players.some((p) => p.id === id && !p.left)) : [];
 
   return (
     <>
-      {status !== 'open' && !kicked && !ended && (
+      {trying && !kicked && !ended && !missing && (
         <div className="net-banner" role="status">
-          {status === 'connecting' ? t('online.connecting') : t('online.reconnecting')}
+          <span>{status === 'connecting' ? t('online.connecting') : t('online.reconnecting')}</span>
+          {stuck && (
+            <button type="button" className="btn small" onClick={home}>
+              {t('online.home')}
+            </button>
+          )}
         </div>
       )}
-      {loading && !kicked && (
+      {loading && !kicked && !missing && (
         <div className="hud-top">
           <span />
           <div className="hud-right">
@@ -42,12 +60,12 @@ export function OnlineHud({ src, onMenu, loading = false }: { src: GameSource; o
           🪑 {t('online.placeChair')}
         </button>
       )}
-      {(kicked || ended) && (
+      {(kicked || ended || missing) && (
         <section className="pass-screen" aria-labelledby="online-over">
           <h1 id="online-over" className="name" style={{ fontSize: '2rem' }}>
-            {kicked ? t('online.kicked') : t('online.ended')}
+            {kicked ? t('online.kicked') : missing ? t('online.error.NOT_FOUND') : t('online.ended')}
           </h1>
-          {ended && <p className="muted">{t('online.endedBody')}</p>}
+          {ended && !missing && !kicked && <p className="muted">{t('online.endedBody')}</p>}
           <button type="button" className="btn primary big block" onClick={home}>
             {t('online.home')}
           </button>
@@ -96,7 +114,7 @@ export function OnlineMenuItems({ src, onDone }: { src: GameSource; onDone: () =
   if (!snapshot) return null;
 
   const current = src.state?.round?.turn.playerId ?? null;
-  const others = snapshot.players.filter((p) => !p.left && p.id !== clientId);
+  const others = snapshot.players.filter((p) => !p.left && p.id !== clientId && (src.isHost || (p.guest && p.ownerId === clientId)));
 
   const quit = () => {
     if (src.isHost) {
@@ -132,7 +150,8 @@ export function OnlineMenuItems({ src, onDone }: { src: GameSource; onDone: () =
           🪑 {t('online.table')}
         </button>
       )}
-      {src.isHost && others.length > 0 && (
+      <GuestForm />
+      {others.length > 0 && (
         <div className="card stack" style={{ padding: 10 }}>
           {others.map((p) => (
             <div key={p.id} className="row" style={{ justifyContent: 'space-between' }}>

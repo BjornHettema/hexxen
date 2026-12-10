@@ -48,16 +48,36 @@ describe('joining', () => {
 });
 
 describe('host powers', () => {
-  it('only the host can start, set the table and add guests', () => {
+  it('only the host can start and set the table', () => {
     const core = room();
     expect(core.handle(BAS, { t: 'start' }).error?.code).toBe('NOT_HOST');
-    expect(core.handle(BAS, { t: 'addGuest', profile: profile('Gast', '#4f8fd6') }).error?.code).toBe('NOT_HOST');
+    expect(core.handle(BAS, { t: 'setTable', table: core.data.table }).error?.code).toBe('NOT_HOST');
   });
 
-  it('a guest is owned by the host', () => {
+  it('any phone can add a guest, which belongs to that phone', () => {
     const core = room();
     core.handle(HOST, { t: 'addGuest', profile: profile('Gast', '#4f8fd6') });
-    expect(core.data.players.at(-1)).toMatchObject({ id: 'guest-g1', ownerId: HOST, guest: true });
+    core.handle(BAS, { t: 'addGuest', profile: profile('Dirk', '#5bb37a') });
+    expect(core.data.players.at(-2)).toMatchObject({ id: 'guest-g1', ownerId: HOST, guest: true });
+    expect(core.data.players.at(-1)).toMatchObject({ id: 'guest-g2', ownerId: BAS, guest: true });
+  });
+
+  it('the owner can remove their own guest, others cannot', () => {
+    const core = room();
+    core.handle(BAS, { t: 'addGuest', profile: profile('Dirk', '#5bb37a') });
+    core.handle(null, { t: 'hello', clientId: CAS, profile: profile('Cas', '#4f8fd6') });
+    expect(core.handle(CAS, { t: 'removePlayer', playerId: 'guest-g1' }).error?.code).toBe('NOT_HOST');
+    expect(core.handle(BAS, { t: 'removePlayer', playerId: 'guest-g1' }).changed).toBe(true);
+    expect(core.data.players.some((p) => p.id === 'guest-g1')).toBe(false);
+  });
+
+  it('when a phone leaves, its guests leave too', () => {
+    const core = room();
+    core.handle(BAS, { t: 'addGuest', profile: profile('Dirk', '#5bb37a') });
+    core.handle(HOST, { t: 'start' });
+    core.handle(BAS, { t: 'quit' });
+    expect(core.game.players['guest-g1']?.status).toBe('absent');
+    expect(core.data.players.find((p) => p.id === 'guest-g1')?.left).toBe(true);
   });
 
   it('start builds the engine game from the seats', () => {

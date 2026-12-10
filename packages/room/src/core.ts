@@ -147,7 +147,7 @@ export class RoomCore {
 
     switch (msg.t) {
       case 'addGuest':
-        return isHost ? this.addGuest(msg.profile) : hostOnly();
+        return this.addGuest(clientId, msg.profile);
       case 'setTable':
         return isHost ? this.setTable(msg.table) : hostOnly();
       case 'start':
@@ -158,8 +158,11 @@ export class RoomCore {
         return isHost ? this.skip() : hostOnly();
       case 'undo':
         return isHost ? this.undo() : hostOnly();
-      case 'removePlayer':
-        return isHost ? this.remove(msg.playerId, true) : hostOnly();
+      case 'removePlayer': {
+        if (isHost) return this.remove(msg.playerId, true);
+        const target = this.activePlayer(msg.playerId);
+        return target?.guest && target.ownerId === clientId ? this.remove(msg.playerId, false) : hostOnly();
+      }
       case 'quit':
         return isHost ? this.end() : this.remove(clientId, false);
       case 'end':
@@ -249,7 +252,7 @@ export class RoomCore {
     return { ...this.touch(events), welcome: true };
   }
 
-  private addGuest(rawProfile: unknown): HandleResult {
+  private addGuest(ownerId: string, rawProfile: unknown): HandleResult {
     const profile = parseProfile(rawProfile);
     if (!profile) return fail('BAD_MESSAGE', 'Invalid profile');
     if (!profile.name) return fail('NAME_REQUIRED', 'Name is required');
@@ -258,7 +261,7 @@ export class RoomCore {
     if (taken.includes(profile.color)) return fail('COLOR_TAKEN', 'That colour is already taken', taken);
     if (this.data.players.filter((p) => !p.left).length >= MAX_PLAYERS) return fail('ROOM_FULL', 'The room is full');
     const id = `guest-${this.deps.newId()}`;
-    this.data.players.push({ ...profile, id, ownerId: this.data.hostId!, guest: true, left: false });
+    this.data.players.push({ ...profile, id, ownerId, guest: true, left: false });
     let events: GameEvent[] = [];
     if (this.data.phase === 'playing') {
       const r = this.runEngine([{ type: 'addPlayer', id, name: profile.name }]);
@@ -355,22 +358,31 @@ export class RoomCore {
     const target = this.activePlayer(playerId);
     if (!target) return fail('BAD_MESSAGE', 'Unknown player');
     if (byHost && playerId === this.data.hostId) return fail('BAD_MESSAGE', 'The host cannot remove themselves');
-    let events: GameEvent[] = [];
-    if (this.data.phase === 'lobby') {
-      this.data.players = this.data.players.filter((p) => p.id !== playerId);
-      delete this.data.table.seats[playerId];
-    } else {
-      target.left = true;
-      if (this.engine.players[playerId] && this.engine.players[playerId]!.status !== 'absent') {
-        const r = this.runEngine([{ type: 'quit', playerId }]);
-        if (!Array.isArray(r)) return r;
-        events = r;
-      }
+    const guests = target.guest
+      ? []
+      : this.data.players.filter((p) => p.guest && !p.left && p.ownerId === playerId).map((p) => p.id);
+    const events: GameEvent[] = [];
+    for (const id of [playerId, ...guests]) {
+      const r = this.dropPlayer(id);
+      if (!Array.isArray(r)) return r;
+      events.push(...r);
     }
-    this.data.pendingSeats = this.data.pendingSeats.filter((id) => id !== playerId);
     const kick = byHost && !target.guest ? [playerId] : [];
     if (kick.length) this.data.kicked.push(playerId);
     return { ...this.touch(events), ...(kick.length ? { kick } : {}) };
+  }
+
+  private dropPlayer(id: string): GameEvent[] | HandleResult {
+    this.data.pendingSeats = this.data.pendingSeats.filter((x) => x !== id);
+    if (this.data.phase === 'lobby') {
+      this.data.players = this.data.players.filter((p) => p.id !== id);
+      delete this.data.table.seats[id];
+      return [];
+    }
+    const player = this.activePlayer(id);
+    if (player) player.left = true;
+    if (this.engine.players[id] && this.engine.players[id]!.status !== 'absent') return this.runEngine([{ type: 'quit', playerId: id }]);
+    return [];
   }
 
   private end(): HandleResult {
