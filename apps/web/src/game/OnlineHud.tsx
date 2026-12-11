@@ -167,13 +167,20 @@ export function OnlineMenuItems({ src, onDone }: { src: GameSource; onDone: () =
       <GuestForm />
       {others.length > 0 && (
         <div className="card stack" style={{ padding: 10 }}>
-          {others.map((p) => (
-            <div key={p.id} className="row" style={{ justifyContent: 'space-between' }}>
-              <span>
-                <span className="dot" aria-hidden="true" style={{ background: p.color, display: 'inline-block', marginRight: 8 }} />
-                {p.name}
-                {!p.guest && !snapshot.connected.includes(p.ownerId) ? ` · ${t('online.offline')}` : ''}
-              </span>
+          {others.map((p) => {
+            const pState = src.presence?.[p.id];
+            return (
+              <div key={p.id} className="row" style={{ justifyContent: 'space-between' }}>
+                <span>
+                  <span className="dot" aria-hidden="true" style={{ background: p.color, display: 'inline-block', marginRight: 8 }} />
+                  {p.name}
+                  {pState && (
+                    <span className={`presence-tag ${pState}`}>
+                      {' · '}
+                      {t(pState === 'reconnecting' ? 'online.reconnectingBadge' : 'online.offline')}
+                    </span>
+                  )}
+                </span>
               <button
                 type="button"
                 className="btn small danger"
@@ -185,7 +192,8 @@ export function OnlineMenuItems({ src, onDone }: { src: GameSource; onDone: () =
                 ✕
               </button>
             </div>
-          ))}
+            );
+          })}
         </div>
       )}
       <p className="muted small" style={{ margin: 0, textAlign: 'center' }}>

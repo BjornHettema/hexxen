@@ -1,0 +1,336 @@
+import { describe, expect, it } from 'vitest';
+import { replay, type Action } from '@hexxen/engine';
+import type { RoomSnapshot } from '@hexxen/room';
+import { applyDelta, buildHardSync, reconcileSnapshot, type DeltaMessage, type OnlineSyncState } from '../src/store/onlineSync.ts';
+
+function makeSnapshot(actions: Action[], overrides: Partial<RoomSnapshot> = {}): RoomSnapshot {
+  return {
+    code: 'ABCD',
+    hostId: 'p1',
+    phase: actions.length ? 'playing' : 'lobby',
+    players: [
+      { id: 'p1', ownerId: 'p1', name: 'Anna', color: '#e05a47', diceStyle: 'standard', pipStyle: 'pips', guest: false, left: false },
+      { id: 'p2', ownerId: 'p2', name: 'Bas', color: '#4fa3e0', diceStyle: 'standard', pipStyle: 'pips', guest: false, left: false },
+    ],
+    table: { shape: 'round', diameter: 100, length: 160, width: 90, seats: { p1: 0, p2: 0.5 }, direction: 'cw' },
+    actions,
+    pendingSeats: [],
+    kicked: [],
+    version: actions.length,
+    undos: 0,
+    createdAt: 1000,
+    connected: ['p1', 'p2'],
+    ...overrides,
+  };
+}
+
+function makeLocal(actions: Action[], overrides: Partial<OnlineSyncState> = {}): OnlineSyncState {
+  const { state, events } = actions.length ? replay(actions) : { state: null, events: [] };
+  return {
+    version: actions.length,
+    undos: 0,
+    actions,
+    pending: [],
+    state,
+    events,
+    seq: 1,
+    resync: 1,
+    snapshot: makeSnapshot(actions),
+    ...overrides,
+  };
+}
+
+const baseActions: Action[] = [
+  { type: 'addPlayer', id: 'p1', name: 'Anna' },
+  { type: 'addPlayer', id: 'p2', name: 'Bas' },
+  { type: 'setSeatOrder', seatOrder: ['p1', 'p2'] },
+  { type: 'startRound', starterId: 'p1' },
+];
+
+describe('onlineSync', () => {
+  it('applies sequential delta updates onto watcher state', () => {
+    const local = makeLocal(baseActions, { version: 4 });
+    const msg: DeltaMessage = {
+      t: 'delta',
+      version: 5,
+      prevVersion: 4,
+      undos: 0,
+      actions: [{ type: 'throw', dice: [5, 3] }],
+      events: [],
+      connected: ['p1'],
+      pendingSeats: [],
+    };
+    const res = applyDelta(local, msg, false);
+    expect(res.kind).toBe('patch');
+    if (res.kind !== 'patch') return;
+    expect(res.patch.version).toBe(5);
+    expect(res.patch.seq).toBe(2);
+    expect(res.patch.quiet).toBe(false);
+    expect(res.patch.actions).toHaveLength(5);
+    expect(res.patch.state?.round?.turn.lastScore).toBe(53);
+    expect(res.patch.lastEvents?.some((e) => e.type === 'thrown')).toBe(true);
+    expect(res.snapshot?.version).toBe(5);
+    expect(res.snapshot?.connected).toEqual(['p1']);
+    expect(res.snapshot?.actions).toHaveLength(5);
+  });
+
+  it('confirms optimistic pending actions without re-applying or bumping seq', () => {
+    const optimistic: Action = { type: 'throw', dice: [6, 4] };
+    const applied = replay([...baseActions, optimistic]);
+    const local = makeLocal(baseActions, {
+      version: 4,
+      actions: [...baseActions, optimistic],
+      pending: [optimistic],
+      state: applied.state,
+      events: applied.events,
+      seq: 2,
+      snapshot: makeSnapshot(baseActions, { version: 4 }),
+    });
+    const msg: DeltaMessage = {
+      t: 'delta',
+      version: 5,
+      prevVersion: 4,
+      undos: 0,
+      actions: [optimistic],
+      events: [],
+      connected: ['p1', 'p2'],
+    };
+    const res = applyDelta(local, msg, false);
+    expect(res.kind).toBe('patch');
+    if (res.kind !== 'patch') return;
+    expect(res.patch.version).toBe(5);
+    expect(res.patch.pending).toEqual([]);
+    expect(res.patch.seq).toBeUndefined();
+    expect(res.patch.lastEvents).toBeUndefined();
+    expect(res.snapshot?.actions).toHaveLength(5);
+  });
+
+  it('confirms multi-action startRound batch in pending', () => {
+    const round1: Action[] = [...baseActions, { type: 'throw', dice: [4, 1] }, { type: 'stop' }, { type: 'throw', dice: [5, 2] }, { type: 'stop' }];
+    const batch: Action[] = [{ type: 'setSeatOrder', seatOrder: ['p2', 'p1'] }, { type: 'startRound' }];
+    const full = replay([...round1, ...batch]);
+    const local = makeLocal(round1, {
+      version: 8,
+      actions: [...round1, ...batch],
+      pending: batch,
+      state: full.state,
+      events: full.events,
+      snapshot: makeSnapshot(round1, { version: 8, pendingSeats: ['p1'] }),
+    });
+    const msg: DeltaMessage = {
+      t: 'delta',
+      version: 9,
+      prevVersion: 8,
+      undos: 0,
+      actions: batch,
+      events: [],
+      connected: ['p1', 'p2'],
+      pendingSeats: [],
+    };
+    const res = applyDelta(local, msg, false);
+    expect(res.kind).toBe('patch');
+    if (res.kind !== 'patch') return;
+    expect(res.patch.pending).toEqual([]);
+    expect(res.snapshot?.pendingSeats).toEqual([]);
+  });
+
+  it('requests resync when concurrent server delta does not match pending', () => {
+    const optimistic: Action = { type: 'throw', dice: [4, 2] };
+    const applied = replay([...baseActions, optimistic]);
+    const local = makeLocal(baseActions, {
+      version: 4,
+      actions: [...baseActions, optimistic],
+      pending: [optimistic],
+      state: applied.state,
+      events: applied.events,
+    });
+    const msg: DeltaMessage = {
+      t: 'delta',
+      version: 5,
+      prevVersion: 4,
+      undos: 0,
+      actions: [{ type: 'skipTurn' }],
+      events: [],
+      connected: ['p1', 'p2'],
+    };
+    expect(applyDelta(local, msg, false)).toEqual({ kind: 'resync' });
+  });
+
+  it('requests resync on version gap or undo count mismatch', () => {
+    const local = makeLocal(baseActions, { version: 4, undos: 0 });
+    const gap: DeltaMessage = {
+      t: 'delta',
+      version: 6,
+      prevVersion: 5,
+      undos: 0,
+      actions: [{ type: 'throw', dice: [3, 1] }],
+      events: [],
+      connected: ['p1', 'p2'],
+    };
+    const undoMismatch: DeltaMessage = {
+      t: 'delta',
+      version: 5,
+      prevVersion: 4,
+      undos: 1,
+      actions: [{ type: 'throw', dice: [3, 1] }],
+      events: [],
+      connected: ['p1', 'p2'],
+    };
+    const jump: DeltaMessage = {
+      t: 'delta',
+      version: 6,
+      prevVersion: 4,
+      undos: 0,
+      actions: [{ type: 'throw', dice: [3, 1] }],
+      events: [],
+      connected: ['p1', 'p2'],
+    };
+    expect(applyDelta(local, gap, false)).toEqual({ kind: 'resync' });
+    expect(applyDelta(local, undoMismatch, false)).toEqual({ kind: 'resync' });
+    expect(applyDelta(local, jump, false)).toEqual({ kind: 'resync' });
+  });
+
+  it('requests resync when delta action fails engine validation', () => {
+    const local = makeLocal(baseActions, { version: 4 });
+    const invalid: DeltaMessage = {
+      t: 'delta',
+      version: 5,
+      prevVersion: 4,
+      undos: 0,
+      actions: [{ type: 'stop' }],
+      events: [],
+      connected: ['p1', 'p2'],
+    };
+    expect(applyDelta(local, invalid, false)).toEqual({ kind: 'resync' });
+  });
+
+  it('updates version and undos in lobby snapshot with zero actions', () => {
+    const local = makeLocal([], { version: 0, undos: 0, pending: [{ type: 'stop' }] });
+    const snap = makeSnapshot([], { version: 3, undos: 0 });
+    const patch = reconcileSnapshot(local, snap, true);
+    expect(patch).toEqual({ version: 3, undos: 0, pending: [] });
+  });
+
+  it('reconciles behind, optimistic, and diverged snapshots cleanly', () => {
+    const local = makeLocal(baseActions, { version: 4 });
+    const aheadSnap = makeSnapshot([...baseActions, { type: 'throw', dice: [5, 4] }], { version: 5 });
+    const catchUpPatch = reconcileSnapshot(local, aheadSnap, true);
+    expect(catchUpPatch.version).toBe(5);
+    expect(catchUpPatch.pending).toEqual([]);
+    expect(catchUpPatch.quiet).toBe(true);
+    expect(catchUpPatch.state?.round?.turn.lastScore).toBe(54);
+
+    const optAction: Action = { type: 'throw', dice: [6, 3] };
+    const optLocal = makeLocal([...baseActions, optAction], { version: 4, pending: [optAction] });
+    const behindSnap = makeSnapshot(baseActions, { version: 4 });
+    const optPatch = reconcileSnapshot(optLocal, behindSnap, false);
+    expect(optPatch.version).toBe(4);
+    expect(optPatch.pending).toEqual([optAction]);
+    expect(optPatch.resync).toBeUndefined();
+
+    const divergedSnap = makeSnapshot([...baseActions, { type: 'skipTurn' }], { version: 5, undos: 1 });
+    const hardPatch = reconcileSnapshot(optLocal, divergedSnap, false);
+    expect(hardPatch.version).toBe(5);
+    expect(hardPatch.undos).toBe(1);
+    expect(hardPatch.pending).toEqual([]);
+    expect(hardPatch.resync).toBe(2);
+    expect(hardPatch.dismissed).toEqual([]);
+
+    const built = buildHardSync(divergedSnap, 4, 9);
+    expect(built.seq).toBe(5);
+    expect(built.resync).toBe(10);
+    expect(built.pending).toEqual([]);
+  });
+
+  it('requests resync on duplicate or skipped deltas and missing local state', () => {
+    const local = makeLocal(baseActions, { version: 4, undos: 0 });
+    const duplicate: DeltaMessage = {
+      t: 'delta',
+      version: 4,
+      prevVersion: 3,
+      undos: 0,
+      actions: [{ type: 'throw', dice: [3, 1] }],
+      events: [],
+      connected: ['p1', 'p2'],
+    };
+    const skipped: DeltaMessage = {
+      t: 'delta',
+      version: 6,
+      prevVersion: 5,
+      undos: 0,
+      actions: [{ type: 'throw', dice: [3, 1] }],
+      events: [],
+      connected: ['p1', 'p2'],
+    };
+    const noState = makeLocal([], { version: 0, undos: 0 });
+    const firstDelta: DeltaMessage = {
+      t: 'delta',
+      version: 1,
+      prevVersion: 0,
+      undos: 0,
+      actions: [{ type: 'throw', dice: [3, 1] }],
+      events: [],
+      connected: ['p1', 'p2'],
+    };
+    expect(applyDelta(local, duplicate, false)).toEqual({ kind: 'resync' });
+    expect(applyDelta(local, skipped, false)).toEqual({ kind: 'resync' });
+    expect(applyDelta(noState, firstDelta, false)).toEqual({ kind: 'resync' });
+  });
+
+  it('handles partial multi-pending confirmation and snapshot version bump ahead of pending', () => {
+    const round1: Action[] = [...baseActions, { type: 'throw', dice: [4, 1] }, { type: 'stop' }, { type: 'throw', dice: [5, 2] }, { type: 'stop' }];
+    const batch: Action[] = [{ type: 'setSeatOrder', seatOrder: ['p2', 'p1'] }, { type: 'startRound' }];
+    const extraThrow: Action = { type: 'throw', dice: [6, 1] };
+    const full = replay([...round1, ...batch, extraThrow]);
+    const local = makeLocal(round1, {
+      version: 8,
+      actions: [...round1, ...batch, extraThrow],
+      pending: [...batch, extraThrow],
+      state: full.state,
+      events: full.events,
+      snapshot: makeSnapshot(round1, { version: 8, pendingSeats: ['p1'] }),
+    });
+
+    const bumpedSnap = makeSnapshot(round1, { version: 9, connected: ['p1'] });
+    const snapPatch = reconcileSnapshot(local, bumpedSnap, false);
+    expect(snapPatch).toEqual({ version: 9, undos: 0, pending: [...batch, extraThrow] });
+
+    const afterSnap: OnlineSyncState = { ...local, version: 9, snapshot: bumpedSnap };
+    const delta1: DeltaMessage = {
+      t: 'delta',
+      version: 10,
+      prevVersion: 9,
+      undos: 0,
+      actions: batch,
+      events: [],
+      connected: ['p1', 'p2'],
+      pendingSeats: [],
+    };
+    const res1 = applyDelta(afterSnap, delta1, false);
+    expect(res1.kind).toBe('patch');
+    if (res1.kind !== 'patch') return;
+    expect(res1.patch.pending).toEqual([extraThrow]);
+    expect(res1.snapshot?.pendingSeats).toEqual([]);
+
+    const afterDelta1: OnlineSyncState = {
+      ...afterSnap,
+      version: 10,
+      pending: res1.patch.pending!,
+      snapshot: res1.snapshot,
+    };
+    const delta2: DeltaMessage = {
+      t: 'delta',
+      version: 11,
+      prevVersion: 10,
+      undos: 0,
+      actions: [extraThrow],
+      events: [],
+      connected: ['p1', 'p2'],
+    };
+    const res2 = applyDelta(afterDelta1, delta2, false);
+    expect(res2.kind).toBe('patch');
+    if (res2.kind !== 'patch') return;
+    expect(res2.patch.pending).toEqual([]);
+    expect(res2.patch.version).toBe(11);
+  });
+});

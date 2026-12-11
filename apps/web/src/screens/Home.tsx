@@ -11,6 +11,7 @@ export function Home() {
   const { go, open, showHistory, setPendingCode } = useApp();
   const hasGame = useGame((s) => s.record !== null);
   const roomCode = useOnline((s) => (s.code && s.status !== 'closed' ? s.code : null));
+  const roomPhase = useOnline((s) => (s.joined ? (s.snapshot?.phase ?? null) : null));
   const [code, setCode] = useState('');
   const cleanCode = code.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
   const codeOk = CODE_PATTERN.test(cleanCode);
@@ -32,7 +33,11 @@ export function Home() {
           {t('home.play')}
         </button>
         {roomCode && (
-          <button type="button" className="btn primary big block" onClick={() => go('lobby')}>
+          <button
+            type="button"
+            className="btn primary big block"
+            onClick={() => go(roomPhase === 'playing' || roomPhase === 'ended' ? 'onlineGame' : 'lobby')}
+          >
             {t('online.rejoin', { code: roomCode })}
           </button>
         )}

@@ -1047,6 +1047,36 @@ dialog:modal {
   opacity: 0.55;
 }
 
+.lobby-players li.reconnecting {
+  opacity: 0.8;
+}
+
+.presence-tag {
+  font-size: 0.8em;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.presence-tag.offline {
+  color: var(--danger);
+}
+
+.presence-tag.reconnecting {
+  color: var(--gold);
+}
+
+.scoreboard li.offline {
+  opacity: 0.65;
+}
+
+.scoreboard li.current.offline {
+  opacity: 0.82;
+}
+
+.scoreboard li.reconnecting {
+  opacity: 0.85;
+}
+
 .icon-btn.small {
   width: 34px;
   height: 34px;

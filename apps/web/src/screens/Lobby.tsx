@@ -1,11 +1,12 @@
 import { useMemo, useState } from 'react';
 import { encode } from 'uqr';
 import { useApp } from '../store/app.ts';
-import { roomLink, useOnline } from '../store/online.ts';
+import { onlineHistoryId, roomLink, useOnline } from '../store/online.ts';
 import { useT } from '../i18n/index.ts';
 import { TopBar } from '../components/ui.tsx';
 import { RoomTableEditor } from '../components/RoomTable.tsx';
 import { ColorPicker, GuestForm } from '../components/GuestForm.tsx';
+import { playerPresence } from '../game/presence.ts';
 import { errorText } from './OnlineHome.tsx';
 
 function QrCode({ text, label }: { text: string; label: string }) {
@@ -30,6 +31,7 @@ function QrCode({ text, label }: { text: string; label: string }) {
 export function Lobby() {
   const t = useT();
   const go = useApp((s) => s.go);
+  const showHistory = useApp((s) => s.showHistory);
   const { snapshot, joined, status, error, clientId, send, leave, retryColor } = useOnline();
   const [copied, setCopied] = useState(false);
 
@@ -41,6 +43,46 @@ export function Lobby() {
       go('online');
     }, joined ? 150 : 0);
   };
+
+  const terminal =
+    error?.code === 'NOT_FOUND' ||
+    error?.code === 'KICKED' ||
+    error?.code === 'ROOM_ENDED' ||
+    (status === 'closed' && snapshot?.phase === 'ended');
+
+  if (terminal) {
+    const endedSnap = snapshot?.phase === 'ended' && snapshot.actions.length > 0 ? snapshot : null;
+    const backHome = () => {
+      leave();
+      go('home');
+    };
+    return (
+      <main className="screen">
+        <TopBar title={t('online.lobby')} onBack={backHome} />
+        <div className="card stack">
+          <p className={error ? 'error-text' : ''} role={error ? 'alert' : 'status'} style={{ margin: 0 }}>
+            {error ? errorText(t, error.code, error.message) : t('online.ended')}
+          </p>
+          {endedSnap && (
+            <button
+              type="button"
+              className="btn big block"
+              onClick={() => {
+                const id = onlineHistoryId(endedSnap);
+                leave();
+                showHistory(id, true);
+              }}
+            >
+              {t('online.viewResults')}
+            </button>
+          )}
+          <button type="button" className="btn primary big block" onClick={backHome}>
+            {t('online.home')}
+          </button>
+        </div>
+      </main>
+    );
+  }
 
   if (!joined || !snapshot) {
     const colorTaken = error?.code === 'COLOR_TAKEN';
@@ -67,6 +109,7 @@ export function Lobby() {
 
   const isHost = snapshot.hostId === clientId;
   const active = snapshot.players.filter((p) => !p.left);
+  const presence = playerPresence(snapshot, status, clientId);
   const link = roomLink(snapshot.code);
 
   const message = t('online.shareMessage', { url: link, code: snapshot.code });
@@ -118,18 +161,27 @@ export function Lobby() {
         <strong>{t('online.players', { n: active.length })}</strong>
         <ul className="lobby-players">
           {active.map((p) => {
-            const online = p.guest || snapshot.connected.includes(p.ownerId);
+            const pState = presence[p.id];
             const badges = [
               p.id === snapshot.hostId ? t('online.hostBadge') : null,
               p.guest ? t('online.guestOf', { name: snapshot.players.find((o) => o.id === p.ownerId)?.name ?? '' }) : null,
               p.id === clientId ? t('online.youBadge') : null,
-              online ? null : t('online.offline'),
             ].filter(Boolean);
             return (
-              <li key={p.id} className={online ? '' : 'offline'}>
+              <li key={p.id} className={pState ?? ''}>
                 <span className="dot" aria-hidden="true" style={{ background: p.color }} />
                 <span className="grow">{p.name}</span>
-                {badges.length > 0 && <span className="muted small">{badges.join(' · ')}</span>}
+                {(badges.length > 0 || pState) && (
+                  <span className="muted small">
+                    {badges.join(' · ')}
+                    {pState && (
+                      <span className={`presence-tag ${pState}`}>
+                        {badges.length > 0 ? ' · ' : ''}
+                        {t(pState === 'reconnecting' ? 'online.reconnectingBadge' : 'online.offline')}
+                      </span>
+                    )}
+                  </span>
+                )}
                 {(isHost || (p.guest && p.ownerId === clientId)) && p.id !== clientId && (
                   <button
                     type="button"

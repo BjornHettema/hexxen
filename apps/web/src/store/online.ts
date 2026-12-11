@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { del as idbDel, get as idbGet, set as idbSet } from 'idb-keyval';
-import { EngineError, apply, replay, type Action, type GameEvent, type GameState } from '@hexxen/engine';
+import { EngineError, apply, type Action, type GameEvent, type GameState } from '@hexxen/engine';
 import {
   seatOrderOf,
   type ClientMessage,
@@ -8,9 +8,11 @@ import {
   type RoomErrorCode,
   type RoomSnapshot,
   type ServerMessage,
+  type ThrowFrame,
 } from '@hexxen/room';
 import type { Profile } from '../lib/types.ts';
 import { buildEntry, useHistory } from './history.ts';
+import { applyDelta, buildHardSync, reconcileSnapshot, sameValue } from './onlineSync.ts';
 
 export type OnlineStatus = 'idle' | 'connecting' | 'open' | 'reconnecting' | 'closed';
 
@@ -33,11 +35,13 @@ interface OnlineStore {
   joined: boolean;
   snapshot: RoomSnapshot | null;
   actions: Action[];
+  pending: Action[];
   state: GameState | null;
   events: GameEvent[];
   lastEvents: GameEvent[];
   seq: number;
   resync: number;
+  version: number;
   undos: number;
   quiet: boolean;
   dismissed: string[];
@@ -63,6 +67,19 @@ let connectTimer: ReturnType<typeof setTimeout> | null = null;
 let heartbeat: ReturnType<typeof setInterval> | null = null;
 let lastSeen = 0;
 let visibleAt = 0;
+let resyncPending = false;
+const throwListeners = new Set<(playerId: string, frame: ThrowFrame) => void>();
+
+export function subscribeThrowFrames(cb: (playerId: string, frame: ThrowFrame) => void): () => void {
+  throwListeners.add(cb);
+  return () => {
+    throwListeners.delete(cb);
+  };
+}
+
+export function sendThrowFrame(frame: ThrowFrame): void {
+  if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ t: 'throwFrame', frame }));
+}
 
 const CONNECT_TIMEOUT_MS = 8000;
 const PING_EVERY_MS = 15000;
@@ -74,8 +91,6 @@ function catchingUp(): boolean {
   if (typeof document === 'undefined') return false;
   return document.visibilityState !== 'visible' || Date.now() - visibleAt < CATCH_UP_MS;
 }
-
-const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 export function profileSpec(p: Profile): ProfileSpec {
   return { name: p.name, color: p.color, diceStyle: p.diceStyle, pipStyle: p.pipStyle };
@@ -102,14 +117,15 @@ function socketUrl(code: string): string {
   return `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/rooms/${code}/ws`;
 }
 
-function fullReplay(actions: Action[]): { state: GameState | null; events: GameEvent[] } {
-  if (actions.length === 0) return { state: null, events: [] };
-  return replay(actions);
-}
-
 export const useOnline = create<OnlineStore>((set, get) => {
   const rawSend = (msg: ClientMessage) => {
     if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(msg));
+  };
+
+  const requestResync = () => {
+    if (resyncPending) return;
+    resyncPending = true;
+    rawSend({ t: 'resync' });
   };
 
   const hello = () => {
@@ -118,59 +134,12 @@ export const useOnline = create<OnlineStore>((set, get) => {
   };
 
   const hardSync = (snapshot: RoomSnapshot) => {
-    const { state, events } = fullReplay(snapshot.actions);
-    set({
-      actions: snapshot.actions,
-      state,
-      events,
-      lastEvents: [],
-      seq: get().seq + 1,
-      resync: get().resync + 1,
-      undos: snapshot.undos,
-      quiet: false,
-      dismissed: [],
-    });
+    const { seq, resync } = get();
+    set(buildHardSync(snapshot, seq, resync));
   };
 
   const reconcile = (snapshot: RoomSnapshot, catchUp = false) => {
-    const local = get().actions;
-    const server = snapshot.actions;
-    if (local.length === 0 || !get().state) {
-      if (server.length > 0 || get().state) hardSync(snapshot);
-      return;
-    }
-    if (snapshot.undos !== get().undos) {
-      hardSync(snapshot);
-      return;
-    }
-    let common = 0;
-    while (common < local.length && common < server.length && same(local[common], server[common])) common++;
-    if (common === local.length) {
-      if (server.length === local.length) return;
-      let state = get().state!;
-      const fresh: GameEvent[] = [];
-      try {
-        for (const a of server.slice(common)) {
-          const r = apply(state, a);
-          state = r.state;
-          fresh.push(...r.events);
-        }
-      } catch {
-        hardSync(snapshot);
-        return;
-      }
-      set({
-        actions: server,
-        state,
-        events: [...get().events, ...fresh],
-        lastEvents: fresh,
-        seq: get().seq + 1,
-        quiet: catchUp || catchingUp(),
-      });
-      return;
-    }
-    if (common === server.length) return;
-    hardSync(snapshot);
+    set(reconcileSnapshot(get(), snapshot, catchUp || catchingUp()));
   };
 
   const persist = (room: SavedRoom | null) => {
@@ -199,6 +168,7 @@ export const useOnline = create<OnlineStore>((set, get) => {
 
   const stopSocket = () => {
     wanted = false;
+    resyncPending = false;
     if (retryTimer) clearTimeout(retryTimer);
     retryTimer = null;
     clearTimers();
@@ -231,7 +201,7 @@ export const useOnline = create<OnlineStore>((set, get) => {
   const scheduleRetry = () => {
     retries += 1;
     set({ status: 'reconnecting' });
-    if (!get().joined || retries % 3 === 0) void checkRoom();
+    if (!get().joined || retries === 1 || retries % 3 === 0) void checkRoom();
     if (retryTimer) clearTimeout(retryTimer);
     retryTimer = setTimeout(connect, Math.min(8000, 400 * 2 ** Math.min(retries, 5)));
   };
@@ -246,6 +216,7 @@ export const useOnline = create<OnlineStore>((set, get) => {
 
   const onMessage = (msg: ServerMessage) => {
     if (msg.t === 'welcome') {
+      resyncPending = false;
       const { code, profile } = get();
       set({ joined: true, error: null, snapshot: msg.snapshot });
       if (code && profile) persist({ code, profile });
@@ -255,9 +226,26 @@ export const useOnline = create<OnlineStore>((set, get) => {
     }
     if (msg.t === 'snapshot') {
       if (!get().joined) return;
+      resyncPending = false;
       set({ snapshot: msg.snapshot });
       reconcile(msg.snapshot);
       saveFinished(msg.snapshot);
+      return;
+    }
+    if (msg.t === 'delta') {
+      if (!get().joined) return;
+      const res = applyDelta(get(), msg, catchingUp());
+      if (res.kind === 'resync') {
+        requestResync();
+        return;
+      }
+      set(res.patch);
+      if (res.snapshot) saveFinished(res.snapshot);
+      return;
+    }
+    if (msg.t === 'throwFrame') {
+      if (!get().joined) return;
+      for (const cb of throwListeners) cb(msg.playerId, msg.frame);
       return;
     }
     if (msg.t === 'dismiss') {
@@ -275,8 +263,10 @@ export const useOnline = create<OnlineStore>((set, get) => {
       set({ status: 'closed' });
       return;
     }
-    if ((msg.code === 'ENGINE' || msg.code === 'NOT_YOUR_TURN' || msg.code === 'WRONG_PHASE') && get().snapshot) {
-      hardSync(get().snapshot!);
+    if (msg.code === 'ENGINE' || msg.code === 'NOT_YOUR_TURN' || msg.code === 'WRONG_PHASE') {
+      const snap = get().snapshot;
+      if (snap) hardSync(snap);
+      if (get().joined) requestResync();
     }
   };
 
@@ -325,6 +315,7 @@ export const useOnline = create<OnlineStore>((set, get) => {
     s.onclose = (e) => {
       if (socket !== s) return;
       socket = null;
+      resyncPending = false;
       clearTimers();
       if (e.code === 4000) {
         gone('NOT_FOUND');
@@ -382,11 +373,13 @@ export const useOnline = create<OnlineStore>((set, get) => {
     joined: false,
     snapshot: null,
     actions: [],
+    pending: [],
     state: null,
     events: [],
     lastEvents: [],
     seq: 0,
     resync: 0,
+    version: 0,
     undos: 0,
     quiet: false,
     dismissed: [],
@@ -423,12 +416,15 @@ export const useOnline = create<OnlineStore>((set, get) => {
         joined: false,
         snapshot: null,
         actions: [],
+        pending: [],
         state: null,
         events: [],
         lastEvents: [],
         error: null,
         seq: get().seq + 1,
         resync: get().resync + 1,
+        version: 0,
+        undos: 0,
         quiet: false,
         dismissed: [],
       });
@@ -447,7 +443,7 @@ export const useOnline = create<OnlineStore>((set, get) => {
     },
 
     dispatch(action) {
-      const { state, snapshot, clientId, actions } = get();
+      const { state, snapshot, clientId, actions, pending } = get();
       if (!state || !snapshot || !clientId || snapshot.phase !== 'playing') return null;
       if (TURN_ACTIONS.has(action.type)) {
         const current = state.round?.turn.playerId;
@@ -457,7 +453,7 @@ export const useOnline = create<OnlineStore>((set, get) => {
       const batch: Action[] = [];
       if (action.type === 'startRound') {
         const desired = seatOrderOf(snapshot.table, state.seatOrder);
-        if (!same(desired, state.seatOrder)) batch.push({ type: 'setSeatOrder', seatOrder: desired });
+        if (!sameValue(desired, state.seatOrder)) batch.push({ type: 'setSeatOrder', seatOrder: desired });
       }
       batch.push(action);
       let next = state;
@@ -477,6 +473,7 @@ export const useOnline = create<OnlineStore>((set, get) => {
       }
       set({
         actions: [...actions, ...batch],
+        pending: [...pending, ...batch],
         state: next,
         events: [...get().events, ...fresh],
         lastEvents: fresh,
@@ -499,6 +496,7 @@ export const useOnline = create<OnlineStore>((set, get) => {
         joined: false,
         snapshot: null,
         actions: [],
+        pending: [],
         state: null,
         events: [],
         lastEvents: [],
@@ -506,6 +504,8 @@ export const useOnline = create<OnlineStore>((set, get) => {
         error: null,
         seq: get().seq + 1,
         resync: get().resync + 1,
+        version: 0,
+        undos: 0,
         quiet: false,
         dismissed: [],
       });

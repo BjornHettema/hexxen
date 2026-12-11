@@ -10,12 +10,14 @@ export function Scoreboard({
   sips,
   sb,
   showSips,
+  presence,
 }: {
   state: GameState;
   players: Record<string, PlayerLook>;
   sips: Record<string, number>;
   sb: ScoreboardSettings;
   showSips: boolean;
+  presence?: Record<string, 'offline' | 'reconnecting'> | undefined;
 }) {
   const t = useT();
   const round = state.round;
@@ -45,8 +47,10 @@ export function Scoreboard({
           const p = players[id];
           const done = results.has(id);
           const isWitch = state.witch?.playerId === id;
+          const pState = presence?.[id];
+          const rowClass = [id === current ? 'current' : done ? 'done' : '', pState ?? ''].filter(Boolean).join(' ');
           return (
-            <li key={id} className={id === current ? 'current' : done ? 'done' : ''}>
+            <li key={id} className={rowClass}>
               <span className="turn-mark" aria-hidden="true">
                 {id === current ? '▶' : ''}
               </span>
@@ -57,6 +61,12 @@ export function Scoreboard({
                   <span title={t('game.witch')} aria-label={t('game.witch')}>
                     {' '}
                     🧙
+                  </span>
+                )}
+                {pState && (
+                  <span className={`presence-tag ${pState}`}>
+                    {' · '}
+                    {t(pState === 'reconnecting' ? 'online.reconnectingBadge' : 'online.offline')}
                   </span>
                 )}
               </span>

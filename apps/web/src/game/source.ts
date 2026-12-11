@@ -1,12 +1,13 @@
 import { useMemo } from 'react';
 import type { Action, GameEvent, GameState } from '@hexxen/engine';
-import type { RoomPlayer, RoomSnapshot, TableSpec } from '@hexxen/room';
+import type { RoomPlayer, RoomSnapshot, TableSpec, ThrowFrame } from '@hexxen/room';
 import { useData } from '../store/data.ts';
 import { useGame } from '../store/game.ts';
-import { useOnline } from '../store/online.ts';
+import { sendThrowFrame, subscribeThrowFrames, useOnline } from '../store/online.ts';
 import { buildEntry, useHistory } from '../store/history.ts';
 import type { TableConfig } from '../lib/types.ts';
 import { playerLooks, type PlayerLook } from './players.ts';
+import { playerPresence } from './presence.ts';
 
 export interface GameSource {
   online: boolean;
@@ -31,6 +32,10 @@ export interface GameSource {
   startRole: 'starter' | 'host' | 'none';
   canEnd: boolean;
   endGame: () => string | null;
+  presence?: Record<string, 'offline' | 'reconnecting'> | undefined;
+  skip?: (() => void) | undefined;
+  sendThrowFrame?: ((frame: ThrowFrame) => void) | undefined;
+  subscribeThrowFrames?: ((cb: (playerId: string, frame: ThrowFrame) => void) => () => void) | undefined;
 }
 
 const UNDOABLE = new Set<Action['type']>(['throw', 'invalidThrow', 'stop', 'skipTurn', 'startRound']);
@@ -97,8 +102,9 @@ export function useLocalSource(): GameSource {
 }
 
 export function useOnlineSource(): GameSource {
-  const { state, events, lastEvents, seq, resync, quiet, dismissed, dismiss, snapshot, clientId, dispatch, send } = useOnline();
+  const { state, events, lastEvents, seq, resync, quiet, dismissed, dismiss, snapshot, status, clientId, dispatch, send } = useOnline();
   const players = useMemo(() => looksFromRoom(snapshot?.players ?? []), [snapshot?.players]);
+  const presence = useMemo(() => playerPresence(snapshot, status, clientId), [snapshot, status, clientId]);
   const table = useMemo(
     () => (snapshot ? tableFromSpec(snapshot.table, snapshot.code) : null),
     [snapshot?.table, snapshot?.code],
@@ -142,5 +148,9 @@ export function useOnlineSource(): GameSource {
       send({ t: 'end' });
       return null;
     },
+    presence,
+    skip: isHost ? () => send({ t: 'skip' }) : undefined,
+    sendThrowFrame,
+    subscribeThrowFrames,
   };
 }

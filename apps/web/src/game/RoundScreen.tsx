@@ -12,6 +12,7 @@ export function RoundScreen({
   showSips,
   online = false,
   startRole = 'starter',
+  presence,
   onStart,
   onEnd,
 }: {
@@ -22,6 +23,7 @@ export function RoundScreen({
   showSips: boolean;
   online?: boolean;
   startRole?: 'starter' | 'host' | 'none';
+  presence?: Record<string, 'offline' | 'reconnecting'> | undefined;
   onStart: () => void;
   onEnd?: (() => void) | undefined;
 }) {
@@ -29,17 +31,20 @@ export function RoundScreen({
   const nextNo = state.completedRounds + 1;
   const starter = state.lastRoundFinalPlayer;
   const starterName = starter ? (players[starter]?.name ?? '') : '';
-  const roundSips = lastRound ? sipsByPlayer(events.filter((e) => e.type === 'drink' && e.round === lastRound.round)) : {};
+  const starterState = starter ? presence?.[starter] : undefined;
+  const shownRound = lastRound ?? (state.round ? null : ([...events].reverse().find((e): e is RoundEnded => e.type === 'roundEnded') ?? null));
+  const roundSips = shownRound ? sipsByPlayer(events.filter((e) => e.type === 'drink' && e.round === shownRound.round)) : {};
 
   return (
     <section className="round-screen" aria-labelledby="round-title">
-      <h1 id="round-title">{lastRound ? t('game.roundOver', { n: lastRound.round }) : t('game.round', { n: nextNo })}</h1>
-      {lastRound && (
+      <h1 id="round-title">{shownRound ? t('game.roundOver', { n: shownRound.round }) : t('game.round', { n: nextNo })}</h1>
+      {shownRound && (
         <div className="card">
           <table className="summary-table">
             <tbody>
-              {lastRound.results.map((r) => {
-                const lowest = lastRound.lowest.includes(r.playerId);
+              {shownRound.results.map((r) => {
+                const lowest = shownRound.lowest.includes(r.playerId);
+                const pState = presence?.[r.playerId];
                 return (
                   <tr key={r.playerId} className={lowest ? 'lowest' : ''}>
                     <td>
@@ -51,6 +56,12 @@ export function RoundScreen({
                       {players[r.playerId]?.name}
                       {r.coward ? ' 🐔' : ''}
                       {lowest ? ` · ${t('game.lowest')}` : ''}
+                      {pState && (
+                        <span className={`presence-tag ${pState}`}>
+                          {' · '}
+                          {t(pState === 'reconnecting' ? 'online.reconnectingBadge' : 'online.offline')}
+                        </span>
+                      )}
                     </td>
                     {showSips && (
                       <td className="num muted" title={t('game.roundSips')}>
@@ -67,7 +78,15 @@ export function RoundScreen({
       )}
       <div className="next">
         <span className="muted">{t('game.startRoundWho', { n: nextNo })}</span>
-        <strong style={{ color: starter ? players[starter]?.color : undefined }}>{t('game.whoStarts', { name: starterName })}</strong>
+        <strong style={{ color: starter ? players[starter]?.color : undefined }}>
+          {t('game.whoStarts', { name: starterName })}
+          {starterState && (
+            <span className={`presence-tag ${starterState}`}>
+              {' · '}
+              {t(starterState === 'reconnecting' ? 'online.reconnectingBadge' : 'online.offline')}
+            </span>
+          )}
+        </strong>
         {!online && <span className="muted small">{t('game.keepPhone')}</span>}
         {startRole !== 'starter' && <span className="muted small">{t('online.waitStart', { name: starterName })}</span>}
       </div>
