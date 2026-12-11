@@ -26,6 +26,7 @@ Last updated: 11 Dec 2026.
 - **M1** Complete rules engine with tests. 10 Dec 2026
 - **M2** Playable on one phone: profiles, table editor, 3D dice with physics, camera, scoreboard, popups, sounds, vibration, rules screen, PWA. 10 Dec 2026
 - **M3 step 1** Multi-phone play: rooms on Cloudflare, join by QR/code/link, lobby, extra players on any phone, host tools (skip, kick, undo, end), synced game, watch view, reconnect. 10 Dec 2026
+- **M3 step 2** Multi-phone finished (11 Dec 2026): live ~30 Hz throw streaming replayed from each watcher's seat with authoritative engine results, per-player `offline`/`reconnecting` presence tags on scoreboard/round/lobby/watch card plus host one-tap skip (no automatic timeout skip), versioned incremental `delta` broadcasts with `resync` -> `snapshot` recovery, and long-pause rejoin fixes + E2E verification (`m3-step2.mjs`). Details in `handoff.md`.
 - **Multi-phone test fixes** (10 Dec 2026): host undo syncs to every phone, local-only sounds (11, 31, 32, drink tune), one continue button for the Witch/drinker with a 10 s "waiting for X" countdown elsewhere, Witch double popup for the Witch, quiet catch-up after unlocking, throw ring counts finished throws, watcher camera turns to the active player, join with code from home, QR caption, steady chair size, left players kept in the scoreboard, stronger glow, game-over backdrop. Details in `handoff.md`.
 - **11 Dec points** (11 Dec 2026): chairs cannot overlap, table save button in the top corner, score shows 2 s after keeping and the game moves on by itself, dice tumble freely while held, language in Settings, names instead of "Jij" in drink notices, 21 circle centred and in line, light assist made lighter (Settings switch removed). Several games at once: answered yes. Details in `handoff.md`.
 - **Feedback rounds** (10 Dec 2026, all built and live): edge glow instead of arrows, Play/Continue home, playing history with sortable stats and location, end game with saved results, keep/lowest confirm, 21/32/31/witch-double/coward/clumsy/water popups and sounds, compact scoreboard with pinned lowest score, throw counter ring, flags for language, cleanup and optimization sweep. Details in `handoff.md`.
@@ -44,12 +45,12 @@ Not tested yet: iPhone haptics (#46), iPhone home-screen app (#49).
 Goal: playing with several phones at the bar feels as good as one phone.
 
 - [x] **Real multi-phone test with Bjorn** (2026-12-10, 3 phones incl. an iPhone). Joining, lobby, popups, reconnect and history work; the fixes it found are built (see Done).
-- [ ] **Live throw streaming.** The thrower's phone records the dice path (position + rotation per die, e.g. 30 samples per second) and sends it with the throw; other phones replay it from their own seat instead of only showing the result. Today watchers see the dice appear at the result (`watch` phase in `three/DiceRig.tsx`). The engine result stays authoritative; the path is cosmetic.
-- [ ] **Presence per player.** Show "offline" / "reconnecting" next to a player on the scoreboard and the round screen (the room already sends `connected`). Host gets a one-tap "skip" when the current player is offline.
-- [ ] **Delta updates.** The room now broadcasts the full snapshot (all actions) after every action. Send only new actions plus a version number; fall back to a full snapshot when a client's version does not match. Server: `packages/room/src/core.ts`, `apps/worker/src/index.ts`. Client: `reconcile` in `apps/web/src/store/online.ts`.
-- [ ] **Rejoin after a long pause.** Already handled for expired rooms; verify on a real phone that coming back after 30+ minutes lands in the right screen.
+- [x] **Live throw streaming** (11 Dec 2026). The thrower's phone records quantized ~30 Hz dice poses (`ThrowFrame` / `DiePose`) and streams them ephemerally; watchers replay the trajectory from their own seat via a jitter buffer while the engine result stays authoritative.
+- [x] **Presence per player** (11 Dec 2026). Shows `offline` / `reconnecting` next to players on the scoreboard, round screen, lobby, kick list, and watch card. Host gets a one-tap "skip" button in the watch card when the current player is offline (no automatic timeout skip).
+- [x] **Delta updates** (11 Dec 2026). Room broadcasts versioned incremental `delta` messages (`prevVersion`, `version`, `undos`, `actions`) after actions; clients match optimistic pending actions and automatically send `{ t: 'resync' }` to recover via full `snapshot` on version mismatch.
+- [x] **Rejoin after a long pause** (11 Dec 2026). Fast expired-room check, unified terminal-error screen across cold reload and active lobby, `RoundScreen` `roundEnded` fallback across cold reload/resync, direct `Home` routing to `onlineGame`/`lobby`, stale confirm modal cleanup, and automated verification in `tests/e2e/m3-step2.mjs`.
 
-Open questions for Bjorn: should a disconnected player be skipped automatically after a timeout, or only by the host?
+Decided: disconnected players are only skipped by the host (no automatic timeout skip).
 
 ## Milestone M4: tracker mode (real dice)
 
@@ -90,7 +91,7 @@ Goal: it looks and feels like a tavern.
 
 ## Backlog (not planned yet)
 
-- [x] **Persistent E2E test harness in `tests/e2e/`** (11 Dec 2026): Playwright + `wrangler dev` suite (`single-phone.mjs`, `rigged-popups.mjs`, `multi-phone.mjs`, `run.mjs`, `README.md`), run via `npm run test:e2e`.
+- [x] **Persistent E2E test harness in `tests/e2e/`** (11 Dec 2026): Playwright + `wrangler dev` suite (`single-phone.mjs`, `rigged-popups.mjs`, `multi-phone.mjs`, `m3-step2.mjs`, `run.mjs`, `README.md`), run via `npm run test:e2e`.
 - The 3D bundle is ~1.9 MB gzip, mostly Rapier's inlined WebAssembly. A non-inlined build would load faster.
 - Sounds were never heard by an assistant (headless tests have no audio). Ask Bjorn for feedback per sound: witch, 31, drink tune, coward, clumsy, water, 21, 32.
 - The off-table (clumsy) popup was seen once in a real physics test but has no forced test.
@@ -110,3 +111,4 @@ Goal: it looks and feels like a tavern.
 - 31: only the thrower sees "Everyone else drinks!", other phones "Take a sip!".
 - Edge glow instead of arrows: the drinker's phone glows on all edges, other phones on the edge facing the drinker.
 - Players without a phone can be added on any phone ("extra player on this phone"); the host places chairs.
+- Disconnected players in online games are only skipped manually by the host via the one-tap skip button (no automatic timeout skip).

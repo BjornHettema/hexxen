@@ -138,6 +138,13 @@ _Last updated: 11 Dec 2026_
 - Added five custom skills in `.agents/skills/`: `hexxen-dev`, `hexxen-rules-events`, `hexxen-multiplayer`, `hexxen-3d-table`, and `hexxen-bar-ux`.
 - Added persistent Playwright E2E harness in `tests/e2e/` (`README.md`, `run.mjs`, `helpers.mjs`, `single-phone.mjs`, `rigged-popups.mjs`, `multi-phone.mjs`), executed via `npm run test:e2e` against `wrangler dev --port 8787` (including deterministic `crypto.getRandomValues` stubbing in `3D off` mode).
 
+**M3 step 2 (11 Dec 2026):**
+- Live throw streaming (`packages/room/src/protocol.ts`, `packages/room/src/core.ts`, `apps/worker/src/index.ts`, `apps/web/src/three/throwStream.ts`, `DiceRig.tsx`, `CameraRig.tsx`, `Scene.tsx`, `GameScreen.tsx`): ~30 Hz quantized `DiePose` / `ThrowFrame` ephemeral relay (`throwStart`, `throwFrame`, `throwEnd`), watcher replay from their own seat with jitter buffer interpolation while engine results remain authoritative.
+- Presence per player (`game/presence.ts`, `Scoreboard.tsx`, `RoundScreen.tsx`, `Lobby.tsx`, `OnlineHud.tsx`, `GameScreen.tsx`): `offline` / `reconnecting` (NL `verbinden…`) tags on scoreboard, round screen, lobby, kick list, and watch card; host one-tap skip button in `.watch-card` when the active player is offline (no automatic timeout skip).
+- Versioned delta updates (`store/onlineSync.ts`, `store/online.ts`, `packages/room`, `apps/worker`): incremental `delta` messages (`prevVersion`, `version`, `undos`, `actions`) with optimistic `pending` matching and automatic `{ t: 'resync' }` -> `snapshot` recovery on version mismatch.
+- Long-pause rejoin fixes & verification (`online.ts`, `Lobby.tsx`, `Home.tsx`, `RoundScreen.tsx`, `GameScreen.tsx`): fast expired-room check, unified terminal-error screen across cold reload and active lobby, `RoundScreen` `roundEnded` fallback across cold reload/resync, direct `Home` routing to `onlineGame`/`lobby`, and stale confirm modal cleanup.
+- Verification: `npm run typecheck`, `npm test` (102 engine + 29 room + 37 web = 168 Vitest tests), `npm run build`, and `npm run test:e2e` (`single-phone.mjs`, `rigged-popups.mjs`, `multi-phone.mjs`, `m3-step2.mjs`).
+
 ## Next step
 
-Wait for Bjorn's feedback from a real multi-phone test, then build M3 step 2 or fixes. Verify changes locally with `npm run typecheck`, `npm test`, `npm run build`, and `npm run test:e2e` (or `npx wrangler dev --port 8787` after building to serve the app and API).
+Ready for a real multi-phone test with Bjorn (including long-pause rejoin check on a phone) or Milestone M4 tracker mode when Bjorn gives the go-ahead. Verify changes locally with `npm run typecheck`, `npm test`, `npm run build`, and `npm run test:e2e` (or `npx wrangler dev --port 8787` after building to serve the app and API).
