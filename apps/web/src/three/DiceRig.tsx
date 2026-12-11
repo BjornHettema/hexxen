@@ -24,6 +24,7 @@ interface HandState {
   v: THREE.Vector3;
   q: THREE.Quaternion;
   w: THREE.Vector3;
+  j: THREE.Vector3;
 }
 
 export interface DiceRigProps {
@@ -57,10 +58,23 @@ const ndc = new THREE.Vector2();
 const raycaster = new THREE.Raycaster();
 const WORLD_UP = new THREE.Vector3(0, 1, 0);
 const IDLE_AXIS = new THREE.Vector3(0.4, 1, 0.2).normalize();
+const rnd = new THREE.Vector3();
+const HELD_MIN_SPIN = 2.2;
+const HELD_MAX_SPIN = 42;
+const HELD_SPIN_DECAY = 1.4;
+const WILD_FROM = 1.2;
+const WILD_SPAN = 1;
 const restQ = new THREE.Quaternion();
 
 function newHand(): HandState {
-  return { ready: false, p: new THREE.Vector3(), v: new THREE.Vector3(), q: new THREE.Quaternion(), w: new THREE.Vector3() };
+  return {
+    ready: false,
+    p: new THREE.Vector3(),
+    v: new THREE.Vector3(),
+    q: new THREE.Quaternion(),
+    w: new THREE.Vector3(),
+    j: new THREE.Vector3(0.3, 0.8, -0.5).normalize(),
+  };
 }
 
 function horizontal(v: THREE.Vector3): THREE.Vector3 {
@@ -142,7 +156,8 @@ export function DiceRig(props: DiceRigProps) {
     const flat = new THREE.Vector3().addScaledVector(rightH, vxc).addScaledVector(fwdH, vyc);
     const speed = flat.length();
     const unit = speed > 1e-3 ? flat.clone().divideScalar(speed) : fwdH.clone();
-    const strength = THREE.MathUtils.clamp((speed - 1.5) / 8, 0, 1);
+    const wildness = (speed - 1.5) / 8;
+    const strength = THREE.MathUtils.clamp(wildness, 0, 1);
     const seatDistance = Math.max(2, Math.hypot(viewer.x, viewer.z));
 
     ([0, 1] as const).forEach((i) => {
@@ -155,33 +170,32 @@ export function DiceRig(props: DiceRigProps) {
       const lin = new THREE.Vector3();
 
       const fromButton = cmd.swipe === null;
-      if (cmd.mode === 'physics' && !fromButton) {
-        lin.copy(flat).multiplyScalar(3.2);
-        lin.y = 2 + Math.max(vyc, 0) * 0.8;
-        lin.x += (Math.random() - 0.5) * 0.6;
-        lin.z += (Math.random() - 0.5) * 0.6;
-      } else {
-        const aim = unit.clone();
-        if (aim.dot(fwdH) < 0.3) aim.addScaledVector(fwdH, 0.3 - aim.dot(fwdH)).normalize();
-        if (fromButton) aim.applyAxisAngle(WORLD_UP, (Math.random() - 0.5) * 0.7);
-        const perp = new THREE.Vector3(-aim.z, 0, aim.x);
-        const reach = seatDistance * (0.35 + 0.6 * strength) * (fromButton ? 0.8 + Math.random() * 0.4 : 1);
-        const scatter = fromButton ? 0.9 : 0.3;
-        const [tx, tz] = clampToTable(
-          table,
-          s.x + aim.x * reach + perp.x * side * 0.3 + (Math.random() - 0.5) * scatter,
-          s.z + aim.z * reach + perp.z * side * 0.3 + (Math.random() - 0.5) * scatter,
-        );
-        const T = fromButton ? 0.5 + Math.random() * 0.12 : 0.34 + 0.14 * strength;
-        lin.set(((tx - s.x) / T) * 0.85, (HALF + 0.05 - s.y) / T + 0.5 * G * T, ((tz - s.z) / T) * 0.85);
-      }
+      const aim = unit.clone();
+      const minForward = fromButton ? 0.3 : 0.05;
+      if (aim.dot(fwdH) < minForward) aim.addScaledVector(fwdH, minForward - aim.dot(fwdH)).normalize();
+      if (fromButton) aim.applyAxisAngle(WORLD_UP, (Math.random() - 0.5) * 0.7);
+      const perp = new THREE.Vector3(-aim.z, 0, aim.x);
+      const reach = fromButton
+        ? seatDistance * (0.35 + 0.6 * strength) * (0.8 + Math.random() * 0.4)
+        : seatDistance * (0.3 + 0.7 * strength);
+      const scatter = fromButton ? 0.9 : 0.3 + 0.3 * strength;
+      const rawX = s.x + aim.x * reach + perp.x * side * 0.3 + (Math.random() - 0.5) * scatter;
+      const rawZ = s.z + aim.z * reach + perp.z * side * 0.3 + (Math.random() - 0.5) * scatter;
+      const [inX, inZ] = clampToTable(table, rawX, rawZ);
+      const overshoot = fromButton ? 0 : THREE.MathUtils.clamp((wildness - WILD_FROM) / WILD_SPAN, 0, 1);
+      const tx = inX + (rawX - inX) * overshoot;
+      const tz = inZ + (rawZ - inZ) * overshoot;
+      const reined = Math.hypot(rawX - tx, rawZ - tz) > 0.2;
+      const carry = reined ? 0.72 : 0.85;
+      const T = fromButton ? 0.5 + Math.random() * 0.12 : 0.34 + 0.14 * strength;
+      lin.set(((tx - s.x) / T) * carry, (HALF + 0.05 - s.y) / T + 0.5 * G * T, ((tz - s.z) / T) * carry);
       b.setLinvel({ x: lin.x, y: lin.y, z: lin.z }, true);
 
       const spinSpeed = fromButton ? 32 + Math.random() * 14 : 20 + 14 * strength + Math.random() * 6;
       const spin = new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5)
         .normalize()
         .multiplyScalar(spinSpeed)
-        .add(handW.multiplyScalar(1.4));
+        .add(handW.clampLength(0, 25).multiplyScalar(1.4));
       b.setAngvel({ x: spin.x, y: spin.y, z: spin.z }, true);
     });
     roll.current = { t: 0, still: 0, loose: 0, clip: 0, thrown };
@@ -242,10 +256,22 @@ export function DiceRig(props: DiceRigProps) {
 
       axis.crossVectors(WORLD_UP, h.v);
       const motion = h.v.length();
-      if (axis.lengthSq() > 1e-6) wTarget.copy(axis.normalize()).multiplyScalar(motion * 5);
-      else wTarget.set(0, 0, 0);
-      wTarget.addScaledVector(IDLE_AXIS, aiming ? 0 : 1.2);
-      h.w.lerp(wTarget, 1 - Math.exp(-dt * 8));
+      if (aiming) {
+        rnd.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize();
+        h.j.lerp(rnd, 1 - Math.exp(-dt * 3)).normalize();
+        if (axis.lengthSq() > 1e-6) wTarget.copy(axis.normalize()).multiplyScalar(motion * 7);
+        else wTarget.set(0, 0, 0);
+        wTarget.addScaledVector(h.j, motion * 4 + HELD_MIN_SPIN);
+        if (wTarget.length() > h.w.length()) h.w.lerp(wTarget, 1 - Math.exp(-dt * 10));
+        else h.w.multiplyScalar(Math.exp(-dt * HELD_SPIN_DECAY));
+        if (h.w.length() < HELD_MIN_SPIN) h.w.lerp(wTarget, 1 - Math.exp(-dt * 4));
+        if (h.w.length() > HELD_MAX_SPIN) h.w.setLength(HELD_MAX_SPIN);
+      } else {
+        if (axis.lengthSq() > 1e-6) wTarget.copy(axis.normalize()).multiplyScalar(motion * 5);
+        else wTarget.set(0, 0, 0);
+        wTarget.addScaledVector(IDLE_AXIS, 1.2);
+        h.w.lerp(wTarget, 1 - Math.exp(-dt * 8));
+      }
       const angle = h.w.length() * dt;
       if (angle > 1e-6) {
         dq.setFromAxisAngle(axis.copy(h.w).normalize(), angle);

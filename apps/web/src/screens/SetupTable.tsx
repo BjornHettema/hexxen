@@ -1,13 +1,71 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Profile, TableConfig } from '../lib/types.ts';
 import { useApp } from '../store/app.ts';
 import { useData } from '../store/data.ts';
 import { useGame } from '../store/game.ts';
 import { useT } from '../i18n/index.ts';
-import { DirectionSwitch, Segmented, Switch, TopBar } from '../components/ui.tsx';
+import { DirectionSwitch, Segmented, TopBar } from '../components/ui.tsx';
 import { TableEditor } from '../components/TableEditor.tsx';
 import { LIMITS, fillSeats } from '../lib/table.ts';
 import { uid } from '../lib/random.ts';
+
+function SaveTableDialog({ initial, onSave, onClose }: { initial: string; onSave: (name: string) => void; onClose: () => void }) {
+  const t = useT();
+  const ref = useRef<HTMLDialogElement>(null);
+  const [name, setName] = useState(initial);
+
+  useEffect(() => {
+    const d = ref.current;
+    if (d && !d.open) d.showModal();
+  }, []);
+
+  return (
+    <dialog ref={ref} aria-labelledby="save-table-title" onClose={onClose}>
+      <form
+        className="stack"
+        method="dialog"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (name.trim()) onSave(name.trim());
+        }}
+      >
+        <h1 id="save-table-title" style={{ fontSize: '1.4rem' }}>
+          {t('setup.table.saveTitle')}
+        </h1>
+        <label className="field">
+          {t('setup.table.name')}
+          <input
+            type="text"
+            autoFocus
+            autoComplete="off"
+            maxLength={32}
+            placeholder={t('setup.table.namePlaceholder')}
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+          />
+        </label>
+        <div className="row" style={{ justifyContent: 'flex-end' }}>
+          <button type="button" className="btn ghost" onClick={onClose}>
+            {t('common.cancel')}
+          </button>
+          <button type="submit" className="btn primary" disabled={!name.trim()}>
+            {t('common.save')}
+          </button>
+        </div>
+      </form>
+    </dialog>
+  );
+}
+
+function SaveIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round">
+      <path d="M5 3h11l3 3v15H5z" />
+      <path d="M8 3v6h8V3" />
+      <rect x="8" y="13" width="8" height="6" />
+    </svg>
+  );
+}
 
 function newTable(ids: string[]): TableConfig {
   return {
@@ -37,8 +95,14 @@ export function SetupTable() {
 
   const [table, setTable] = useState<TableConfig>(() => draftTable ?? newTable(ids));
   const [isSaved, setIsSaved] = useState(() => tables.some((x) => x.id === table.id));
-  const [saveIt, setSaveIt] = useState(true);
-  const [name, setName] = useState(table.name);
+  const [saving, setSaving] = useState(false);
+  const [justSaved, setJustSaved] = useState(false);
+
+  useEffect(() => {
+    if (!justSaved) return;
+    const timer = setTimeout(() => setJustSaved(false), 1800);
+    return () => clearTimeout(timer);
+  }, [justSaved]);
 
   useEffect(() => setDraftTable(table), [table, setDraftTable]);
 
@@ -46,31 +110,56 @@ export function SetupTable() {
 
   const pickSaved = (saved: TableConfig) => {
     setTable({ ...saved, seats: fillSeats(saved.seats, ids) });
-    setName(saved.name);
     setIsSaved(true);
   };
 
   const pickNew = () => {
     setTable(newTable(ids));
-    setName('');
     setIsSaved(false);
   };
 
+  const store = (named: TableConfig) => {
+    const prev = tables.find((x) => x.id === named.id);
+    saveTable({ ...named, seats: { ...prev?.seats, ...named.seats }, updatedAt: Date.now() });
+  };
+
+  const saveAs = (name: string) => {
+    const named = { ...table, name };
+    setTable(named);
+    store(named);
+    setIsSaved(true);
+    setSaving(false);
+    setJustSaved(true);
+  };
+
   const start = () => {
-    const finalName = name.trim();
-    const finalTable: TableConfig = { ...table, name: finalName || table.name, updatedAt: Date.now() };
-    if (saveIt && finalName) {
-      const prev = tables.find((x) => x.id === finalTable.id);
-      saveTable({ ...finalTable, seats: { ...prev?.seats, ...finalTable.seats } });
-    }
-    setLastSetup({ profileIds: ids, tableId: saveIt && finalName ? finalTable.id : null });
+    const finalTable: TableConfig = { ...table, updatedAt: Date.now() };
+    if (isSaved && finalTable.name) store(finalTable);
+    setLastSetup({ profileIds: ids, tableId: isSaved && finalTable.name ? finalTable.id : null });
     startGame(players, finalTable);
     go('game');
   };
 
   return (
     <main className="screen">
-      <TopBar title={t('setup.table.title')} onBack={() => go('setupPlayers')} />
+      <TopBar
+        title={t('setup.table.title')}
+        onBack={() => go('setupPlayers')}
+        right={
+          <button
+            type="button"
+            className={`icon-btn save-table-btn ${justSaved ? 'done' : ''}`}
+            aria-label={justSaved ? t('setup.table.savedOk') : t('setup.table.saveTitle')}
+            onClick={() => setSaving(true)}
+          >
+            {justSaved ? <span aria-hidden="true">✓</span> : <SaveIcon />}
+          </button>
+        }
+      />
+      {saving && <SaveTableDialog initial={table.name} onSave={saveAs} onClose={() => setSaving(false)} />}
+      <span className="sr-only" role="status">
+        {justSaved ? t('setup.table.savedOk') : ''}
+      </span>
       <p className="muted small" style={{ margin: 0 }}>
         {t('setup.step', { n: 2 })}
       </p>
@@ -123,20 +212,6 @@ export function SetupTable() {
           cwLabel={t('setup.table.cw')}
           ccwLabel={t('setup.table.ccw')}
         />
-      </div>
-
-      <div className="card stack">
-        <Switch label={t('setup.table.saveAs')} checked={saveIt} onChange={setSaveIt} />
-        {saveIt && (
-          <input
-            type="text"
-            aria-label={t('setup.table.saveAs')}
-            placeholder={t('setup.table.namePlaceholder')}
-            value={name}
-            maxLength={32}
-            onChange={(e) => setName(e.target.value)}
-          />
-        )}
       </div>
 
       <div className="bottom-actions">

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Profile, TableConfig } from '../lib/types.ts';
-import { CHAIR_GAP, CHAIR_SIZE, LIMITS, chairCenter, extent, nearestT, seatOrder } from '../lib/table.ts';
+import { CHAIR_GAP, CHAIR_SIZE, LIMITS, chairCenter, extent, freeSpot, nearestT, seatOrder, separateSeats } from '../lib/table.ts';
 import { useT } from '../i18n/index.ts';
 
 const MIN_VIEW = { round: 140, rect: 220 } as const;
@@ -38,7 +38,10 @@ export function TableEditor({
     return { x: p.x, y: p.y };
   };
 
-  const move = (id: string, tVal: number) => onSeatsChange({ ...table.seats, [id]: tVal });
+  const move = (id: string, tVal: number, only?: 1 | -1) => {
+    const spot = freeSpot(table, table.seats, id, tVal, only);
+    if (spot !== null && spot !== table.seats[id]) onSeatsChange({ ...table.seats, [id]: spot });
+  };
 
   const onPointerDown = (e: React.PointerEvent, id: string) => {
     if (e.button !== 0) return;
@@ -75,7 +78,7 @@ export function TableEditor({
     if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') delta = -step;
     if (!delta) return;
     e.preventDefault();
-    move(id, (((table.seats[id] ?? 0) + delta) % 1 + 1) % 1);
+    move(id, (((table.seats[id] ?? 0) + delta) % 1 + 1) % 1, delta > 0 ? 1 : -1);
   };
 
   const snap = (v: number, lim: { min: number; max: number; step: number }) =>
@@ -101,6 +104,13 @@ export function TableEditor({
     if (!(e.currentTarget as Element).hasPointerCapture(e.pointerId)) return;
     const p = toTable(e.clientX, e.clientY);
     if (p) resizeTo(p.x, p.y);
+  };
+
+  const endResize = () => {
+    if (frozenSize === null) return;
+    setFrozenSize(null);
+    const spread = separateSeats(table, table.seats);
+    if (Object.keys(spread).some((id) => spread[id] !== table.seats[id])) onSeatsChange(spread);
   };
 
   const onHandleKey = (e: React.KeyboardEvent) => {
@@ -218,8 +228,8 @@ export function TableEditor({
           aria-label={t('setup.table.resize')}
           onPointerDown={onHandleDown}
           onPointerMove={onHandleMove}
-          onPointerUp={() => setFrozenSize(null)}
-          onLostPointerCapture={() => setFrozenSize(null)}
+          onPointerUp={endResize}
+          onLostPointerCapture={endResize}
           onKeyDown={onHandleKey}
         >
           <circle r="34" fill="transparent" />

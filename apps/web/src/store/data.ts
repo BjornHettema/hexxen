@@ -14,9 +14,7 @@ export const DEFAULT_SETTINGS: Settings = {
   sound: true,
   haptics: true,
   waterEvery: 5,
-  swipeMode: 'assisted',
   selectMode: 'keep',
-  devOptions: false,
 };
 
 export const PLAYER_COLORS = [

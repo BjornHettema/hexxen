@@ -31,8 +31,6 @@ interface Ctx {
 }
 
 function Who({ ctx, target }: { ctx: Ctx; target: string }) {
-  const t = useT();
-  if (target === ctx.viewerId) return <span className="arrow">{t('game.you')}</span>;
   return <span className="arrow who" aria-hidden="true" style={{ background: ctx.players[target]?.color ?? 'var(--gold)' }} />;
 }
 
@@ -136,7 +134,7 @@ export function BigMoment({ big, ctx, onDone }: { big: Big; ctx: Ctx; onDone: ()
     sub = own ? t('big.thirtyOneYou') : t('big.thirtyOneSub', { name: thrower });
   } else if (big.kind === 'witchDouble') {
     const thrower = big.causedBy ? (ctx.players[big.causedBy]?.name ?? '') : '';
-    title = isViewer ? t('big.witchDoubleYou') : t('big.witchDoubleTitle', { name: names[0] ?? '' });
+    title = t('big.witchDoubleTitle', { name: names[0] ?? '' });
     sub = big.causedBy === single ? t('big.witchDoubleOwn') : t('big.witchDoubleSub', { name: thrower });
   } else if (big.kind === 'clumsy') {
     title = isViewer ? t('big.clumsyYou') : t('big.clumsyTitle', { name: names[0] ?? '' });
@@ -151,9 +149,7 @@ export function BigMoment({ big, ctx, onDone }: { big: Big; ctx: Ctx; onDone: ()
     title = t('big.everyoneTitle');
     sub = t('big.everyoneSub', { score: big.score ?? '' });
   } else {
-    title = isViewer
-      ? `${t('game.you')}!`
-      : t(names.length > 1 ? 'big.lowestTitlePlural' : 'big.lowestTitle', { names: joinNames(lang, names) });
+    title = t(names.length > 1 ? 'big.lowestTitlePlural' : 'big.lowestTitle', { names: joinNames(lang, names) });
     sub = t('big.lowestSub', { score: big.score ?? '' });
   }
 

@@ -27,22 +27,12 @@ Last updated: 11 Dec 2026.
 - **M2** Playable on one phone: profiles, table editor, 3D dice with physics, camera, scoreboard, popups, sounds, vibration, rules screen, PWA. 10 Dec 2026
 - **M3 step 1** Multi-phone play: rooms on Cloudflare, join by QR/code/link, lobby, extra players on any phone, host tools (skip, kick, undo, end), synced game, watch view, reconnect. 10 Dec 2026
 - **Multi-phone test fixes** (10 Dec 2026): host undo syncs to every phone, local-only sounds (11, 31, 32, drink tune), one continue button for the Witch/drinker with a 10 s "waiting for X" countdown elsewhere, Witch double popup for the Witch, quiet catch-up after unlocking, throw ring counts finished throws, watcher camera turns to the active player, join with code from home, QR caption, steady chair size, left players kept in the scoreboard, stronger glow, game-over backdrop. Details in `handoff.md`.
+- **11 Dec points** (11 Dec 2026): chairs cannot overlap, table save button in the top corner, score shows 2 s after keeping and the game moves on by itself, dice tumble freely while held, language in Settings, names instead of "Jij" in drink notices, 21 circle centred and in line, light assist made lighter (Settings switch removed). Several games at once: answered yes. Details in `handoff.md`.
 - **Feedback rounds** (10 Dec 2026, all built and live): edge glow instead of arrows, Play/Continue home, playing history with sortable stats and location, end game with saved results, keep/lowest confirm, 21/32/31/witch-double/coward/clumsy/water popups and sounds, compact scoreboard with pinned lowest score, throw counter ring, flags for language, cleanup and optimization sweep. Details in `handoff.md`.
 
 ## Inbox (collected feedback, not built yet)
 
-Bjorn's points of 11 Dec 2026. Not built yet: wait for "build".
-
-- [ ] **Chairs cannot overlap** when placing them in the table editor.
-- [ ] **Saving a table layout:** the save box in the table setup is hidden below the fold. Replace it with a small save button in the top corner; tapping it asks for a name and saves (`screens/SetupTable.tsx`).
-- [ ] **No double tap after keeping:** after "Houden", show a popup with the player's score for 2 seconds, then go on to the next player by itself. Today: the `turnDone` card with a "Geef door aan X" button, then the pass screen (`GameScreen.tsx`). The pass screen ("Geef de telefoon aan X") stays when the next player is on the same phone.
-- [ ] **Dice spin freely while held:** rotation in the hand now looks locked or damped; while the finger moves, the dice should tumble with the movement so the throw feels more random (`three/DiceRig.tsx`, hand phase).
-- [ ] **Language switch in Settings too** (keep the flags on the home screen).
-- [ ] **Names instead of "Jij"** in the drink notices (`Notifications.tsx`: drink arrow and "Jij!"). "Jij bent de Heks!" and "Jij gooide 31." stay as they are.
-- [ ] **Scoreboard 21 circle:** the 21 is not centred in its circle, and the circle sits out of line with the other players' scores (`.scoreboard .score.mex` in `styles.css`).
-- [ ] **Throw physics: light assist, even lighter** (decided 11 Dec). Keep the assisted mode only and drop the Settings switch. Make the assist lighter: the swipe's own direction and speed count for more, and hard or wild swipes can send the dice off the table.
-
-Answered: several games can run at the same time (each online game is its own room with its own code; one phone holds one online game and one one-phone game at a time).
+_Empty._ Add Bjorn's points here when he says not to build yet.
 
 Low priority, separate track (Bjorn asked to keep it apart):
 - [ ] **Vibration works on no phone** in the 3-phone test (test #12, #51), Android with system haptics on included. Investigate on its own later.
@@ -109,7 +99,10 @@ Goal: it looks and feels like a tavern.
 ## Known decisions (do not undo without asking)
 
 - No comments in code; everything in English except the UI translation files (`CLAUDE.md`).
-- Dutch is the default UI language; English via the flag on the home screen.
+- Dutch is the default UI language; English via the flags on the home screen or in Settings.
+- Throwing: light assist only (decided 11 Dec). Normal swipes land on the table; very fast or sideways swipes can go off it. No physics switch in Settings.
+- After keeping, the score shows for 2 seconds, then the game moves on; the "Geef de telefoon aan X" screen stays when the next player is on the same phone.
+- Drink notices use the player's name, never "Jij"; "Jij bent de Heks!" and "Jij gooide 31." stay.
 - Vibration only on hand-over, end of round and special popups.
 - Big popups wait for a tap (Continue / Cheers); small notices disappear by themselves. Online, the Witch popup and the lowest-score popup only have a button on the Witch's / drinker's phone; other phones wait for that tap, at most 10 s, with a countdown.
 - Sounds for 11, 31, 32 and the drink tune play only on the phone of the player concerned; 21 plays everywhere.

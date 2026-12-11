@@ -122,6 +122,15 @@ _Last updated: 10 Dec 2026 (evening)_
 - QR caption "Scan om mee te doen"; table editor keeps one scale up to 140 cm round / 220 cm long, so chairs keep their size; players who left stay greyed in the full scoreboard; stronger edge glow; game-over screen has a backdrop (its `--player` was undefined, which dropped the background); 31 text without "Proost!".
 - Tests: room 19, web 9 (history keeps players who left). End-to-end `/tmp/e2e/r7.mjs` (two phones, rigged dice): 11 checks pass.
 
+**11 Dec points:**
+- Chairs cannot overlap: `freeSpot` in `lib/table.ts` moves a dragged chair to the nearest free spot (at least chair size + 12 apart); arrow keys hop past neighbours; after a resize, `separateSeats` spreads chairs that ended up on top of each other.
+- Table setup: the save card is gone; a save icon in the top bar opens a name dialog and saves right away (✓ for a moment). A saved table is updated with its seats when the game starts.
+- After keeping (or the 3rd throw): a score card with a 2 s bar, then the pass screen by itself (tap to skip). Waits while a big popup is open.
+- Dice in the hand keep tumbling: while the finger is down, spin builds from the finger's movement plus a drifting random axis, decays slowly and never stops (`DiceRig.tsx`). The hand spin also feeds the throw (capped).
+- Throw assist is lighter and is the only mode (`swipeMode` and dev options removed): swipes can aim more sideways, reach a bit further; very fast swipes (`WILD_FROM`) overshoot the table edge, so wild sideways throws go off. Headless test (`/tmp/e2e/r9.mjs`, default 2-player table): gentle and hard straight swipes stayed on (12/12), fast diagonals 2/6 off, wild sideways 6/6 off.
+- Language picker in Settings; drink notices and the lowest/witch-double popups name the drinker instead of "Jij"; scoreboard columns have fixed widths and the 21 circle is drawn around the centred number.
+- Tests: web 13 (chair placement). End-to-end: `/tmp/e2e/r8.mjs` (one phone, 8 checks), `r9.mjs` (3D swipes), older scripts updated for the auto pass.
+
 **Step 2 (later):** stream the live throw, better per-player "reconnecting" UI, history on every phone.
 
 ## Next step

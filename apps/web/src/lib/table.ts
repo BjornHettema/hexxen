@@ -92,6 +92,46 @@ export function chairCenter(table: TableConfig, t: number): { x: number; y: numb
   return { x: p.x + p.nx * off, y: p.y + p.ny * off, angle: (Math.atan2(p.ny, p.nx) * 180) / Math.PI };
 }
 
+const CHAIR_SPACING = CHAIR_SIZE + 12;
+const SEARCH_STEP = 0.002;
+
+function clashes(table: TableConfig, seats: Record<string, number>, id: string, t: number): boolean {
+  const c = chairCenter(table, t);
+  return Object.entries(seats).some(([other, ot]) => {
+    if (other === id) return false;
+    const o = chairCenter(table, ot);
+    return Math.hypot(c.x - o.x, c.y - o.y) < CHAIR_SPACING;
+  });
+}
+
+export function freeSpot(
+  table: TableConfig,
+  seats: Record<string, number>,
+  id: string,
+  wanted: number,
+  only?: 1 | -1,
+): number | null {
+  const start = wrap(wanted);
+  if (!clashes(table, seats, id, start)) return start;
+  for (let k = 1; k * SEARCH_STEP <= (only ? 1 : 0.5); k++) {
+    for (const dir of only ? [only] : [1, -1]) {
+      const t = wrap(start + dir * k * SEARCH_STEP);
+      if (!clashes(table, seats, id, t)) return t;
+    }
+  }
+  return null;
+}
+
+export function separateSeats(table: TableConfig, seats: Record<string, number>): Record<string, number> {
+  const ids = Object.keys(seats).sort((a, b) => seats[a]! - seats[b]!);
+  const placed: Record<string, number> = {};
+  for (const id of ids) {
+    const spot = freeSpot(table, placed, id, seats[id]!);
+    placed[id] = spot ?? seats[id]!;
+  }
+  return placed;
+}
+
 export function fillSeats(existing: Record<string, number>, ids: string[]): Record<string, number> {
   const seats: Record<string, number> = {};
   for (const id of ids) if (existing[id] !== undefined) seats[id] = existing[id]!;

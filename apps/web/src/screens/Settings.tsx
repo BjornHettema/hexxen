@@ -8,29 +8,11 @@ import { browserName, canHaptic, haptic } from '../lib/haptics.ts';
 export function SettingsScreen() {
   const t = useT();
   const back = useApp((s) => s.back);
-  const { settings, updateSettings } = useData();
 
   return (
     <main className="screen">
       <TopBar title={t('settings.title')} onBack={back} />
       <SettingsBody />
-      <div className="card stack">
-        <Switch label={t('settings.dev')} checked={settings.devOptions} onChange={(devOptions) => updateSettings({ devOptions })} />
-        {settings.devOptions && (
-          <div className="field">
-            <span>{t('settings.swipeMode')}</span>
-            <Segmented
-              label={t('settings.swipeMode')}
-              value={settings.swipeMode}
-              onChange={(swipeMode) => updateSettings({ swipeMode })}
-              options={[
-                { value: 'assisted', label: t('settings.swipe.assisted') },
-                { value: 'physics', label: t('settings.swipe.physics') },
-              ]}
-            />
-          </div>
-        )}
-      </div>
       <p className="muted small">Hexxen v0.2</p>
     </main>
   );
@@ -43,6 +25,18 @@ export function SettingsBody() {
   return (
     <>
       <div className="card stack">
+        <div className="field">
+          <span>{t('settings.language')}</span>
+          <Segmented
+            label={t('settings.language')}
+            value={settings.lang}
+            onChange={(lang) => updateSettings({ lang })}
+            options={[
+              { value: 'nl', label: 'Nederlands' },
+              { value: 'en', label: 'English' },
+            ]}
+          />
+        </div>
         <div className="field">
           <span>{t('settings.quality')}</span>
           <Segmented

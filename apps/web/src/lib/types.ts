@@ -44,9 +44,7 @@ export interface Settings {
   waterEvery: 0 | 3 | 5 | 10;
   sound: boolean;
   haptics: boolean;
-  swipeMode: 'assisted' | 'physics';
   selectMode: 'keep' | 'reroll';
-  devOptions: boolean;
 }
 
 export interface HistoryPlayer {

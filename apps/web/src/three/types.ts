@@ -9,7 +9,6 @@ export interface ThrowCommand {
   strength: number;
 
   aimX: number;
-  mode: 'assisted' | 'physics';
 
   swipe: { vx: number; vy: number } | null;
 }

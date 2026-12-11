@@ -29,6 +29,7 @@ let toastSeq = 0;
 
 const SOUNDS: Record<FeedSound, () => void> = { coin, fanfare, slideWhistle };
 const WAIT_KINDS = new Set<Big['kind']>(['witch', 'lowest']);
+const TURN_DONE_MS = 2000;
 
 function turnKey(s: GameState | null): string {
   if (!s) return 'none';
@@ -283,7 +284,7 @@ export function GameScreen({ src }: { src: GameSource }) {
       });
       return;
     }
-    setThrowCmd({ id: ++throwId.current, strength, aimX, mode: settings.swipeMode, swipe });
+    setThrowCmd({ id: ++throwId.current, strength, aimX, swipe });
     setPhase('rolling');
   };
 
@@ -329,6 +330,13 @@ export function GameScreen({ src }: { src: GameSource }) {
     firstTurn.current = false;
     setPhase('pass');
   };
+
+  const showingBig = bigs.length > 0;
+  useEffect(() => {
+    if (phase !== 'turnDone' || showingBig) return;
+    const timer = setTimeout(nextAfterTurn, TURN_DONE_MS);
+    return () => clearTimeout(timer);
+  }, [phase, showingBig]);
 
   const startNextRound = () => {
     const holderId = state?.lastRoundFinalPlayer ?? null;
@@ -496,14 +504,12 @@ export function GameScreen({ src }: { src: GameSource }) {
           </>
         )}
 
-        {phase === 'turnDone' && lastTurn && (
-          <div className="card stack" style={{ textAlign: 'center' }}>
-            <div className="muted">{nameOf(lastTurn.playerId)}</div>
-            <div className={`result ${lastTurn.score === 21 ? 'mex-result' : ''}`}>{lastTurn.score}</div>
-            <button type="button" className="btn primary big block" onClick={nextAfterTurn}>
-              {t('game.passTo', { name: nextName })}
-            </button>
-          </div>
+        {phase === 'turnDone' && lastTurn && !showingBig && (
+          <button type="button" className="card turn-done-pop" onClick={nextAfterTurn} aria-live="polite">
+            <span className="muted">{t('game.turnScore', { name: nameOf(lastTurn.playerId) })}</span>
+            <span className={`result ${lastTurn.score === 21 ? 'mex-result' : ''}`}>{lastTurn.score}</span>
+            <span className="turn-done-bar" aria-hidden="true" style={{ animationDuration: `${TURN_DONE_MS}ms` }} />
+          </button>
         )}
 
         {watching && (
