@@ -1,12 +1,14 @@
-import { Suspense, useMemo, useRef } from 'react';
+import { Suspense, useMemo, useRef, type MutableRefObject } from 'react';
 import * as THREE from 'three';
 import { Canvas } from '@react-three/fiber';
 import { Physics } from '@react-three/rapier';
+import type { ThrowFrame } from '@hexxen/room';
 import type { DiceStyle, PipStyle, Quality, TableConfig } from '../lib/types.ts';
 import { extent, seatWorld } from '../lib/table.ts';
 import { TableMesh } from './TableMesh.tsx';
 import { DiceRig } from './DiceRig.tsx';
 import { CameraRig } from './CameraRig.tsx';
+import type { StreamPlayer } from './throwStream.ts';
 import type { Finger, Focus, RollResult, ScenePhase, SeatInfo, ThrowCommand, WatchInfo } from './types.ts';
 
 export interface SceneProps {
@@ -26,12 +28,14 @@ export interface SceneProps {
   sound: boolean;
   onRolled: (r: RollResult) => void;
   onDieTap: (i: 0 | 1) => void;
+  onThrowFrame?: ((frame: ThrowFrame) => void) | undefined;
+  throwStream?: MutableRefObject<StreamPlayer | null> | undefined;
 }
 
 export default function Scene(props: SceneProps) {
   const { table, seats, viewerId, quality } = props;
   const high = quality === 'high';
-  const focus = useRef<Focus>({ point: new THREE.Vector3(), valid: false, spread: 0 });
+  const focus = useRef<Focus>({ point: new THREE.Vector3(), valid: false, spread: 0, streaming: false });
   const viewerT = seats.find((s) => s.id === viewerId)?.t ?? 0;
   const viewer = useMemo(() => seatWorld(table, viewerT), [table, viewerT]);
   const watchT = props.watch ? (seats.find((s) => s.id === props.watch!.seatId)?.t ?? 0) : null;
@@ -40,7 +44,14 @@ export default function Scene(props: SceneProps) {
   const focusSeat = useMemo(() => (focusT === null ? null : seatWorld(table, focusT)), [table, focusT]);
   const watch: WatchInfo | null =
     props.watch && watchSeat && focusSeat
-      ? { seat: watchSeat, values: props.watch.values, key: props.watch.key, focus: focusSeat, thrown: props.watch.thrown }
+      ? {
+          playerId: props.watch.focusId,
+          seat: watchSeat,
+          values: props.watch.values,
+          key: props.watch.key,
+          focus: focusSeat,
+          thrown: props.watch.thrown,
+        }
       : null;
   const { w, h } = extent(table);
   const tableSize = Math.max(w, h) / 10;
@@ -93,6 +104,8 @@ export default function Scene(props: SceneProps) {
             sound={props.sound}
             onRolled={props.onRolled}
             onDieTap={props.onDieTap}
+            onThrowFrame={props.onThrowFrame}
+            throwStream={props.throwStream}
           />
         </Physics>
       </Suspense>

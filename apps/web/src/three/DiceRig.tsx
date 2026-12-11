@@ -3,9 +3,12 @@ import * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
 import { RigidBody, RoundCuboidCollider, type RapierRigidBody } from '@react-three/rapier';
 import { RigidBodyType } from '@dimforge/rapier3d-compat';
+import type { DieFace } from '@hexxen/engine';
+import type { ThrowFrame } from '@hexxen/room';
 import type { DiceStyle, PipStyle, Quality, TableConfig } from '../lib/types.ts';
 import { DIE_SIZE, FACES, bodyMaterial, decalGeometry, decalMaterial, dieGeometry, faceUp, readTop } from './diceAssets.ts';
 import { DieGlow } from './DieGlow.tsx';
+import { FRAME_INTERVAL_MS, StreamPlayer, encodePose } from './throwStream.ts';
 import type { Finger, Focus, RollResult, ScenePhase, ThrowCommand, WatchInfo, WorldSeat } from './types.ts';
 import { clack } from '../lib/sound.ts';
 
@@ -43,6 +46,8 @@ export interface DiceRigProps {
   sound: boolean;
   onRolled: (r: RollResult) => void;
   onDieTap: (i: 0 | 1) => void;
+  onThrowFrame?: ((frame: ThrowFrame) => void) | undefined;
+  throwStream?: MutableRefObject<StreamPlayer | null> | undefined;
 }
 
 const fwd = new THREE.Vector3();
@@ -65,6 +70,22 @@ const HELD_SPIN_DECAY = 1.4;
 const WILD_FROM = 1.2;
 const WILD_SPAN = 1;
 const restQ = new THREE.Quaternion();
+const baseFaceQ = new THREE.Quaternion();
+const diffQ = new THREE.Quaternion();
+
+interface StreamRest {
+  x: number;
+  z: number;
+  yaw: number;
+  onTable: boolean;
+}
+
+function yawOf(value: DieFace, q: THREE.Quaternion): number {
+  const face = FACES.find((f) => f.value === value) ?? FACES[0]!;
+  baseFaceQ.setFromUnitVectors(face.axis, WORLD_UP);
+  diffQ.copy(baseFaceQ).invert().premultiply(q);
+  return 2 * Math.atan2(diffQ.y, diffQ.w);
+}
 
 function newHand(): HandState {
   return {
@@ -111,9 +132,22 @@ export function DiceRig(props: DiceRigProps) {
   const bodies = [b0, b1] as const;
   const modes = useRef<[Mode, Mode]>(['hand', 'hand']);
   const hands = useRef<[HandState, HandState]>([newHand(), newHand()]);
-  const roll = useRef<{ t: number; still: number; loose: number; clip: number; thrown: [boolean, boolean] } | null>(null);
+  const roll = useRef<{
+    t: number;
+    still: number;
+    loose: number;
+    clip: number;
+    thrown: [boolean, boolean];
+    throwId: number;
+    lastSampleAt: number;
+  } | null>(null);
   const lastCmd = useRef(-1);
-  const watchKey = useRef(-1);
+  const settledKey = useRef(-1);
+  const settledStreamSeq = useRef(-1);
+  const lastWatchPlayer = useRef<string | null>(null);
+  const streamRest = useRef<[StreamRest, StreamRest] | null>(null);
+  const drainKey = useRef(-1);
+  const drainTime = useRef(0);
   const yaws = useRef<[number, number]>([0.3, -0.5]);
   const p = useRef(props);
   p.current = props;
@@ -198,12 +232,18 @@ export function DiceRig(props: DiceRigProps) {
         .add(handW.clampLength(0, 25).multiplyScalar(1.4));
       b.setAngvel({ x: spin.x, y: spin.y, z: spin.z }, true);
     });
-    roll.current = { t: 0, still: 0, loose: 0, clip: 0, thrown };
+    roll.current = { t: 0, still: 0, loose: 0, clip: 0, thrown, throwId: cmd.id, lastSampleAt: 0 };
+    if (p.current.onThrowFrame && p.current.quality !== 'off') {
+      const d0 = b0.current ? encodePose(b0.current.translation(), b0.current.rotation()) : null;
+      const d1 = b1.current ? encodePose(b1.current.translation(), b1.current.rotation()) : null;
+      if (d0 || d1) p.current.onThrowFrame({ throwId: cmd.id, at: 0, dice: [d0, d1] });
+    }
   };
 
   useFrame((state, dtRaw) => {
     const dt = Math.min(dtRaw, 1 / 30);
     const P = p.current;
+    P.focus.current.streaming = false;
 
     camera.getWorldDirection(fwd);
     camUp.set(0, 1, 0).applyQuaternion(camera.quaternion);
@@ -217,7 +257,7 @@ export function DiceRig(props: DiceRigProps) {
       raycaster.ray.at(HAND_DISTANCE, anchor);
     }
 
-    if (P.phase === 'rolling' && P.throwCmd && P.throwCmd.id !== lastCmd.current) {
+    if (P.phase === 'rolling' && P.throwCmd && P.throwCmd.id !== lastCmd.current && b0.current && b1.current) {
       lastCmd.current = P.throwCmd.id;
       launch(P.throwCmd);
     }
@@ -227,6 +267,12 @@ export function DiceRig(props: DiceRigProps) {
       watchFrame(P.watch, dt, time);
       return;
     }
+    settledKey.current = -1;
+    settledStreamSeq.current = -1;
+    lastWatchPlayer.current = null;
+    streamRest.current = null;
+    drainKey.current = -1;
+    drainTime.current = 0;
     const onlyOne = P.phase === 'hand' && P.inHand[0] !== P.inHand[1];
     ([0, 1] as const).forEach((i) => {
       const b = bodies[i].current;
@@ -339,30 +385,136 @@ export function DiceRig(props: DiceRigProps) {
           if (b.translation().y < -0.6) offTable = true;
           else if (top.flatness < 0.86) cocked = true;
         });
+        if (P.onThrowFrame && P.quality !== 'off') {
+          const at = Math.min(10000, Math.round(r.t * 1000));
+          const d0 = r.thrown[0] && b0.current ? encodePose(b0.current.translation(), b0.current.rotation()) : null;
+          const d1 = r.thrown[1] && b1.current ? encodePose(b1.current.translation(), b1.current.rotation()) : null;
+          P.onThrowFrame({ throwId: r.throwId, at, dice: [d0, d1], end: true });
+        }
         P.onRolled({ values, thrown: r.thrown, offTable, cocked });
+      } else if (P.onThrowFrame && P.quality !== 'off') {
+        const at = Math.min(10000, Math.round(r.t * 1000));
+        if (at - r.lastSampleAt >= FRAME_INTERVAL_MS && at > r.lastSampleAt) {
+          r.lastSampleAt = at;
+          const d0 = r.thrown[0] && b0.current ? encodePose(b0.current.translation(), b0.current.rotation()) : null;
+          const d1 = r.thrown[1] && b1.current ? encodePose(b1.current.translation(), b1.current.rotation()) : null;
+          if (d0 || d1) P.onThrowFrame({ throwId: r.throwId, at, dice: [d0, d1] });
+        }
       }
     }
   });
 
   const watchFrame = (w: WatchInfo, dt: number, time: number) => {
     roll.current = null;
-    const hop = watchKey.current !== w.key;
-    if (hop) {
-      watchKey.current = w.key;
-      yaws.current = [Math.random() * Math.PI * 2, Math.random() * Math.PI * 2];
+    if (lastWatchPlayer.current !== w.playerId) {
+      lastWatchPlayer.current = w.playerId;
+      drainKey.current = -1;
+      drainTime.current = 0;
     }
+    const stream = p.current.throwStream?.current ?? null;
+    stream?.syncPlayer(w.playerId);
+    const info = stream?.peek() ?? null;
+    const hasNewStream = !!info && info.seq !== settledStreamSeq.current;
+    let hop = false;
+
+    if (w.key !== settledKey.current) {
+      if (!w.thrown) {
+        settledKey.current = w.key;
+        streamRest.current = null;
+        yaws.current = [Math.random() * Math.PI * 2, Math.random() * Math.PI * 2];
+        hop = !hasNewStream && w.values !== null;
+      } else if (hasNewStream && stream && info) {
+        if (drainKey.current !== w.key) {
+          drainKey.current = w.key;
+          drainTime.current = 0;
+        }
+        drainTime.current += dt;
+        if (info.finished || drainTime.current >= 0.15) {
+          const finalSample = stream.sample();
+          const rest: [StreamRest, StreamRest] = [0, 1].map((i) => {
+            const idx = i as 0 | 1;
+            const pos = finalSample?.dice[idx]?.p ?? hands.current[idx].p;
+            const quat = finalSample?.dice[idx]?.q ?? hands.current[idx].q;
+            return {
+              x: pos.x,
+              z: pos.z,
+              yaw: yawOf(w.values![idx], quat),
+              onTable: pos.y >= -0.6 && overTable(p.current.table, pos.x, pos.z),
+            };
+          }) as [StreamRest, StreamRest];
+          streamRest.current = rest;
+          settledKey.current = w.key;
+          settledStreamSeq.current = info.seq;
+          drainKey.current = -1;
+          drainTime.current = 0;
+        }
+      } else {
+        settledKey.current = w.key;
+        streamRest.current = null;
+        yaws.current = [Math.random() * Math.PI * 2, Math.random() * Math.PI * 2];
+        hop = true;
+      }
+    }
+
+    if (stream && info && info.seq !== settledStreamSeq.current) {
+      stream.step(dt);
+      const sampled = stream.sample();
+      if (sampled) {
+        ([0, 1] as const).forEach((i) => {
+          const b = bodies[i].current;
+          if (!b) return;
+          setMode(i, 'hand');
+          const h = hands.current[i];
+          const pose = sampled.dice[i];
+          if (pose) {
+            h.p.copy(pose.p);
+            h.q.copy(pose.q);
+          }
+          h.v.set(0, 0, 0);
+          h.ready = true;
+          b.setNextKinematicTranslation(h.p);
+          b.setNextKinematicRotation(h.q);
+        });
+        const focus = p.current.focus.current;
+        focus.streaming = !sampled.finished;
+        focus.valid = true;
+        const pts: THREE.Vector3[] = [];
+        ([0, 1] as const).forEach((i) => {
+          if (hands.current[i].p.y >= -0.6) pts.push(hands.current[i].p);
+        });
+        if (pts.length === 2) {
+          focus.point.copy(pts[0]!).add(pts[1]!).multiplyScalar(0.5);
+          focus.spread = pts[0]!.distanceTo(pts[1]!);
+        } else if (pts.length === 1) {
+          focus.point.copy(pts[0]!);
+          focus.spread = 0;
+        } else {
+          const [fx, fz] = clampToTable(p.current.table, w.focus.x * 0.6, w.focus.z * 0.6);
+          focus.point.set(fx, HALF, fz);
+          focus.spread = 1.8;
+        }
+        return;
+      }
+    }
+
     const [cx, cz] = clampToTable(p.current.table, w.seat.x * 0.45, w.seat.z * 0.45);
     const px = -w.seat.nz;
     const pz = w.seat.nx;
+    const rest = streamRest.current;
     ([0, 1] as const).forEach((i) => {
       const b = bodies[i].current;
       if (!b) return;
       setMode(i, 'hand');
       const h = hands.current[i];
       const side = i === 0 ? -1 : 1;
+      const r = rest?.[i];
       if (w.values) {
-        target.set(cx + px * side * 0.3, HALF, cz + pz * side * 0.3);
-        if (hop) h.v.y += 9 + i * 2;
+        if (r && r.onTable) {
+          target.set(r.x, HALF, r.z);
+        } else {
+          target.set(cx + px * side * 0.3, HALF, cz + pz * side * 0.3);
+          if (hop) h.v.y += 9 + i * 2;
+        }
       } else {
         target.set(w.seat.x * 0.82 + px * side * 0.32, 1.5 + Math.sin(time * 2 + i * 1.3) * 0.05, w.seat.z * 0.82 + pz * side * 0.32);
       }
@@ -371,7 +523,8 @@ export function DiceRig(props: DiceRigProps) {
       if (h.v.length() > 60) h.v.setLength(60);
       h.p.addScaledVector(h.v, dt);
       if (w.values) {
-        h.q.slerp(faceUp(w.values[i], yaws.current[i], restQ), 1 - Math.exp(-dt * 7));
+        const yaw = r && r.onTable ? r.yaw : yaws.current[i];
+        h.q.slerp(faceUp(w.values[i], yaw, restQ), 1 - Math.exp(-dt * 7));
       } else {
         const angle = 1.2 * dt;
         h.q.premultiply(dq.setFromAxisAngle(IDLE_AXIS, angle)).normalize();
@@ -382,8 +535,13 @@ export function DiceRig(props: DiceRigProps) {
     const focus = p.current.focus.current;
     focus.valid = true;
     if (w.values && w.thrown) {
-      focus.point.set(cx, HALF, cz);
-      focus.spread = 0.6;
+      if (rest && rest[0].onTable && rest[1].onTable) {
+        focus.point.set((rest[0].x + rest[1].x) * 0.5, HALF, (rest[0].z + rest[1].z) * 0.5);
+        focus.spread = Math.hypot(rest[0].x - rest[1].x, rest[0].z - rest[1].z);
+      } else {
+        focus.point.set(cx, HALF, cz);
+        focus.spread = 0.6;
+      }
     } else {
       const [fx, fz] = clampToTable(p.current.table, w.focus.x * 0.6, w.focus.z * 0.6);
       focus.point.set(fx, HALF, fz);

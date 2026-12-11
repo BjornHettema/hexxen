@@ -9,6 +9,7 @@ import { feedFor, type FeedSound } from './eventFeed.ts';
 import { DiceChips, ThrowRing, TopViewIcon } from './HudParts.tsx';
 import { hapticPreset } from '../lib/haptics.ts';
 import type { Finger, RollResult, ScenePhase, SeatInfo, ThrowCommand } from '../three/types.ts';
+import { StreamPlayer } from '../three/throwStream.ts';
 import { Scoreboard } from './Scoreboard.tsx';
 import { BigMoment, EdgeGlows, Toasts, type Big, type Toast } from './Notifications.tsx';
 import { GameMenu } from './GameMenu.tsx';
@@ -64,7 +65,9 @@ export function GameScreen({ src }: { src: GameSource }) {
   const [bigs, setBigs] = useState<Big[]>([]);
   const [menuOpen, setMenuOpen] = useState(false);
   const [confirm, setConfirm] = useState<'keep' | 'end' | null>(null);
+  const [streamOwner, setStreamOwner] = useState<string | null>(null);
   const finger = useRef<Finger>({ active: false, x: 0, y: 0 });
+  const throwStreamRef = useRef<StreamPlayer | null>(null);
   const throwId = useRef(0);
   const seenSeq = useRef(seq);
   const seenTurn = useRef(turnKey(state));
@@ -78,6 +81,8 @@ export function GameScreen({ src }: { src: GameSource }) {
 
   const sips = useMemo(() => sipsByPlayer(events), [events]);
   const current = state?.round?.turn.playerId ?? null;
+  const currentRef = useRef<string | null>(current);
+  currentRef.current = current;
   const ownTurn = !!current && src.controls(current) && OWN_PHASES.has(phase);
   const meSeated = !!src.me && !!state?.players[src.me] && state.players[src.me]!.status !== 'absent';
   const viewerId = src.online
@@ -155,6 +160,8 @@ export function GameScreen({ src }: { src: GameSource }) {
 
   const enterTurn = (s: GameState | null, notice: 'turn' | 'start' | null) => {
     seenTurn.current = turnKey(s);
+    setConfirm(null);
+    setStreamOwner(null);
     if (!s) return;
     if (!s.round) {
       resetDice();
@@ -208,8 +215,32 @@ export function GameScreen({ src }: { src: GameSource }) {
     seenResync.current = src.resync;
     setLastRound(null);
     setBigs([]);
+    setConfirm(null);
+    setStreamOwner(null);
     enterTurn(src.latest(), null);
   }, [src.resync, src.online]);
+
+  useEffect(() => {
+    throwStreamRef.current?.setPlayer(current);
+    setStreamOwner(null);
+  }, [current]);
+
+  useEffect(() => {
+    if (lastThrown && lastThrown.seatId === current) setStreamOwner(null);
+  }, [lastThrown?.key, lastThrown?.seatId, current]);
+
+  useEffect(() => {
+    if (!src.subscribeThrowFrames) return;
+    const stream = throwStreamRef.current ?? (throwStreamRef.current = new StreamPlayer());
+    stream.setPlayer(currentRef.current);
+    return src.subscribeThrowFrames((playerId, frame) => {
+      const active = currentRef.current;
+      if (!active || playerId !== active) return;
+      if (stream.push(playerId, frame, active)) {
+        setStreamOwner((cur) => (cur === active ? cur : active));
+      }
+    });
+  }, [src.subscribeThrowFrames]);
 
   const afterEvents = (ev: GameEvent[]) => {
     const ended = ev.find((e): e is Extract<GameEvent, { type: 'turnEnded' }> => e.type === 'turnEnded');
@@ -392,7 +423,7 @@ export function GameScreen({ src }: { src: GameSource }) {
   const ctx = { table, viewerId, players };
   const fallbackLook = { diceStyle: 'standard' as const, pipStyle: 'pips' as const, name: '', color: '#999' };
   const look = viewer ?? fallbackLook;
-  const diceLook = watchView ? (players[watchView.seatId] ?? look) : look;
+  const diceLook = watchView ? (players[streamOwner && streamOwner === current ? current! : watchView.seatId] ?? look) : look;
   const coward = !!turn && turn.validThrows === 1 && turn.lastScore !== 21;
   const round = state.round;
   const myScore = values ? scoreOf(values[0], values[1]) : null;
@@ -429,6 +460,8 @@ export function GameScreen({ src }: { src: GameSource }) {
               sound={settings.sound}
               onRolled={onRolled}
               onDieTap={toggleDie}
+              {...(src.sendThrowFrame ? { onThrowFrame: src.sendThrowFrame } : {})}
+              {...(src.subscribeThrowFrames ? { throwStream: throwStreamRef } : {})}
             />
           </Suspense>
         </div>
@@ -436,7 +469,14 @@ export function GameScreen({ src }: { src: GameSource }) {
 
       <div className="hud-top">
         {settings.scoreboard.visible ? (
-          <Scoreboard state={state} players={players} sips={sips} sb={settings.scoreboard} showSips={settings.sipCounter} />
+          <Scoreboard
+            state={state}
+            players={players}
+            sips={sips}
+            sb={settings.scoreboard}
+            showSips={settings.sipCounter}
+            {...(src.presence ? { presence: src.presence } : {})}
+          />
         ) : (
           <span style={{ flex: 1 }} />
         )}
@@ -517,6 +557,12 @@ export function GameScreen({ src }: { src: GameSource }) {
             <div className="watch-name">
               <span className="dot" aria-hidden="true" style={{ background: players[current!]?.color }} />
               {t('online.throwing', { name: nextName })}
+              {current && src.presence?.[current] === 'offline' && (
+                <span className="presence-tag offline">
+                  {' · '}
+                  {t('online.offline')}
+                </span>
+              )}
             </div>
             {turn?.lastDice && (
               <div className="watch-result">
@@ -525,6 +571,11 @@ export function GameScreen({ src }: { src: GameSource }) {
                   {turn.lastScore ?? scoreOf(turn.lastDice[0], turn.lastDice[1])}
                 </div>
               </div>
+            )}
+            {src.isHost && src.skip && current && src.presence?.[current] === 'offline' && (
+              <button type="button" className="btn small" onClick={src.skip}>
+                ⏭ {t('online.skip', { name: nextName })}
+              </button>
             )}
           </div>
         )}
@@ -568,6 +619,7 @@ export function GameScreen({ src }: { src: GameSource }) {
           showSips={settings.sipCounter && settings.scoreboard.sips}
           online={src.online}
           startRole={src.startRole}
+          {...(src.presence ? { presence: src.presence } : {})}
           onStart={startNextRound}
           onEnd={src.canEnd ? () => setConfirm('end') : undefined}
         />

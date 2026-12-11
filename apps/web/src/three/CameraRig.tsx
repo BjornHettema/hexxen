@@ -47,7 +47,7 @@ export function CameraRig({
     const f = focus.current;
     if (f.valid && (phase === 'rolling' || phase === 'settled' || phase === 'watch')) {
       lookT.copy(f.point);
-      if (phase === 'settled' || phase === 'watch') {
+      if (phase === 'settled' || (phase === 'watch' && !f.streaming)) {
         const cam = camera as THREE.PerspectiveCamera;
         const vHalf = THREE.MathUtils.degToRad(cam.fov / 2);
         const hHalf = Math.atan(Math.tan(vHalf) * cam.aspect);
@@ -66,7 +66,7 @@ export function CameraRig({
       }
     }
 
-    const k = first.current ? 1 : 1 - Math.exp(-dt * (phase === 'rolling' ? 4.5 : 3));
+    const k = first.current ? 1 : 1 - Math.exp(-dt * (phase === 'rolling' || (phase === 'watch' && f.streaming) ? 4.5 : 3));
     first.current = false;
     camera.position.lerp(posT, k);
     look.current.lerp(lookT, k);

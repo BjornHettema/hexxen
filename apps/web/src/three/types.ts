@@ -45,9 +45,11 @@ export interface Focus {
   point: Vector3;
   valid: boolean;
   spread: number;
+  streaming: boolean;
 }
 
 export interface WatchInfo {
+  playerId: string;
   seat: WorldSeat;
   values: [DieFace, DieFace] | null;
   key: number;
