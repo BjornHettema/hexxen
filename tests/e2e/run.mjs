@@ -38,6 +38,7 @@ async function main() {
       'tests/e2e/single-phone.mjs',
       'tests/e2e/rigged-popups.mjs',
       'tests/e2e/multi-phone.mjs',
+      'tests/e2e/m3-step2.mjs',
     ];
     for (const script of scripts) {
       console.log(`[e2e] Running ${script}...`);
