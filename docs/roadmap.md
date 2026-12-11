@@ -2,7 +2,7 @@
 
 The single task list for this project. Any assistant picking up work should read this file, then `CLAUDE.md` (conventions, checks, deploy) and `handoff.md` (detailed log of what changed and why).
 
-Last updated: 10 Dec 2026.
+Last updated: 11 Dec 2026.
 
 ## How to use this file
 
@@ -31,7 +31,18 @@ Last updated: 10 Dec 2026.
 
 ## Inbox (collected feedback, not built yet)
 
-_Empty._ Add Bjorn's points here when he says not to build yet.
+Bjorn's points of 11 Dec 2026. Not built yet: wait for "build".
+
+- [ ] **Chairs cannot overlap** when placing them in the table editor (Bjorn wrote "tables"; confirm he means chairs).
+- [ ] **Saving a table layout:** the save box in the table setup is hidden below the fold. Replace it with a small save button in the top corner; tapping it asks for a name and saves (`screens/SetupTable.tsx`).
+- [ ] **No double tap after keeping:** after "Houden", show a popup with the player's score for 2 seconds, then go on to the next player by itself. Today: the `turnDone` card with a "Geef door aan X" button, then the pass screen (`GameScreen.tsx`). The pass screen when the next player is on the same phone stays (confirm).
+- [ ] **Dice spin freely while held:** rotation in the hand now looks locked or damped; while the finger moves, the dice should tumble with the movement so the throw feels more random (`three/DiceRig.tsx`, hand phase).
+- [ ] **Language switch in Settings too** (keep the flags on the home screen).
+- [ ] **Names instead of "Jij"** for whoever has to drink (`Notifications.tsx`: drink arrow and "Jij!"). Ask whether "Jij bent de Heks!" and "Jij gooide 31." should change too.
+- [ ] **Scoreboard 21 circle:** the 21 is not centred in its circle, and the circle sits out of line with the other players' scores (`.scoreboard .score.mex` in `styles.css`).
+- [ ] **Throw physics decision:** Bjorn leans to "small assist" (today's default, "Licht geholpen"), not final. When decided: keep one mode and drop the Settings switch, and decide whether wild swipes can still go off the table.
+
+Answered: several games can run at the same time (each online game is its own room with its own code; one phone holds one online game and one one-phone game at a time).
 
 Low priority, separate track (Bjorn asked to keep it apart):
 - [ ] **Vibration works on no phone** in the 3-phone test (test #12, #51), Android with system haptics on included. Investigate on its own later.
