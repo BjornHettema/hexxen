@@ -47,6 +47,15 @@ export interface RoomSnapshot extends Omit<RoomData, 'updatedAt'> {
   connected: string[];
 }
 
+export type DiePose = [number, number, number, number, number, number, number];
+
+export interface ThrowFrame {
+  throwId: number;
+  at: number;
+  dice: [DiePose | null, DiePose | null];
+  end?: boolean;
+}
+
 export type ClientMessage =
   | { t: 'hello'; clientId: string; profile: ProfileSpec }
   | { t: 'addGuest'; profile: ProfileSpec }
@@ -58,7 +67,9 @@ export type ClientMessage =
   | { t: 'removePlayer'; playerId: string }
   | { t: 'quit' }
   | { t: 'end' }
-  | { t: 'dismiss'; key: string };
+  | { t: 'dismiss'; key: string }
+  | { t: 'throwFrame'; frame: ThrowFrame }
+  | { t: 'resync' };
 
 export type RoomErrorCode =
   | 'BAD_MESSAGE'
@@ -77,7 +88,18 @@ export type RoomErrorCode =
 export type ServerMessage =
   | { t: 'welcome'; you: string; snapshot: RoomSnapshot }
   | { t: 'snapshot'; snapshot: RoomSnapshot; events: GameEvent[] }
+  | {
+      t: 'delta';
+      version: number;
+      prevVersion: number;
+      undos: number;
+      actions: Action[];
+      events: GameEvent[];
+      connected: string[];
+      pendingSeats?: string[];
+    }
   | { t: 'dismiss'; key: string }
+  | { t: 'throwFrame'; playerId: string; frame: ThrowFrame }
   | { t: 'error'; code: RoomErrorCode; message: string; takenColors?: string[] };
 
 export const MAX_PLAYERS = 12;

@@ -2,21 +2,25 @@ import { EngineError, apply, replay, type Action, type GameEvent, type GameState
 import {
   MAX_PLAYERS,
   type ClientMessage,
+  type DiePose,
   type ProfileSpec,
   type RoomData,
   type RoomErrorCode,
   type RoomPlayer,
   type RoomSnapshot,
   type TableSpec,
+  type ThrowFrame,
 } from './protocol.ts';
 
 export interface HandleResult {
   changed: boolean;
   welcome?: boolean;
+  resync?: boolean;
+  delta?: { prevVersion: number; actions: Action[]; pendingSeats?: string[] };
   error?: { code: RoomErrorCode; message: string; takenColors?: string[] };
   events?: GameEvent[];
   kick?: string[];
-  relay?: { t: 'dismiss'; key: string };
+  relay?: { t: 'dismiss'; key: string } | { t: 'throwFrame'; playerId: string; frame: ThrowFrame };
 }
 
 export interface RoomDeps {
@@ -72,6 +76,37 @@ export function parseTable(raw: unknown): TableSpec | null {
     width: clamp(t.width, 60, 160, 90),
     seats,
     direction: t.direction === 'ccw' ? 'ccw' : 'cw',
+  };
+}
+
+function parseDiePose(raw: unknown): DiePose | null {
+  if (!Array.isArray(raw) || raw.length !== 7) return null;
+  for (let i = 0; i < 7; i++) {
+    const v = raw[i];
+    if (typeof v !== 'number' || !Number.isInteger(v)) return null;
+    const limit = i < 3 ? 100000 : 1000;
+    if (v < -limit || v > limit) return null;
+  }
+  return [raw[0]!, raw[1]!, raw[2]!, raw[3]!, raw[4]!, raw[5]!, raw[6]!] as DiePose;
+}
+
+export function parseThrowFrame(raw: unknown): ThrowFrame | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const f = raw as Record<string, unknown>;
+  if (typeof f.throwId !== 'number' || !Number.isInteger(f.throwId) || f.throwId < 1 || f.throwId > 0x7fffffff) return null;
+  if (typeof f.at !== 'number' || !Number.isInteger(f.at) || f.at < 0 || f.at > 10000) return null;
+  if (f.end !== undefined && typeof f.end !== 'boolean') return null;
+  if (!Array.isArray(f.dice) || f.dice.length !== 2) return null;
+  const d0 = f.dice[0] === null ? null : parseDiePose(f.dice[0]);
+  if (f.dice[0] !== null && !d0) return null;
+  const d1 = f.dice[1] === null ? null : parseDiePose(f.dice[1]);
+  if (f.dice[1] !== null && !d1) return null;
+  if (f.end !== true && d0 === null && d1 === null) return null;
+  return {
+    throwId: f.throwId,
+    at: f.at,
+    dice: [d0, d1],
+    ...(typeof f.end === 'boolean' ? { end: f.end } : {}),
   };
 }
 
@@ -174,6 +209,10 @@ export class RoomCore {
         return typeof msg.key === 'string' && msg.key.length > 0 && msg.key.length <= 64
           ? { changed: false, relay: { t: 'dismiss', key: msg.key } }
           : fail('BAD_MESSAGE', 'Invalid dismiss key');
+      case 'throwFrame':
+        return this.throwFrame(clientId, msg.frame);
+      case 'resync':
+        return { changed: false, resync: true };
       default:
         return fail('BAD_MESSAGE', 'Unknown message type');
     }
@@ -318,8 +357,9 @@ export class RoomCore {
       const current = this.engine.round?.turn.playerId;
       const owner = current ? this.data.players.find((p) => p.id === current)?.ownerId : undefined;
       if (!current || owner !== clientId) return fail('NOT_YOUR_TURN', 'It is not your turn');
+      const prevVersion = this.data.version;
       const r = this.runEngine([action]);
-      return Array.isArray(r) ? this.touch(r) : r;
+      return Array.isArray(r) ? { ...this.touch(r), delta: { prevVersion, actions: [action] } } : r;
     }
 
     if (action.type === 'startRound') {
@@ -331,10 +371,11 @@ export class RoomCore {
       const actions: Action[] = [];
       if (desired.join('|') !== this.engine.seatOrder.join('|')) actions.push({ type: 'setSeatOrder', seatOrder: desired });
       actions.push({ type: 'startRound' });
+      const prevVersion = this.data.version;
       const r = this.runEngine(actions);
       if (!Array.isArray(r)) return r;
       this.data.pendingSeats = [];
-      return this.touch(r);
+      return { ...this.touch(r), delta: { prevVersion, actions, pendingSeats: [] } };
     }
 
     return fail('BAD_MESSAGE', `Action ${action.type} is not allowed here`);
@@ -342,8 +383,20 @@ export class RoomCore {
 
   private skip(): HandleResult {
     if (this.data.phase !== 'playing' || !this.engine.round) return fail('WRONG_PHASE', 'No turn to skip');
-    const r = this.runEngine([{ type: 'skipTurn' }]);
-    return Array.isArray(r) ? this.touch(r) : r;
+    const prevVersion = this.data.version;
+    const skipAction: Action = { type: 'skipTurn' };
+    const r = this.runEngine([skipAction]);
+    return Array.isArray(r) ? { ...this.touch(r), delta: { prevVersion, actions: [skipAction] } } : r;
+  }
+
+  private throwFrame(clientId: string, rawFrame: unknown): HandleResult {
+    const frame = parseThrowFrame(rawFrame);
+    if (!frame) return fail('BAD_MESSAGE', 'Invalid throw frame');
+    if (this.data.phase !== 'playing' || !this.engine.round) return { changed: false };
+    const current = this.engine.round.turn.playerId;
+    const owner = this.data.players.find((p) => p.id === current && !p.left)?.ownerId;
+    if (owner !== clientId) return { changed: false };
+    return { changed: false, relay: { t: 'throwFrame', playerId: current, frame } };
   }
 
   private undo(): HandleResult {

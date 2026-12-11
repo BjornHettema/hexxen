@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { RoomCore, freeSeat, seatOrderOf, type ProfileSpec } from '../src/index.ts';
+import { RoomCore, freeSeat, seatOrderOf, type DiePose, type ProfileSpec, type ThrowFrame } from '../src/index.ts';
 
 const profile = (name: string, color: string): ProfileSpec => ({ name, color, diceStyle: 'standard', pipStyle: 'pips' });
 const HOST = 'host-client-1';
@@ -170,5 +170,215 @@ describe('seats', () => {
   it('seat order follows the table and direction', () => {
     const table = { shape: 'round' as const, diameter: 100, length: 160, width: 90, seats: { a: 0.5, b: 0.1, c: 0.9 }, direction: 'ccw' as const };
     expect(seatOrderOf(table, ['a', 'b', 'c'])).toEqual(['c', 'a', 'b']);
+  });
+});
+
+describe('throwFrame relay', () => {
+  const poseA: DiePose = [120, 450, -300, 0, 707, 0, 707];
+  const poseB: DiePose = [-80, 450, 200, 500, 500, 500, 500];
+
+  it('relays valid throw frames for the active player without mutating room state', () => {
+    const core = started();
+    const version = core.data.version;
+    const actionsLen = core.data.actions.length;
+    const frame: ThrowFrame = { throwId: 1, at: 0, dice: [poseA, poseB] };
+    const result = core.handle(HOST, { t: 'throwFrame', frame: { ...frame, extra: 'ignored' } as ThrowFrame });
+    expect(result).toEqual({ changed: false, relay: { t: 'throwFrame', playerId: HOST, frame } });
+    expect(core.data.version).toBe(version);
+    expect(core.data.actions).toHaveLength(actionsLen);
+  });
+
+  it('relays guest throw frames with the guest seat playerId', () => {
+    const core = room();
+    core.handle(HOST, { t: 'addGuest', profile: profile('Gast', '#4f8fd6') });
+    core.handle(HOST, {
+      t: 'setTable',
+      table: { shape: 'round', diameter: 100, length: 160, width: 90, direction: 'cw', seats: { 'guest-g1': 0, [HOST]: 0.3, [BAS]: 0.6 } },
+    });
+    core.handle(HOST, { t: 'start' });
+    expect(core.game.round?.turn.playerId).toBe('guest-g1');
+    const frame: ThrowFrame = { throwId: 3, at: 66, dice: [poseA, null], end: true };
+    const result = core.handle(HOST, { t: 'throwFrame', frame });
+    expect(result).toEqual({ changed: false, relay: { t: 'throwFrame', playerId: 'guest-g1', frame } });
+  });
+
+  it('allows null-null frame when end is true', () => {
+    const core = started();
+    const frame: ThrowFrame = { throwId: 2, at: 1200, dice: [null, null], end: true };
+    expect(core.handle(HOST, { t: 'throwFrame', frame })).toEqual({
+      changed: false,
+      relay: { t: 'throwFrame', playerId: HOST, frame },
+    });
+  });
+
+  it('silently ignores frames from non-current players, in lobby, between rounds, or after end', () => {
+    const lobby = room();
+    const validFrame: ThrowFrame = { throwId: 1, at: 0, dice: [poseA, poseB] };
+    expect(lobby.handle(HOST, { t: 'throwFrame', frame: validFrame })).toEqual({ changed: false });
+
+    const core = started();
+    expect(core.handle(BAS, { t: 'throwFrame', frame: validFrame })).toEqual({ changed: false });
+
+    for (const id of [HOST, BAS]) {
+      core.handle(id, { t: 'action', action: { type: 'throw', dice: [5, 4] } });
+      core.handle(id, { t: 'action', action: { type: 'throw', dice: [6, 2] } });
+      core.handle(id, { t: 'action', action: { type: 'stop' } });
+    }
+    expect(core.game.round).toBeNull();
+    expect(core.handle(HOST, { t: 'throwFrame', frame: validFrame })).toEqual({ changed: false });
+
+    core.handle(HOST, { t: 'end' });
+    expect(core.handle(HOST, { t: 'throwFrame', frame: validFrame })).toEqual({ changed: false });
+  });
+
+  it('rejects malformed frames and strangers', () => {
+    const core = started();
+    expect(core.handle(null, { t: 'throwFrame', frame: { throwId: 1, at: 0, dice: [poseA, poseB] } }).error?.code).toBe('NOT_JOINED');
+
+    const invalidFrames: unknown[] = [
+      null,
+      'bad',
+      { throwId: 0, at: 0, dice: [poseA, poseB] },
+      { throwId: 1.5, at: 0, dice: [poseA, poseB] },
+      { throwId: 0x80000000, at: 0, dice: [poseA, poseB] },
+      { throwId: 1, at: -1, dice: [poseA, poseB] },
+      { throwId: 1, at: 10001, dice: [poseA, poseB] },
+      { throwId: 1, at: 12.3, dice: [poseA, poseB] },
+      { throwId: 1, at: 0, dice: [poseA] },
+      { throwId: 1, at: 0, dice: [null, null] },
+      { throwId: 1, at: 0, dice: [poseA, poseB], end: 'yes' },
+      { throwId: 1, at: 0, dice: [[100001, 0, 0, 0, 0, 0, 1000], null] },
+      { throwId: 1, at: 0, dice: [[-100001, 0, 0, 0, 0, 0, 1000], null] },
+      { throwId: 1, at: 0, dice: [[0, 0, 0, 1001, 0, 0, 0], null] },
+      { throwId: 1, at: 0, dice: [[0, 0, 0, -1001, 0, 0, 0], null] },
+      { throwId: 1, at: 0, dice: [[0, 0.5, 0, 0, 0, 0, 1000], null] },
+      { throwId: 1, at: 0, dice: [[0, 0, 0, 0, 0, 1000], null] },
+      { throwId: Number.NaN, at: 0, dice: [poseA, poseB] },
+      { throwId: Number.POSITIVE_INFINITY, at: 0, dice: [poseA, poseB] },
+      { throwId: 1, at: Number.NaN, dice: [poseA, poseB] },
+      { throwId: 1, at: Number.POSITIVE_INFINITY, dice: [poseA, poseB] },
+      { throwId: 1, at: 0, dice: [poseA, poseB, poseA] },
+      { throwId: 1, at: 0, dice: [, poseB] },
+      { throwId: 1, at: 0, dice: [null, null], end: false },
+      { throwId: 1, at: 0, dice: [[0, 0, 0, 0, 0, 0, 1000, 1], null] },
+      { throwId: 1, at: 0, dice: [[Number.NaN, 0, 0, 0, 0, 0, 1000], null] },
+      { throwId: 1, at: 0, dice: [[0, Number.POSITIVE_INFINITY, 0, 0, 0, 0, 1000], null] },
+    ];
+
+    for (const frame of invalidFrames) {
+      expect(core.handle(HOST, { t: 'throwFrame', frame } as never).error?.code).toBe('BAD_MESSAGE');
+    }
+  });
+
+  it('accepts exact boundary coordinates, throwId, and at, and ignores late frames after host skip', () => {
+    const core = started();
+    const minPose: DiePose = [-100000, -100000, -100000, -1000, -1000, -1000, -1000];
+    const maxPose: DiePose = [100000, 100000, 100000, 1000, 1000, 1000, 1000];
+    const boundary: ThrowFrame = { throwId: 0x7fffffff, at: 10000, dice: [minPose, maxPose] };
+    expect(core.handle(HOST, { t: 'throwFrame', frame: boundary })).toEqual({
+      changed: false,
+      relay: { t: 'throwFrame', playerId: HOST, frame: boundary },
+    });
+
+    core.handle(HOST, { t: 'skip' });
+    expect(core.game.round?.turn.playerId).toBe(BAS);
+    expect(core.handle(HOST, { t: 'throwFrame', frame: boundary })).toEqual({ changed: false });
+  });
+});
+
+describe('resync and deltas', () => {
+  it('resync requests snapshot without mutating state and rejects strangers', () => {
+    const core = started();
+    const version = core.data.version;
+    expect(core.handle(null, { t: 'resync' }).error?.code).toBe('NOT_JOINED');
+    expect(core.handle('stranger-id', { t: 'resync' }).error?.code).toBe('NOT_JOINED');
+    expect(core.handle(BAS, { t: 'resync' })).toEqual({ changed: false, resync: true });
+    expect(core.data.version).toBe(version);
+  });
+
+  it('produces versioned deltas for action, skip, and startRound', () => {
+    const core = started();
+    const v0 = core.data.version;
+
+    const rThrow = core.handle(HOST, { t: 'action', action: { type: 'throw', dice: [5, 4] } });
+    expect(rThrow.changed).toBe(true);
+    expect(rThrow.delta).toEqual({ prevVersion: v0, actions: [{ type: 'throw', dice: [5, 4] }] });
+    expect(core.data.version).toBe(v0 + 1);
+
+    const rInvalid = core.handle(HOST, { t: 'action', action: { type: 'invalidThrow', dice: [3, 2] } });
+    expect(rInvalid.delta).toEqual({ prevVersion: v0 + 1, actions: [{ type: 'invalidThrow', dice: [3, 2] }] });
+
+    const rStop = core.handle(HOST, { t: 'action', action: { type: 'stop' } });
+    expect(rStop.delta).toEqual({ prevVersion: v0 + 2, actions: [{ type: 'stop' }] });
+
+    const rSkip = core.handle(HOST, { t: 'skip' });
+    expect(rSkip.delta).toEqual({ prevVersion: v0 + 3, actions: [{ type: 'skipTurn' }] });
+
+    const vBeforeStart = core.data.version;
+    const rStart = core.handle(HOST, { t: 'action', action: { type: 'startRound' } });
+    expect(rStart.delta).toEqual({ prevVersion: vBeforeStart, actions: [{ type: 'startRound' }], pendingSeats: [] });
+
+    core.handle(BAS, { t: 'action', action: { type: 'throw', dice: [5, 4] } });
+    core.handle(BAS, { t: 'action', action: { type: 'throw', dice: [6, 2] } });
+    core.handle(BAS, { t: 'action', action: { type: 'stop' } });
+    core.handle(HOST, { t: 'action', action: { type: 'throw', dice: [4, 1] } });
+    core.handle(HOST, { t: 'action', action: { type: 'throw', dice: [5, 2] } });
+    core.handle(HOST, { t: 'action', action: { type: 'stop' } });
+
+    const rTable = core.handle(HOST, {
+      t: 'setTable',
+      table: { shape: 'round', diameter: 100, length: 160, width: 90, direction: 'ccw', seats: { [HOST]: 0, [BAS]: 0.5 } },
+    });
+    expect(rTable.delta).toBeUndefined();
+
+    const vBeforeReorderStart = core.data.version;
+    const rReorderStart = core.handle(HOST, { t: 'action', action: { type: 'startRound' } });
+    expect(rReorderStart.delta).toEqual({
+      prevVersion: vBeforeReorderStart,
+      actions: [{ type: 'setSeatOrder', seatOrder: [BAS, HOST] }, { type: 'startRound' }],
+      pendingSeats: [],
+    });
+  });
+
+  it('does not attach delta to structural mutations', () => {
+    const core = new RoomCore(RoomCore.create('HXKB', 0), { now: () => 1, random: () => 0, newId: () => 'g1' });
+    expect(core.handle(null, { t: 'hello', clientId: HOST, profile: profile('Anna', '#d9a441') }).delta).toBeUndefined();
+    expect(core.handle(null, { t: 'hello', clientId: BAS, profile: profile('Bas', '#c4473a') }).delta).toBeUndefined();
+    expect(core.handle(HOST, { t: 'addGuest', profile: profile('Gast', '#4f8fd6') }).delta).toBeUndefined();
+    expect(core.handle(HOST, { t: 'setTable', table: core.data.table }).delta).toBeUndefined();
+    expect(core.handle(HOST, { t: 'start' }).delta).toBeUndefined();
+    core.handle(HOST, { t: 'action', action: { type: 'throw', dice: [5, 4] } });
+    expect(core.handle(HOST, { t: 'undo' }).delta).toBeUndefined();
+    expect(core.handle(BAS, { t: 'quit' }).delta).toBeUndefined();
+    expect(core.handle(HOST, { t: 'end' }).delta).toBeUndefined();
+  });
+
+  it('tracks version and undos across start, throw, stop, startRound, skip, undo, and resync', () => {
+    const core = room();
+    expect(core.handle(HOST, { t: 'start' }).delta).toBeUndefined();
+    const vStart = core.data.version;
+
+    const r1 = core.handle(HOST, { t: 'action', action: { type: 'throw', dice: [5, 4] } });
+    expect(r1.delta).toEqual({ prevVersion: vStart, actions: [{ type: 'throw', dice: [5, 4] }] });
+    const r2 = core.handle(HOST, { t: 'action', action: { type: 'stop' } });
+    expect(r2.delta).toEqual({ prevVersion: vStart + 1, actions: [{ type: 'stop' }] });
+    const r3 = core.handle(HOST, { t: 'skip' });
+    expect(r3.delta).toEqual({ prevVersion: vStart + 2, actions: [{ type: 'skipTurn' }] });
+    expect(core.game.round).toBeNull();
+
+    const r4 = core.handle(HOST, { t: 'action', action: { type: 'startRound' } });
+    expect(r4.delta).toEqual({ prevVersion: vStart + 3, actions: [{ type: 'startRound' }], pendingSeats: [] });
+
+    const rUndo = core.handle(HOST, { t: 'undo' });
+    expect(rUndo.changed).toBe(true);
+    expect(rUndo.delta).toBeUndefined();
+    expect(core.data.undos).toBe(1);
+    expect(core.data.version).toBe(vStart + 5);
+    expect(core.game.round).toBeNull();
+
+    const r5 = core.handle(HOST, { t: 'action', action: { type: 'startRound' } });
+    expect(r5.delta).toEqual({ prevVersion: vStart + 5, actions: [{ type: 'startRound' }], pendingSeats: [] });
+    expect(core.handle(BAS, { t: 'resync' })).toEqual({ changed: false, resync: true });
+    expect(core.data.version).toBe(vStart + 6);
   });
 });

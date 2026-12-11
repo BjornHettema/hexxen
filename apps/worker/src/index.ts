@@ -111,6 +111,10 @@ export class Room extends DurableObject<Env> {
       this.broadcast(result.relay, ws);
       return;
     }
+    if (result.resync) {
+      this.send(ws, { t: 'snapshot', snapshot: this.core.snapshot(this.connectedIds()), events: [] });
+      return;
+    }
     if (result.changed) {
       await this.ctx.storage.put('room', this.core.data);
       await this.ctx.storage.setAlarm(Date.now() + ROOM_TTL_MS);
@@ -124,11 +128,31 @@ export class Room extends DurableObject<Env> {
         }
       }
     }
-    const snapshot = this.core.snapshot(this.connectedIds());
     if (isHello && result.welcome) {
+      const snapshot = this.core.snapshot(this.connectedIds());
       this.send(ws, { t: 'welcome', you: (parsed as { clientId: string }).clientId, snapshot });
+      if (result.changed) this.broadcast({ t: 'snapshot', snapshot, events: result.events ?? [] }, ws);
+      return;
     }
-    if (result.changed) this.broadcast({ t: 'snapshot', snapshot, events: result.events ?? [] }, isHello ? ws : null);
+    if (result.changed) {
+      if (result.delta) {
+        this.broadcast(
+          {
+            t: 'delta',
+            version: this.core.data.version,
+            prevVersion: result.delta.prevVersion,
+            undos: this.core.data.undos,
+            actions: result.delta.actions,
+            events: result.events ?? [],
+            connected: this.connectedIds(),
+            ...(result.delta.pendingSeats !== undefined ? { pendingSeats: result.delta.pendingSeats } : {}),
+          },
+          null,
+        );
+      } else {
+        this.broadcast({ t: 'snapshot', snapshot: this.core.snapshot(this.connectedIds()), events: result.events ?? [] }, null);
+      }
+    }
   }
 
   override async webSocketClose(ws: WebSocket, code: number, reason: string): Promise<void> {
