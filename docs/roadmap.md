@@ -33,14 +33,14 @@ Last updated: 11 Dec 2026.
 
 Bjorn's points of 11 Dec 2026. Not built yet: wait for "build".
 
-- [ ] **Chairs cannot overlap** when placing them in the table editor (Bjorn wrote "tables"; confirm he means chairs).
+- [ ] **Chairs cannot overlap** when placing them in the table editor.
 - [ ] **Saving a table layout:** the save box in the table setup is hidden below the fold. Replace it with a small save button in the top corner; tapping it asks for a name and saves (`screens/SetupTable.tsx`).
-- [ ] **No double tap after keeping:** after "Houden", show a popup with the player's score for 2 seconds, then go on to the next player by itself. Today: the `turnDone` card with a "Geef door aan X" button, then the pass screen (`GameScreen.tsx`). The pass screen when the next player is on the same phone stays (confirm).
+- [ ] **No double tap after keeping:** after "Houden", show a popup with the player's score for 2 seconds, then go on to the next player by itself. Today: the `turnDone` card with a "Geef door aan X" button, then the pass screen (`GameScreen.tsx`). The pass screen ("Geef de telefoon aan X") stays when the next player is on the same phone.
 - [ ] **Dice spin freely while held:** rotation in the hand now looks locked or damped; while the finger moves, the dice should tumble with the movement so the throw feels more random (`three/DiceRig.tsx`, hand phase).
 - [ ] **Language switch in Settings too** (keep the flags on the home screen).
-- [ ] **Names instead of "Jij"** for whoever has to drink (`Notifications.tsx`: drink arrow and "Jij!"). Ask whether "Jij bent de Heks!" and "Jij gooide 31." should change too.
+- [ ] **Names instead of "Jij"** in the drink notices (`Notifications.tsx`: drink arrow and "Jij!"). "Jij bent de Heks!" and "Jij gooide 31." stay as they are.
 - [ ] **Scoreboard 21 circle:** the 21 is not centred in its circle, and the circle sits out of line with the other players' scores (`.scoreboard .score.mex` in `styles.css`).
-- [ ] **Throw physics decision:** Bjorn leans to "small assist" (today's default, "Licht geholpen"), not final. When decided: keep one mode and drop the Settings switch, and decide whether wild swipes can still go off the table.
+- [ ] **Throw physics: light assist, even lighter** (decided 11 Dec). Keep the assisted mode only and drop the Settings switch. Make the assist lighter: the swipe's own direction and speed count for more, and hard or wild swipes can send the dice off the table.
 
 Answered: several games can run at the same time (each online game is its own room with its own code; one phone holds one online game and one one-phone game at a time).
 
