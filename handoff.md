@@ -1,6 +1,6 @@
 # Handoff
 
-_Last updated: 10 Dec 2026 (evening)_
+_Last updated: 11 Dec 2026_
 
 ## Status
 
@@ -133,6 +133,11 @@ _Last updated: 10 Dec 2026 (evening)_
 
 **Step 2 (later):** stream the live throw, better per-player "reconnecting" UI, history on every phone.
 
+**Local-first Antigravity workflow setup (11 Dec 2026):**
+- Added `AGENTS.md` (< 2 KB always-on rules) and aligned `CLAUDE.md` and `docs/plan.md`.
+- Added five custom skills in `.agents/skills/`: `hexxen-dev`, `hexxen-rules-events`, `hexxen-multiplayer`, `hexxen-3d-table`, and `hexxen-bar-ux`.
+- Added persistent Playwright E2E harness in `tests/e2e/` (`README.md`, `run.mjs`, `helpers.mjs`, `single-phone.mjs`, `rigged-popups.mjs`, `multi-phone.mjs`), executed via `npm run test:e2e` against `wrangler dev --port 8787` (including deterministic `crypto.getRandomValues` stubbing in `3D off` mode).
+
 ## Next step
 
-Wait for Bjorn's feedback from a real multi-phone test. Then step 2 of M3, or fixes. Test locally: `npx vite build apps/web`, then `wrangler dev --port 8787` in the repo root (serves the build + API).
+Wait for Bjorn's feedback from a real multi-phone test, then build M3 step 2 or fixes. Verify changes locally with `npm run typecheck`, `npm test`, `npm run build`, and `npm run test:e2e` (or `npx wrangler dev --port 8787` after building to serve the app and API).

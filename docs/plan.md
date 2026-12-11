@@ -79,14 +79,12 @@ The up-to-date task list, with priorities and open questions, is [`roadmap.md`](
 
 ## Skills and tools per phase
 
-| Phase | Skills |
-|-------|--------|
-| Always for code | `headroom`, `code-graph`, `engineering:code-review` |
-| M1 engine | `engineering:testing-strategy` |
-| M2 UI/3D | `modern-web-guidance` (mandatory for HTML/CSS/JS), `frontend-design`, `design-taste-frontend`, `ui-ux-pro-max`, `design-motion-principles`, `design:ux-copy` (NL/EN texts), `design:accessibility-review` (contrast in a dark bar) |
-| M4 tracker | `design:ux-copy`, `design:accessibility-review` (input grid) |
-| M5 stats | `dataviz` |
-| M3 rooms | `engineering:system-design`, `engineering:architecture` (ADR for sync); Cloudflare plugin (installed: durable-objects, wrangler, workers-best-practices); also for the Pages deploy in M2 |
-| M7 Play Store | `pwa2play` |
-| Docs | `engineering:documentation` |
-| Working method | `skill-creator`: make a `hexxen-dev` skill (setup, testing, push workflow) once M1 is done |
+| Phase | Skills & Tools |
+|-------|----------------|
+| Core rules & conventions | `AGENTS.md` (always loaded) |
+| Dev, E2E, build & release | `hexxen-dev` + local `git` / `gh` |
+| Rules, events, popups, sounds & NL/EN | `hexxen-rules-events` |
+| M3 multiplayer, DO & delta sync | `hexxen-multiplayer` + Cloudflare plugin (`durable-objects`, `wrangler`, `workers-best-practices`) |
+| M3 step 2 & M6 3D table/physics | `hexxen-3d-table` + Context7 + Chrome DevTools |
+| M4 tracker, M5 stats & dark-bar UI | `hexxen-bar-ux` + `modern-web-guidance` (mandatory for HTML/CSS/JS) + `browser` subagent |
+| M7 Play Store | Deferred (`pwa2play`, after M3–M6 are complete) |

@@ -30,21 +30,24 @@ Phone app (PWA) for the drinking game Hexxen: digital 3D dice on a shared table,
 
 ```bash
 npm run typecheck
-npm test            # engine, room and web (eventFeed) tests
-cd apps/web && npx vite build
+npm test            # engine, room and web tests
+npm run build       # builds @hexxen/web
+npm run test:e2e    # Playwright E2E suite (for UI, multiplayer, or engine changes)
 ```
 
 ## Live
 
 https://hexxen.bjornhettema.workers.dev — Cloudflare Worker `hexxen` with static assets (`wrangler.jsonc`). Every push to `main` is built and deployed automatically by Workers Builds. Read build logs in the dashboard (Workers & Pages → hexxen → Deployments).
 
-## Pushing from a cloud session
+## Pushing
 
-Credentials are not kept between sessions. Bjorn pastes a fine-grained PAT per session (repo `hexxen` only; Contents + Workflows: read/write). Use it only temporarily via `http.extraHeader`; never write it to git config, a remote URL or a file. The GitHub API is blocked from the sandbox; git itself works.
+Push directly to `origin main` using local `git` and `gh` (`BjornHettema`).
+
+If pushing from a cloud sandbox where credentials are not kept between sessions: Bjorn pastes a fine-grained PAT per session (repo `hexxen` only; Contents + Workflows: read/write). Use it only temporarily via `http.extraHeader`; never write it to git config, a remote URL or a file.
 
 ## Skills
 
-See the "Skills and tools per phase" table in `docs/plan.md`. Always for code: `headroom`, `code-graph`. For any HTML/CSS/JS: `modern-web-guidance` first.
+Always follow `AGENTS.md` and the project skills under `.agents/skills/hexxen-*`. See the "Skills and tools per phase" table in `docs/plan.md`. For any HTML/CSS/JS, consult `modern-web-guidance` first.
 
 ## Working with Bjorn
 

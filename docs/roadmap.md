@@ -90,7 +90,7 @@ Goal: it looks and feels like a tavern.
 
 ## Backlog (not planned yet)
 
-- Move the end-to-end test scripts (now in `/tmp/e2e` of the build session, lost between sessions) into the repo, e.g. `tests/e2e`, with a short README. They use Playwright + `wrangler dev`; `rigged.mjs` shows how to force dice values by stubbing `crypto.getRandomValues`.
+- [x] **Persistent E2E test harness in `tests/e2e/`** (11 Dec 2026): Playwright + `wrangler dev` suite (`single-phone.mjs`, `rigged-popups.mjs`, `multi-phone.mjs`, `run.mjs`, `README.md`), run via `npm run test:e2e`.
 - The 3D bundle is ~1.9 MB gzip, mostly Rapier's inlined WebAssembly. A non-inlined build would load faster.
 - Sounds were never heard by an assistant (headless tests have no audio). Ask Bjorn for feedback per sound: witch, 31, drink tune, coward, clumsy, water, 21, 32.
 - The off-table (clumsy) popup was seen once in a real physics test but has no forced test.
