@@ -1,6 +1,6 @@
 # Handoff
 
-_Last updated: 11 Dec 2026_
+_Last updated: 17 Dec 2026_
 
 ## Status
 
@@ -24,7 +24,7 @@ _Last updated: 11 Dec 2026_
 
 - The 3D bundle is large (~1.9 MB gzip), mainly Rapier (wasm in the JS). After the first load everything is cached. To be reduced later.
 - In headless Chrome the swipe is too slow to measure; there we test with the "Throw" button.
-- Crooked dice are re-thrown without a sip (v1 agreement).
+- Crooked dice ("scheef", rule `T7`) are now a real event: 0 sips, silent minor toast, immediate single-die return to hand without consuming Hold.
 
 ## M3 multi-device: status
 
@@ -145,6 +145,19 @@ _Last updated: 11 Dec 2026_
 - Long-pause rejoin fixes & verification (`online.ts`, `Lobby.tsx`, `Home.tsx`, `RoundScreen.tsx`, `GameScreen.tsx`): fast expired-room check, unified terminal-error screen across cold reload and active lobby, `RoundScreen` `roundEnded` fallback across cold reload/resync, direct `Home` routing to `onlineGame`/`lobby`, and stale confirm modal cleanup.
 - Verification: `npm run typecheck`, `npm test` (102 engine + 29 room + 37 web = 168 Vitest tests), `npm run build`, and `npm run test:e2e` (`single-phone.mjs`, `rigged-popups.mjs`, `multi-phone.mjs`, `m3-step2.mjs`).
 
+**M5 Stats across evenings (17 Dec 2026):**
+- Shared visual foundation ("Carved Oak & Tarnished Brass"): self-hosted `Fraunces` (700/800) and `Plus Jakarta Sans` (500/600/700) `.woff2` fonts, semantic oak/brass/enamel CSS tokens (`--bg-room`, `--surface-oak`, `--surface-plaque`, `--surface-well`, `--enamel-*`, `--target: 48px`), `BrassIcons.tsx`, and Workbox precache covering `.webp`, `.png`, `.woff2`, and `.wasm`.
+- Silent Cloudflare KV player identity (`apps/worker/src/index.ts`, `wrangler.jsonc`, `apps/web/src/lib/playerIdentity.ts`): `POST /api/players/register` and `POST /api/players/claim` issue a unique `playerId` + short recovery code (`HEX-XXXX`) with zero bar login friction; recovery code & link input surfaced in `Settings.tsx` and `Profiles.tsx`; optional `profileId` carried through `packages/room`, `OnlineHome.tsx`, `GuestForm.tsx`, `online.ts`, and `source.ts`.
+- Cross-evening stats (`apps/web/src/store/stats.ts`, `store/history.ts`, `screens/History.tsx`): 4-tier player matching (`alias > profileId > clientId > normalized name`), per-player totals (games, sips, avg/game, lowest, Witch, 21s, coward rate), evening records (most sips, longest game, most 21s), per-location stats (empty grouped under `Zonder locatie` / `No location`), local/online/all filter, player-linking bottom sheet, and export-only pure ASCII monospace WhatsApp text table (`apps/web/src/lib/exportText.ts`, `<= 36` chars/line, zero emojis, no import, no charts).
+- Milestone M4 (tracker mode) remains skipped/deferred for now.
+
+**M6 Atmosphere & polish (17 Dec 2026):**
+- Art-pack & 2D redesign (`apps/web/public/art/`, `Home.tsx`, `Notifications.tsx`, `RoundScreen.tsx`, `GameScreen.tsx`, and all remaining screens): optimized circular event plaques (`plaque-01-witch.webp`..`plaque-07-twentyone.webp`), `home-backdrop.webp`, maskable PWA icons, oak tabletop albedo & uniform-scaled brass rolling ring inlay; zero Unicode emojis, zero raw hexes in JSX/TSX, zero `.card` stacking (`WitchArt.tsx` retired).
+- 3D tavern & beer glasses (`TavernRoom.tsx`, `Scene.tsx`, `TableMesh.tsx`, `BeerGlasses.tsx`, `DiceRig.tsx`, `lib/table.ts`, `lib/sound.ts`): `high` quality renders procedural warm-lantern `PMREMGenerator` IBL, open-topped `<TavernRoom />`, brass borders/iron corner brackets, 16-segment transparent beer glasses with coasters, and Witch's seat purple-enamel candle/brass ring; `low` stays plain (no room/IBL/brackets/shadows) while keeping simplified 8-segment opaque beer glasses with identical Rapier colliders so crooked-die physics stay consistent. Die landing in a glass triggers `splash()`, 8-droplet foam burst, `toast.inGlass`, and `invalidThrow` (+1 sip, clumsy popup). Dice styles kept strictly to Standard, Casino, and Stone (no extra styles added yet).
+- Crooked die ("scheef", rule `T7`): added `{ type: 'cockedThrow', cocked }` in `@hexxen/engine` (`docs/rules-engine.md`, `turn.test.ts`), `@hexxen/room`, `source.ts`, `online.ts`, `eventFeed.ts` (silent minor toast, 0 sips), and `GameScreen.tsx` (explicit `pendingHold` ref so single-die crooked rethrow returns only the crooked die to hand while the flat die stays fixed and `holdUsed` is preserved).
+- Custom coaster & tabletop decal templates added under `docs/templates/`.
+- Verification: `npm run typecheck`, `npm test` (108 engine + 32 room + 56 web = 196 Vitest tests), `npm run build` (PWA 43 precache entries), and E2E suite registered in `tests/e2e/run.mjs` (`single-phone.mjs`, `rigged-popups.mjs`, `multi-phone.mjs`, `m3-step2.mjs`, `history-stats.mjs`, `m6-table.mjs`).
+
 ## Next step
 
-Ready for a real multi-phone test with Bjorn (including long-pause rejoin check on a phone) or Milestone M4 tracker mode when Bjorn gives the go-ahead. Verify changes locally with `npm run typecheck`, `npm test`, `npm run build`, and `npm run test:e2e` (or `npx wrangler dev --port 8787` after building to serve the app and API).
+Ready for Bjorn's on-device check of M5 stats and M6 Carved Oak / 3D tavern polish (plus picking next-session tavern prop & easter-egg ideas from `docs/roadmap.md`, or greenlighting M4 tracker mode). Verify locally with `npm run typecheck`, `npm test`, `npm run build`, and `npm run test:e2e`.

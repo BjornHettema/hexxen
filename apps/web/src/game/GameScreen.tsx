@@ -1,12 +1,13 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { rankValue, scoreOf, sipsByPlayer, type Action, type DieFace, type GameEvent, type GameState } from '@hexxen/engine';
 import { useApp } from '../store/app.ts';
-import { useData } from '../store/data.ts';
+import { PLAYER_COLORS, useData } from '../store/data.ts';
 import { useT } from '../i18n/index.ts';
 import { rollDie } from '../lib/random.ts';
 import { coin, fanfare, slideWhistle, unlockAudio } from '../lib/sound.ts';
 import { feedFor, type FeedSound } from './eventFeed.ts';
 import { DiceChips, ThrowRing, TopViewIcon } from './HudParts.tsx';
+import { AlertMark, CameraSeatIcon, GamesDice, TrophyRecord } from '../components/BrassIcons.tsx';
 import { hapticPreset } from '../lib/haptics.ts';
 import type { Finger, RollResult, ScenePhase, SeatInfo, ThrowCommand } from '../three/types.ts';
 import { StreamPlayer } from '../three/throwStream.ts';
@@ -67,6 +68,7 @@ export function GameScreen({ src }: { src: GameSource }) {
   const [confirm, setConfirm] = useState<'keep' | 'end' | null>(null);
   const [streamOwner, setStreamOwner] = useState<string | null>(null);
   const finger = useRef<Finger>({ active: false, x: 0, y: 0 });
+  const pendingHold = useRef<DieFace | null>(null);
   const throwStreamRef = useRef<StreamPlayer | null>(null);
   const throwId = useRef(0);
   const seenSeq = useRef(seq);
@@ -102,7 +104,7 @@ export function GameScreen({ src }: { src: GameSource }) {
             .map((id) => ({
               id,
               name: players[id]?.name ?? id,
-              color: players[id]?.color ?? '#999',
+              color: players[id]?.color ?? PLAYER_COLORS[10]!,
               t: table.seats[id] ?? 0,
               isWitch: state.witch?.playerId === id,
             }))
@@ -153,6 +155,7 @@ export function GameScreen({ src }: { src: GameSource }) {
   };
 
   const resetDice = () => {
+    pendingHold.current = null;
     setInHand([true, true]);
     setSelected([false, false]);
     setValues(null);
@@ -160,6 +163,7 @@ export function GameScreen({ src }: { src: GameSource }) {
 
   const enterTurn = (s: GameState | null, notice: 'turn' | 'start' | null) => {
     seenTurn.current = turnKey(s);
+    pendingHold.current = null;
     setConfirm(null);
     setStreamOwner(null);
     if (!s) return;
@@ -270,7 +274,11 @@ export function GameScreen({ src }: { src: GameSource }) {
 
   const onRolled = (r: RollResult) => {
     setValues(r.values);
+    const cocked: [boolean, boolean] = Array.isArray(r.cocked) ? r.cocked : [r.cocked, r.cocked];
     if (r.offTable) {
+      if (r.inGlass) {
+        pushToast({ id: ++toastSeq, kind: 'text', text: t('toast.inGlass', { name: nameOf(current) }) });
+      }
       if (!dispatch({ type: 'invalidThrow' }) && src.online) {
         enterTurn(src.latest(), null);
         return;
@@ -279,15 +287,19 @@ export function GameScreen({ src }: { src: GameSource }) {
       setPhase('hand');
       return;
     }
-    if (r.cocked) {
-      pushToast({ id: ++toastSeq, kind: 'text', text: t('game.cocked') });
-      setInHand(r.thrown);
+    if (cocked[0] || cocked[1]) {
+      if (!dispatch({ type: 'cockedThrow', cocked }) && src.online) {
+        enterTurn(src.latest(), null);
+        return;
+      }
+      setInHand([cocked[0], cocked[1]]);
       setPhase('hand');
       return;
     }
-    const held = r.thrown[0] && r.thrown[1] ? null : r.thrown[0] ? 1 : 0;
+    const heldValue = pendingHold.current;
+    pendingHold.current = null;
     const action: Action =
-      held === null ? { type: 'throw', dice: r.values } : { type: 'throw', dice: r.values, heldValue: r.values[held] };
+      heldValue === null ? { type: 'throw', dice: r.values } : { type: 'throw', dice: r.values, heldValue };
     const ev = dispatch(action);
     if (!ev) {
       if (src.online) {
@@ -311,7 +323,7 @@ export function GameScreen({ src }: { src: GameSource }) {
         values: [inHand[0] ? rollDie() : prev[0], inHand[1] ? rollDie() : prev[1]],
         thrown: [inHand[0], inHand[1]],
         offTable: false,
-        cocked: false,
+        cocked: [false, false],
       });
       return;
     }
@@ -344,6 +356,12 @@ export function GameScreen({ src }: { src: GameSource }) {
 
   const reroll = () => {
     if (rerollCount === 0) return;
+    if (rerollCount === 1 && values) {
+      const heldIdx = rerollMask[0] ? 1 : 0;
+      pendingHold.current = values[heldIdx];
+    } else {
+      pendingHold.current = null;
+    }
     setInHand(rerollMask);
     setSelected([false, false]);
     setPhase('hand');
@@ -421,7 +439,7 @@ export function GameScreen({ src }: { src: GameSource }) {
     : null;
   const camLocked = phase === 'hand' || phase === 'rolling' || phase === 'pass';
   const ctx = { table, viewerId, players };
-  const fallbackLook = { diceStyle: 'standard' as const, pipStyle: 'pips' as const, name: '', color: '#999' };
+  const fallbackLook = { diceStyle: 'standard' as const, pipStyle: 'pips' as const, name: '', color: PLAYER_COLORS[10]! };
   const look = viewer ?? fallbackLook;
   const diceLook = watchView ? (players[streamOwner && streamOwner === current ? current! : watchView.seatId] ?? look) : look;
   const coward = !!turn && turn.validThrows === 1 && turn.lastScore !== 21;
@@ -491,7 +509,7 @@ export function GameScreen({ src }: { src: GameSource }) {
               aria-label={camMode === 'seat' ? t('game.camTop') : t('game.camSeat')}
               onClick={() => setCamMode((m) => (m === 'seat' ? 'top' : 'seat'))}
             >
-              {camMode === 'seat' ? <TopViewIcon /> : '🪑'}
+              {camMode === 'seat' ? <TopViewIcon /> : <CameraSeatIcon size={20} />}
             </button>
           )}
           {settings.scoreboard.throws && turn && phase !== 'pass' && phase !== 'roundDone' && (
@@ -512,20 +530,31 @@ export function GameScreen({ src }: { src: GameSource }) {
               className={`btn block ${quality === 'off' ? 'primary big' : ''}`}
               onClick={() => throwDice(0.3 + Math.random() * 0.4, (Math.random() - 0.5) * 0.4, null)}
             >
-              🎲 {t('game.throw')}
+              <GamesDice size={18} /> {t('game.throw')}
             </button>
           </>
         )}
 
         {phase === 'settled' && values && (
           <>
+            {scoreOf(values[0], values[1]) === 21 && (
+              <img
+                className="plaque-badge-21"
+                src="/art/plaque-07-twentyone.webp"
+                alt=""
+                width={72}
+                height={72}
+                aria-hidden="true"
+                decoding="async"
+              />
+            )}
             <div className={`result ${scoreOf(values[0], values[1]) === 21 ? 'mex-result' : ''}`} aria-live="polite">
               {scoreOf(values[0], values[1])}
             </div>
             {showChips && <DiceChips values={values} look={look} selected={selected} onToggle={toggleDie} />}
             {scoreOf(values[0], values[1]) === 32 && (
               <p className="free-badge" role="status">
-                🎁 {t('game.freeThrowExplain')}
+                <TrophyRecord size={16} /> {t('game.freeThrowExplain')}
               </p>
             )}
             <p className="hint small">
@@ -545,7 +574,18 @@ export function GameScreen({ src }: { src: GameSource }) {
         )}
 
         {phase === 'turnDone' && lastTurn && !showingBig && (
-          <button type="button" className="card turn-done-pop" onClick={nextAfterTurn} aria-live="polite">
+          <button type="button" className="well turn-done-pop" onClick={nextAfterTurn} aria-live="polite">
+            {lastTurn.score === 21 && (
+              <img
+                className="plaque-badge-21"
+                src="/art/plaque-07-twentyone.webp"
+                alt=""
+                width={72}
+                height={72}
+                aria-hidden="true"
+                decoding="async"
+              />
+            )}
             <span className="muted">{t('game.turnScore', { name: nameOf(lastTurn.playerId) })}</span>
             <span className={`result ${lastTurn.score === 21 ? 'mex-result' : ''}`}>{lastTurn.score}</span>
             <span className="turn-done-bar" aria-hidden="true" style={{ animationDuration: `${TURN_DONE_MS}ms` }} />
@@ -553,7 +593,7 @@ export function GameScreen({ src }: { src: GameSource }) {
         )}
 
         {watching && (
-          <div className="card watch-card" aria-live="polite" style={{ '--player': players[current!]?.color ?? 'var(--gold)' } as React.CSSProperties}>
+          <div className="well watch-card" aria-live="polite" style={{ '--player': players[current!]?.color ?? 'var(--gold)' } as React.CSSProperties}>
             <div className="watch-name">
               <span className="dot" aria-hidden="true" style={{ background: players[current!]?.color }} />
               {t('online.throwing', { name: nextName })}
@@ -574,7 +614,7 @@ export function GameScreen({ src }: { src: GameSource }) {
             )}
             {src.isHost && src.skip && current && src.presence?.[current] === 'offline' && (
               <button type="button" className="btn small" onClick={src.skip}>
-                ⏭ {t('online.skip', { name: nextName })}
+                {t('online.skip', { name: nextName })}
               </button>
             )}
           </div>
@@ -627,7 +667,7 @@ export function GameScreen({ src }: { src: GameSource }) {
 
       {confirm === 'keep' && myScore !== null && (
         <ConfirmSheet
-          icon="⚠️"
+          icon={<AlertMark size={30} />}
           title={t('game.keepLowestTitle')}
           body={t('game.keepLowestBody', { score: myScore })}
           confirmLabel={t('game.keepAnyway')}
@@ -642,7 +682,7 @@ export function GameScreen({ src }: { src: GameSource }) {
 
       {confirm === 'end' && (
         <ConfirmSheet
-          icon="🏁"
+          icon={<TrophyRecord size={30} />}
           title={t('game.endGameTitle')}
           body={src.online ? t('game.endGameBodyOnline') : t('game.endGameBody')}
           confirmLabel={t('game.endGame')}

@@ -12,7 +12,7 @@ import {
 } from './helpers.mjs';
 
 async function throwOff(page) {
-  const throwBtn = page.locator('.hud-bottom button', { hasText: /^🎲 Gooi$/ });
+  const throwBtn = page.locator('.hud-bottom button', { hasText: /^Gooi$/ });
   await throwBtn.waitFor({ state: 'visible', timeout: 5000 });
   await throwBtn.click();
 }

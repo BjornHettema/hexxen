@@ -2,7 +2,7 @@
 
 The single task list for this project. Any assistant picking up work should read this file, then `CLAUDE.md` (conventions, checks, deploy) and `handoff.md` (detailed log of what changed and why).
 
-Last updated: 11 Dec 2026.
+Last updated: 17 Dec 2026.
 
 ## How to use this file
 
@@ -27,6 +27,8 @@ Last updated: 11 Dec 2026.
 - **M2** Playable on one phone: profiles, table editor, 3D dice with physics, camera, scoreboard, popups, sounds, vibration, rules screen, PWA. 10 Dec 2026
 - **M3 step 1** Multi-phone play: rooms on Cloudflare, join by QR/code/link, lobby, extra players on any phone, host tools (skip, kick, undo, end), synced game, watch view, reconnect. 10 Dec 2026
 - **M3 step 2** Multi-phone finished (11 Dec 2026): live ~30 Hz throw streaming replayed from each watcher's seat with authoritative engine results, per-player `offline`/`reconnecting` presence tags on scoreboard/round/lobby/watch card plus host one-tap skip (no automatic timeout skip), versioned incremental `delta` broadcasts with `resync` -> `snapshot` recovery, and long-pause rejoin fixes + E2E verification (`m3-step2.mjs`). Details in `handoff.md`.
+- **M5** Stats across evenings (17 Dec 2026): silent Cloudflare KV player ID + short recovery code for phone linking, 4-tier player matching (`alias > profileId > clientId > normalized name`), per-player totals (games, sips, avg/game, lowest, Witch, 21s, coward rate), evening records, per-location stats, export-only pure ASCII WhatsApp table (`<= 36` chars/line, zero emojis, no import, no charts), Carved Oak & Tarnished Brass visual foundation, and E2E (`history-stats.mjs`). Details in `handoff.md`.
+- **M6** Atmosphere & polish (17 Dec 2026): Carved Oak & Tarnished Brass redesign across all 2D screens and popups (zero Unicode emojis, zero `.card` stacking), optimized art pack (`home-backdrop.webp`, circular event plaques `01`–`07`, maskable PWA icons, oak tabletop albedo & uniform-scaled center brass inlay), 3D `<TavernRoom />` + warm-lantern procedural IBL in `high` quality (plain in `low`), seat beer glasses with identical Rapier colliders across `high`/`low` + `glassClink`/`splash` + 8-droplet foam burst + Witch's seat relic candle/ring, crooked die ("scheef", rule `T7`) single-die free rethrow preserving `holdUsed`, custom coaster & tabletop decal templates in `docs/templates/`, and E2E (`m6-table.mjs`). No extra dice styles added yet beyond Standard, Casino, and Stone. Details in `handoff.md`.
 - **Multi-phone test fixes** (10 Dec 2026): host undo syncs to every phone, local-only sounds (11, 31, 32, drink tune), one continue button for the Witch/drinker with a 10 s "waiting for X" countdown elsewhere, Witch double popup for the Witch, quiet catch-up after unlocking, throw ring counts finished throws, watcher camera turns to the active player, join with code from home, QR caption, steady chair size, left players kept in the scoreboard, stronger glow, game-over backdrop. Details in `handoff.md`.
 - **11 Dec points** (11 Dec 2026): chairs cannot overlap, table save button in the top corner, score shows 2 s after keeping and the game moves on by itself, dice tumble freely while held, language in Settings, names instead of "Jij" in drink notices, 21 circle centred and in line, light assist made lighter (Settings switch removed). Several games at once: answered yes. Details in `handoff.md`.
 - **Feedback rounds** (10 Dec 2026, all built and live): edge glow instead of arrows, Play/Continue home, playing history with sortable stats and location, end game with saved results, keep/lowest confirm, 21/32/31/witch-double/coward/clumsy/water popups and sounds, compact scoreboard with pinned lowest score, throw counter ring, flags for language, cleanup and optimization sweep. Details in `handoff.md`.
@@ -52,9 +54,9 @@ Goal: playing with several phones at the bar feels as good as one phone.
 
 Decided: disconnected players are only skipped by the host (no automatic timeout skip).
 
-## Milestone M4: tracker mode (real dice)
+## Milestone M4: tracker mode (real dice) — deferred
 
-Goal: play with real dice; the app does the bookkeeping (sips, Witch, 31, 32, lowest, coward) and keeps stats.
+Goal: play with real dice; the app does the bookkeeping (sips, Witch, 31, 32, lowest, coward) and keeps stats. Explicitly skipped/deferred for now while M5 and M6 were built.
 
 - [ ] **Input screen.** Per throw, one tap on a grid with the 21 possible scores (21, 66, 65 … 11), plus "off the table" and "keep/end turn". Optional "held one die" toggle (stats only). Undo always available.
 - [ ] **Reuse the game flow.** Same players, table setup, scoreboard, popups and round screen as the 3D mode; only the throw input differs. The engine needs no change: `throw` actions with dice values derived from the tapped score.
@@ -64,26 +66,24 @@ Goal: play with real dice; the app does the bookkeeping (sips, Witch, 31, 32, lo
 
 Open questions for Bjorn: one scorekeeper or everyone on their own phone; is quick mode still wanted.
 
-## Milestone M5: stats across evenings
+## Milestone M5: stats across evenings — Done (17 Dec 2026)
 
 Goal: History becomes worth opening.
 
-- [ ] **Per saved player totals** across all saved games: sips, times lowest, Witch appointments, 21s, coward rate, games played, average sips per game.
-- [ ] **Records:** most sips in one evening, longest game, most 21s.
-- [ ] **Per location** (location is already saved per game).
-- [ ] **Export/import** of history as a file, so it survives a new phone.
-- [ ] Charts only where they add something (use the `dataviz` skill).
+- [x] **Per saved player totals** across all saved games (17 Dec 2026): sips, times lowest, Witch appointments, 21s, coward rate, games played, average sips per game, with local/online/all filter and player alias linking.
+- [x] **Records** (17 Dec 2026): most sips in one evening, longest game, most 21s (tappable plaques jumping to the matching evening).
+- [x] **Per location** (17 Dec 2026): normalized location grouping (`Zonder locatie` / `No location` for empty) with live updates on edit.
+- [x] **Export** (17 Dec 2026): export-only pure ASCII monospace WhatsApp text table (`<= 36` chars/line, zero emojis; no import, no charts).
+- [x] **Cross-phone player matching** (17 Dec 2026): silent Cloudflare KV player ID + optional short recovery code (`HEX-XXXX`) with 4-tier resolution (`alias > profileId > clientId > normalized name`).
 
-Note: online games are saved with room player ids, not saved-profile ids. Matching players across games needs a rule (by name, or link a room player to a saved profile on join). Ask Bjorn.
-
-## Milestone M6: atmosphere and polish
+## Milestone M6: atmosphere and polish — Done (17 Dec 2026)
 
 Goal: it looks and feels like a tavern.
 
-- [ ] Room around the table (walls, warm light), still fast on mid-range phones; the low-quality setting stays plain.
-- [ ] More dice styles beyond Standard, Casino and Stone.
-- [ ] A beer glass at each seat that dice can hit; brings back crooked dice ("scheef") as a real event.
-- [ ] Small easter eggs (ask Bjorn for ideas).
+- [x] **Room around the table & 2D tavern redesign** (17 Dec 2026): Carved Oak & Tarnished Brass aesthetic across all screens, optimized art-pack plaques/backdrop/table textures, `<TavernRoom />` + warm-lantern procedural IBL in `high` quality; `low` stays plain (no room, IBL, brackets, or shadows).
+- [ ] More dice styles beyond Standard, Casino and Stone (deferred; kept strictly to Standard, Casino, and Stone for now).
+- [x] **Beer glasses & crooked dice ("scheef")** (17 Dec 2026): a beer glass at each seat with identical Rapier colliders in `high` and `low` (simplified opaque glass in `low`), `glassClink` / `splash` + foam burst, Witch's seat candle/brass ring, and rule `T7` crooked-die single-die free rethrow preserving `holdUsed`.
+- [x] **Custom coaster & tabletop decal templates** (17 Dec 2026): editable templates in `docs/templates/` for drop-in custom coasters and circular tabletop decals.
 
 ## Milestone M7 (optional): Play Store app
 
@@ -91,7 +91,13 @@ Goal: it looks and feels like a tavern.
 
 ## Backlog (not planned yet)
 
-- [x] **Persistent E2E test harness in `tests/e2e/`** (11 Dec 2026): Playwright + `wrangler dev` suite (`single-phone.mjs`, `rigged-popups.mjs`, `multi-phone.mjs`, `m3-step2.mjs`, `run.mjs`, `README.md`), run via `npm run test:e2e`.
+- [x] **Persistent E2E test harness in `tests/e2e/`** (17 Dec 2026): Playwright + `wrangler dev` suite (`single-phone.mjs`, `rigged-popups.mjs`, `multi-phone.mjs`, `m3-step2.mjs`, `history-stats.mjs`, `m6-table.mjs`, `run.mjs`, `README.md`), run via `npm run test:e2e`.
+- **Next-session tavern prop & easter-egg ideas** (for Bjorn to pick and drop next session):
+  - Tap-on-beer-glass `"Proost!"` clink & wobble interaction
+  - Wooden bar coaster variants (custom pub crests and weathered oak coasters)
+  - Flickering wall lantern / candle ambience toggle
+  - Chalk bar tally board mounted on the tavern wall
+  - Leather dice cup shake animation before throwing
 - The 3D bundle is ~1.9 MB gzip, mostly Rapier's inlined WebAssembly. A non-inlined build would load faster.
 - Sounds were never heard by an assistant (headless tests have no audio). Ask Bjorn for feedback per sound: witch, 31, drink tune, coward, clumsy, water, 21, 32.
 - The off-table (clumsy) popup was seen once in a real physics test but has no forced test.
@@ -112,3 +118,9 @@ Goal: it looks and feels like a tavern.
 - Edge glow instead of arrows: the drinker's phone glows on all edges, other phones on the edge facing the drinker.
 - Players without a phone can be added on any phone ("extra player on this phone"); the host places chairs.
 - Disconnected players in online games are only skipped manually by the host via the one-tap skip button (no automatic timeout skip).
+- Player matching across games uses an automatic silent Cloudflare KV player ID + optional short recovery code to link a new phone, with local alias and normalized-name fallback.
+- History export is export-only as a pure ASCII monospace WhatsApp text table (`<= 36` chars/line, zero emojis, no import, no charts).
+- Crooked die ("scheef", rule `T7`): 0 sips, silent minor toast (no toast sound), immediate return of only the crooked die(s) to the hand while flat dice stay fixed (does not consume Hold).
+- Die landing inside a beer glass ("Plons!"): counts as off-table / clumsy (`invalidThrow`, +1 sip and rethrow) with splash sound, 8-droplet foam burst, and minor toast.
+- Simplified opaque beer glasses are kept in `low` quality with identical Rapier colliders to `high` so crooked-die physics stay consistent, while the tavern room, IBL, brackets, and shadows remain `high`-only.
+- Custom coaster and circular tabletop decal templates live in `docs/templates/` for drop-in custom artwork.
