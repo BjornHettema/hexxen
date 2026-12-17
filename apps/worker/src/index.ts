@@ -4,13 +4,24 @@ import { CODE_ALPHABET, CODE_PATTERN, RoomCore, type RoomData, type ServerMessag
 export interface Env {
   ASSETS: Fetcher;
   ROOMS: DurableObjectNamespace<Room>;
+  PLAYERS: KVNamespace;
 }
 
 interface Attachment {
   clientId: string | null;
 }
 
+interface PlayerRecord {
+  playerId: string;
+  displayName: string;
+  recoveryCode: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
 const ROOM_TTL_MS = 12 * 60 * 60 * 1000;
+const RECOVERY_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+const RECOVERY_PATTERN = /^HEX-[2-9A-HJ-NP-Z]{4}$/;
 
 function randomCode(): string {
   const bytes = new Uint8Array(4);
@@ -18,9 +29,83 @@ function randomCode(): string {
   return [...bytes].map((b) => CODE_ALPHABET[b % CODE_ALPHABET.length]).join('');
 }
 
+function randomRecoveryCode(): string {
+  const bytes = new Uint8Array(4);
+  crypto.getRandomValues(bytes);
+  const suffix = [...bytes].map((b) => RECOVERY_ALPHABET[b % RECOVERY_ALPHABET.length]).join('');
+  return `HEX-${suffix}`;
+}
+
+function normalizeRecoveryCode(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const cleaned = raw.trim().toUpperCase().replace(/\s+/g, '');
+  const full = cleaned.length === 4 ? `HEX-${cleaned}` : cleaned;
+  return RECOVERY_PATTERN.test(full) ? full : null;
+}
+
+async function readJsonBody(request: Request): Promise<Record<string, unknown>> {
+  try {
+    const parsed = await request.json();
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : {};
+  } catch {
+    return {};
+  }
+}
+
+async function handleRegisterPlayer(request: Request, env: Env): Promise<Response> {
+  if (!env.PLAYERS) return Response.json({ error: 'Player registry unavailable' }, { status: 503 });
+  const body = await readJsonBody(request);
+  const displayName = typeof body.displayName === 'string' ? body.displayName.trim().slice(0, 32) : '';
+  const playerId = crypto.randomUUID();
+  let recoveryCode: string | null = null;
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const candidate = randomRecoveryCode();
+    const existing = await env.PLAYERS.get(`code:${candidate}`);
+    if (!existing) {
+      recoveryCode = candidate;
+      break;
+    }
+  }
+  if (!recoveryCode) return Response.json({ error: 'No free recovery code' }, { status: 503 });
+  const now = Date.now();
+  const record: PlayerRecord = { playerId, displayName, recoveryCode, createdAt: now, updatedAt: now };
+  await Promise.all([
+    env.PLAYERS.put(`player:${playerId}`, JSON.stringify(record)),
+    env.PLAYERS.put(`code:${recoveryCode}`, playerId),
+  ]);
+  return Response.json(record);
+}
+
+async function handleClaimPlayer(request: Request, env: Env): Promise<Response> {
+  if (!env.PLAYERS) return Response.json({ error: 'Player registry unavailable' }, { status: 503 });
+  const body = await readJsonBody(request);
+  const code = normalizeRecoveryCode(body.code ?? body.recoveryCode);
+  if (!code) return Response.json({ error: 'Invalid recovery code' }, { status: 400 });
+  const playerId = await env.PLAYERS.get(`code:${code}`);
+  if (!playerId) return Response.json({ error: 'Recovery code not found' }, { status: 404 });
+  const rawRecord = await env.PLAYERS.get(`player:${playerId}`);
+  if (rawRecord) {
+    try {
+      const record = JSON.parse(rawRecord) as PlayerRecord;
+      return Response.json(record);
+    } catch {
+      return Response.json({ playerId, displayName: '', recoveryCode: code, createdAt: 0, updatedAt: 0 });
+    }
+  }
+  return Response.json({ playerId, displayName: '', recoveryCode: code, createdAt: 0, updatedAt: 0 });
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
+
+    if (url.pathname === '/api/players/register' && request.method === 'POST') {
+      return handleRegisterPlayer(request, env);
+    }
+
+    if (url.pathname === '/api/players/claim' && request.method === 'POST') {
+      return handleClaimPlayer(request, env);
+    }
 
     if (url.pathname === '/api/rooms' && request.method === 'POST') {
       for (let attempt = 0; attempt < 8; attempt++) {

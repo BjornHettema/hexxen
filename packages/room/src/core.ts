@@ -56,7 +56,14 @@ export function parseProfile(raw: unknown): ProfileSpec | null {
   const color = typeof p.color === 'string' && /^#[0-9a-f]{6}$/i.test(p.color) ? p.color.toLowerCase() : null;
   if (!color || typeof p.diceStyle !== 'string' || !DICE_STYLES.has(p.diceStyle)) return null;
   if (typeof p.pipStyle !== 'string' || !PIP_STYLES.has(p.pipStyle)) return null;
-  return { name, color, diceStyle: p.diceStyle as ProfileSpec['diceStyle'], pipStyle: p.pipStyle as ProfileSpec['pipStyle'] };
+  const rawProfileId = typeof p.profileId === 'string' ? p.profileId.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 64) : '';
+  return {
+    name,
+    color,
+    diceStyle: p.diceStyle as ProfileSpec['diceStyle'],
+    pipStyle: p.pipStyle as ProfileSpec['pipStyle'],
+    ...(rawProfileId ? { profileId: rawProfileId } : {}),
+  };
 }
 
 export function parseTable(raw: unknown): TableSpec | null {

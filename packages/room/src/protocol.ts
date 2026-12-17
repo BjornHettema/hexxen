@@ -17,6 +17,7 @@ export interface ProfileSpec {
   color: string;
   diceStyle: DiceStyle;
   pipStyle: PipStyle;
+  profileId?: string;
 }
 
 export interface RoomPlayer extends ProfileSpec {

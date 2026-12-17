@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { RoomCore, freeSeat, seatOrderOf, type DiePose, type ProfileSpec, type ThrowFrame } from '../src/index.ts';
+import { RoomCore, freeSeat, parseProfile, seatOrderOf, type DiePose, type ProfileSpec, type ThrowFrame } from '../src/index.ts';
 
 const profile = (name: string, color: string): ProfileSpec => ({ name, color, diceStyle: 'standard', pipStyle: 'pips' });
 const HOST = 'host-client-1';
@@ -380,5 +380,42 @@ describe('resync and deltas', () => {
     expect(r5.delta).toEqual({ prevVersion: vStart + 5, actions: [{ type: 'startRound' }], pendingSeats: [] });
     expect(core.handle(BAS, { t: 'resync' })).toEqual({ changed: false, resync: true });
     expect(core.data.version).toBe(vStart + 6);
+  });
+});
+
+describe('profileId', () => {
+  it('sanitizes profileId in parseProfile to alphanumeric, dash, underscore up to 64 chars', () => {
+    const valid = parseProfile({ ...profile('Anna', '#d9a441'), profileId: 'player_123-ABC' });
+    expect(valid?.profileId).toBe('player_123-ABC');
+
+    const stripped = parseProfile({ ...profile('Anna', '#d9a441'), profileId: '  id!@# $%^_1-2  ' });
+    expect(stripped?.profileId).toBe('id_1-2');
+
+    const longId = 'a'.repeat(80);
+    const capped = parseProfile({ ...profile('Anna', '#d9a441'), profileId: longId });
+    expect(capped?.profileId).toBe('a'.repeat(64));
+
+    const empty = parseProfile({ ...profile('Anna', '#d9a441'), profileId: '!!!   ' });
+    expect(empty?.profileId).toBeUndefined();
+    expect('profileId' in (empty ?? {})).toBe(false);
+
+    const nonString = parseProfile({ ...profile('Anna', '#d9a441'), profileId: 12345 });
+    expect(nonString?.profileId).toBeUndefined();
+  });
+
+  it('propagates sanitized profileId on hello, addGuest, and snapshots', () => {
+    const core = new RoomCore(RoomCore.create('HXKB', 0), { now: () => 1, random: () => 0, newId: () => 'g1' });
+    core.handle(null, {
+      t: 'hello',
+      clientId: HOST,
+      profile: { ...profile('Anna', '#d9a441'), profileId: 'prof-anna_1' },
+    });
+    core.handle(HOST, {
+      t: 'addGuest',
+      profile: { ...profile('Gast', '#4f8fd6'), profileId: 'prof-gast!@#' },
+    });
+    const snap = core.snapshot([HOST]);
+    expect(snap.players.find((p) => p.id === HOST)?.profileId).toBe('prof-anna_1');
+    expect(snap.players.find((p) => p.id === 'guest-g1')?.profileId).toBe('prof-gast');
   });
 });

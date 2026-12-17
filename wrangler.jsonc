@@ -11,5 +11,8 @@
   "durable_objects": {
     "bindings": [{ "name": "ROOMS", "class_name": "Room" }]
   },
+  "kv_namespaces": [
+    { "binding": "PLAYERS", "id": "hexxen-players-local", "preview_id": "hexxen-players-preview" }
+  ],
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }]
 }

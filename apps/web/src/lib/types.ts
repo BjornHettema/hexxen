@@ -51,6 +51,7 @@ export interface HistoryPlayer {
   id: string;
   name: string;
   color: string;
+  profileId?: string;
 }
 
 export interface PlayerSummary extends HistoryPlayer {
