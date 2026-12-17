@@ -1,16 +1,18 @@
-import { useRef, type MutableRefObject } from 'react';
+import { useMemo, useRef, type MutableRefObject } from 'react';
 import * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
-import { RigidBody, RoundCuboidCollider, type RapierRigidBody } from '@react-three/rapier';
+import { RigidBody, RoundCuboidCollider, type CollisionEnterPayload, type RapierRigidBody } from '@react-three/rapier';
 import { RigidBodyType } from '@dimforge/rapier3d-compat';
 import type { DieFace } from '@hexxen/engine';
 import type { ThrowFrame } from '@hexxen/room';
 import type { DiceStyle, PipStyle, Quality, TableConfig } from '../lib/types.ts';
+import { glassLayout, type GlassPlacement } from '../lib/table.ts';
+import { GLASS_HEIGHT, GLASS_RADIUS, GLASS_TOP_RADIUS } from './BeerGlasses.tsx';
 import { DIE_SIZE, FACES, bodyMaterial, decalGeometry, decalMaterial, dieGeometry, faceUp, readTop } from './diceAssets.ts';
 import { DieGlow } from './DieGlow.tsx';
 import { FRAME_INTERVAL_MS, StreamPlayer, encodePose } from './throwStream.ts';
-import type { Finger, Focus, RollResult, ScenePhase, ThrowCommand, WatchInfo, WorldSeat } from './types.ts';
-import { clack } from '../lib/sound.ts';
+import type { Finger, Focus, RollResult, ScenePhase, SeatInfo, ThrowCommand, WatchInfo, WorldSeat } from './types.ts';
+import { clack, glassClink, splash } from '../lib/sound.ts';
 
 const G = 98.1;
 const HALF = DIE_SIZE / 2;
@@ -48,6 +50,8 @@ export interface DiceRigProps {
   onDieTap: (i: 0 | 1) => void;
   onThrowFrame?: ((frame: ThrowFrame) => void) | undefined;
   throwStream?: MutableRefObject<StreamPlayer | null> | undefined;
+  seats?: SeatInfo[] | undefined;
+  onSplash?: ((x: number, y: number, z: number) => void) | undefined;
 }
 
 const fwd = new THREE.Vector3();
@@ -72,6 +76,8 @@ const WILD_SPAN = 1;
 const restQ = new THREE.Quaternion();
 const baseFaceQ = new THREE.Quaternion();
 const diffQ = new THREE.Quaternion();
+const focusPt0 = new THREE.Vector3();
+const focusPt1 = new THREE.Vector3();
 
 interface StreamRest {
   x: number;
@@ -119,6 +125,23 @@ function overTable(table: TableConfig, x: number, z: number): boolean {
   return Math.abs(x) < table.length / 20 && Math.abs(z) < table.width / 20;
 }
 
+function findGlassMouth(pos: { x: number; y: number; z: number }, glasses: readonly GlassPlacement[]): GlassPlacement | null {
+  if (pos.y < GLASS_HEIGHT - 0.15) return null;
+  const maxR = GLASS_TOP_RADIUS + 0.05;
+  for (const g of glasses) {
+    if (Math.hypot(pos.x - g.x, pos.z - g.z) <= maxR) return g;
+  }
+  return null;
+}
+
+function nearGlass(pos: { x: number; y: number; z: number }, glasses: readonly GlassPlacement[]): boolean {
+  const maxR = GLASS_RADIUS + DIE_SIZE * 0.85;
+  for (const g of glasses) {
+    if (Math.hypot(pos.x - g.x, pos.z - g.z) <= maxR) return true;
+  }
+  return false;
+}
+
 const STILL_LIN = 0.2;
 const STILL_ANG = 0.5;
 const LOOSE_AFTER = 1.8;
@@ -151,6 +174,9 @@ export function DiceRig(props: DiceRigProps) {
   const yaws = useRef<[number, number]>([0.3, -0.5]);
   const p = useRef(props);
   p.current = props;
+  const glasses = useMemo(() => (props.seats ? glassLayout(props.table, props.seats) : []), [props.table, props.seats]);
+  const glassesRef = useRef<GlassPlacement[]>(glasses);
+  glassesRef.current = glasses;
   const { camera, size } = useThree();
 
   const setMode = (i: 0 | 1, m: Mode) => {
@@ -196,7 +222,11 @@ export function DiceRig(props: DiceRigProps) {
 
     ([0, 1] as const).forEach((i) => {
       const b = bodies[i].current;
-      if (!b || !thrown[i]) return;
+      if (!b) return;
+      if (!thrown[i]) {
+        setMode(i, 'fixed');
+        return;
+      }
       const handW = hands.current[i].w.clone();
       setMode(i, 'flying');
       const s = b.translation();
@@ -328,20 +358,21 @@ export function DiceRig(props: DiceRigProps) {
     });
 
     const focus = P.focus.current;
-    const pts: THREE.Vector3[] = [];
+    let ptCount = 0;
     ([0, 1] as const).forEach((i) => {
       const b = bodies[i].current;
       if (!b || modes.current[i] === 'hand') return;
       const t = b.translation();
       if (t.y < -0.6) return;
-      pts.push(new THREE.Vector3(t.x, t.y, t.z));
+      (ptCount === 0 ? focusPt0 : focusPt1).set(t.x, t.y, t.z);
+      ptCount += 1;
     });
-    focus.valid = pts.length > 0;
-    if (pts.length === 2) {
-      focus.point.copy(pts[0]!).add(pts[1]!).multiplyScalar(0.5);
-      focus.spread = pts[0]!.distanceTo(pts[1]!);
-    } else if (pts.length === 1) {
-      focus.point.copy(pts[0]!);
+    focus.valid = ptCount > 0;
+    if (ptCount === 2) {
+      focus.point.copy(focusPt0).add(focusPt1).multiplyScalar(0.5);
+      focus.spread = focusPt0.distanceTo(focusPt1);
+    } else if (ptCount === 1) {
+      focus.point.copy(focusPt0);
       focus.spread = 0;
     }
 
@@ -361,7 +392,14 @@ export function DiceRig(props: DiceRigProps) {
         if (lv > STILL_LIN || av > STILL_ANG) allStill = false;
         if (lv > LOOSE_LIN || av > LOOSE_ANG) allLoose = false;
         const pos = b.translation();
-        if (pos.y > -0.5 && pos.y < HALF * 0.55 && overTable(p.current.table, pos.x, pos.z)) clipped = true;
+        if (
+          pos.y > -0.5 &&
+          pos.y < HALF * 0.55 &&
+          overTable(p.current.table, pos.x, pos.z) &&
+          !nearGlass(pos, glassesRef.current)
+        ) {
+          clipped = true;
+        }
       });
       r.still = allStill && r.t > 0.4 ? r.still + dt : 0;
       r.loose = allLoose && r.t > LOOSE_AFTER ? r.loose + dt : 0;
@@ -369,8 +407,9 @@ export function DiceRig(props: DiceRigProps) {
       if (r.still > 0.3 || r.loose > 0.35 || r.clip > 0.4 || r.t > MAX_ROLL) {
         roll.current = null;
         const values = [1, 1] as RollResult['values'];
-        let offTable = false;
-        let cocked = false;
+        const offTableDie: [boolean, boolean] = [false, false];
+        const cocked: [boolean, boolean] = [false, false];
+        let inGlass = false;
         ([0, 1] as const).forEach((i) => {
           const b = bodies[i].current;
           if (!b) return;
@@ -378,20 +417,35 @@ export function DiceRig(props: DiceRigProps) {
           values[i] = top.value;
           if (!r.thrown[i]) return;
           const pos = b.translation();
-          if (pos.y > -0.5 && pos.y < HALF * 0.55 && overTable(p.current.table, pos.x, pos.z)) {
+          if (
+            pos.y > -0.5 &&
+            pos.y < HALF * 0.55 &&
+            overTable(p.current.table, pos.x, pos.z) &&
+            !nearGlass(pos, glassesRef.current)
+          ) {
             b.setTranslation({ x: pos.x, y: HALF, z: pos.z }, true);
           }
           setMode(i, 'rest');
-          if (b.translation().y < -0.6) offTable = true;
-          else if (top.flatness < 0.86) cocked = true;
+          const finalPos = b.translation();
+          const hitGlass = findGlassMouth(finalPos, glassesRef.current);
+          if (hitGlass) {
+            inGlass = true;
+            offTableDie[i] = true;
+            if (P.sound) splash();
+            P.onSplash?.(hitGlass.x, GLASS_HEIGHT, hitGlass.z);
+          } else if (finalPos.y < -0.6) {
+            offTableDie[i] = true;
+          }
+          cocked[i] = !offTableDie[i] && (top.flatness < 0.86 || finalPos.y > HALF + 0.14);
         });
+        const offTable = offTableDie[0] || offTableDie[1];
         if (P.onThrowFrame && P.quality !== 'off') {
           const at = Math.min(10000, Math.round(r.t * 1000));
           const d0 = r.thrown[0] && b0.current ? encodePose(b0.current.translation(), b0.current.rotation()) : null;
           const d1 = r.thrown[1] && b1.current ? encodePose(b1.current.translation(), b1.current.rotation()) : null;
           P.onThrowFrame({ throwId: r.throwId, at, dice: [d0, d1], end: true });
         }
-        P.onRolled({ values, thrown: r.thrown, offTable, cocked });
+        P.onRolled({ values, thrown: r.thrown, offTable, cocked, inGlass });
       } else if (P.onThrowFrame && P.quality !== 'off') {
         const at = Math.min(10000, Math.round(r.t * 1000));
         if (at - r.lastSampleAt >= FRAME_INTERVAL_MS && at > r.lastSampleAt) {
@@ -549,13 +603,19 @@ export function DiceRig(props: DiceRigProps) {
     }
   };
 
-  const onHit = (i: 0 | 1) => {
+  const onHit = (i: 0 | 1, payload: CollisionEnterPayload) => {
     if (modes.current[i] !== 'flying') return;
     const b = bodies[i].current;
     if (!b) return;
     const v = b.linvel();
     const speed = Math.hypot(v.x, v.y, v.z);
-    if (p.current.sound) clack(speed / 18);
+    if (!p.current.sound) return;
+    const otherData = payload.other.rigidBodyObject?.userData as { kind?: string } | undefined;
+    if (otherData?.kind === 'glass') {
+      glassClink(speed / 14);
+    } else {
+      clack(speed / 18);
+    }
   };
 
   return (
@@ -570,7 +630,7 @@ export function DiceRig(props: DiceRigProps) {
           linearDamping={0.15}
           angularDamping={0.35}
           position={[(i === 0 ? -1 : 1) * 0.3, 4, 6]}
-          onCollisionEnter={() => onHit(i)}
+          onCollisionEnter={(payload) => onHit(i, payload)}
         >
           <RoundCuboidCollider args={[HALF - 0.03, HALF - 0.03, HALF - 0.03, 0.03]} friction={0.45} restitution={0.35} density={2} />
           <Die

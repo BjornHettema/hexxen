@@ -1,5 +1,6 @@
 let ctx: AudioContext | null = null;
 let last = 0;
+let lastClink = 0;
 
 export function unlockAudio(): void {
   if (!ctx) {
@@ -233,4 +234,42 @@ export function coin(): void {
   const now = ac.currentTime;
   tone(ac, 988, now, 0.09, 0.12, 'square', 3000);
   tone(ac, 1319, now + 0.08, 0.32, 0.12, 'square', 3000);
+}
+
+export function glassClink(volume = 0.6): void {
+  const ac = running();
+  if (!ac) return;
+  const now = ac.currentTime;
+  if (now - lastClink < 0.045) return;
+  lastClink = now;
+  const v = Math.min(1, Math.max(0.08, volume));
+  const base = 2250 + Math.random() * 240;
+  voice(ac, { type: 'sine', t0: now, freq: base, dur: 0.22, peak: 0.14 * v, attack: 0.003, tail: 0.04 });
+  voice(ac, { type: 'triangle', t0: now, freq: base * 1.68, dur: 0.14, peak: 0.07 * v, attack: 0.002, tail: 0.03 });
+}
+
+export function splash(): void {
+  const ac = running();
+  if (!ac) return;
+  const now = ac.currentTime;
+  voice(ac, { type: 'sine', t0: now, freq: 340, to: 1120, glide: 0.09, dur: 0.18, peak: 0.24, attack: 0.006, tail: 0.03 });
+  voice(ac, { type: 'sine', t0: now + 0.08, freq: 520, to: 1480, glide: 0.07, dur: 0.14, peak: 0.16, attack: 0.005, tail: 0.03 });
+  const buf = ac.createBuffer(1, Math.floor(ac.sampleRate * 0.22), ac.sampleRate);
+  const data = buf.getChannelData(0);
+  for (let i = 0; i < data.length; i++) {
+    data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / data.length, 2.4);
+  }
+  const src = ac.createBufferSource();
+  src.buffer = buf;
+  const bp = ac.createBiquadFilter();
+  bp.type = 'bandpass';
+  bp.frequency.setValueAtTime(900, now);
+  bp.frequency.exponentialRampToValueAtTime(2400, now + 0.18);
+  bp.Q.value = 1.6;
+  const gain = ac.createGain();
+  gain.gain.setValueAtTime(0.001, now);
+  gain.gain.exponentialRampToValueAtTime(0.28, now + 0.02);
+  gain.gain.exponentialRampToValueAtTime(0.001, now + 0.21);
+  src.connect(bp).connect(gain).connect(ac.destination);
+  src.start(now);
 }

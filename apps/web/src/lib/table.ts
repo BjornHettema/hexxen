@@ -165,3 +165,107 @@ export function seatWorld(table: TableConfig, t: number): { x: number; z: number
   const p = rimPoint(table, t);
   return { x: p.x / 10, z: p.y / 10, nx: p.nx, nz: p.ny };
 }
+
+export interface GlassPlacement {
+  seatId: string;
+  x: number;
+  z: number;
+  nx: number;
+  nz: number;
+  angle: number;
+}
+
+export const SEAT_MARKER_INSET = 0.9;
+export const GLASS_MIN_GAP = 0.72;
+export const GLASS_SEAT_GAP = 0.55;
+export const GLASS_RIM_MARGIN = 0.5;
+
+function perimeterWorld(table: TableConfig): number {
+  return table.shape === 'round'
+    ? Math.PI * (table.diameter / 10)
+    : 2 * (table.length / 10 + table.width / 10);
+}
+
+function clampInsideRim(table: TableConfig, x: number, z: number, margin: number): { x: number; z: number } {
+  if (table.shape === 'round') {
+    const maxR = Math.max(0.2, table.diameter / 20 - margin);
+    const r = Math.hypot(x, z);
+    if (r > maxR && r > 1e-6) {
+      return { x: (x * maxR) / r, z: (z * maxR) / r };
+    }
+    return { x, z };
+  }
+  const hx = Math.max(0.2, table.length / 20 - margin);
+  const hz = Math.max(0.2, table.width / 20 - margin);
+  return {
+    x: Math.max(-hx, Math.min(hx, x)),
+    z: Math.max(-hz, Math.min(hz, z)),
+  };
+}
+
+export function glassLayout(
+  table: TableConfig,
+  seats: ReadonlyArray<{ id: string; t: number }>,
+): GlassPlacement[] {
+  if (seats.length === 0) return [];
+  const ordered = [...seats].sort((a, b) => a.t - b.t || a.id.localeCompare(b.id));
+  const markers = ordered.map((s) => {
+    const w = seatWorld(table, s.t);
+    return {
+      id: s.id,
+      x: w.x - w.nx * SEAT_MARKER_INSET,
+      z: w.z - w.nz * SEAT_MARKER_INSET,
+    };
+  });
+  const perim = perimeterWorld(table);
+  const tangentOffsets = [-0.82, -0.68, -0.98, -1.16, 0.82, 0.68, 0.98, -0.54, 0.54, -1.36, 1.16, 1.36];
+  const insets = [0.72, 0.56, 0.94, 1.18, 1.42];
+  const placed: GlassPlacement[] = [];
+
+  for (const seat of ordered) {
+    let best: GlassPlacement | null = null;
+    let bestScore = -Infinity;
+    let found = false;
+
+    for (const inset of insets) {
+      for (const offset of tangentOffsets) {
+        const tCand = wrap(seat.t + offset / perim);
+        const w = seatWorld(table, tCand);
+        const clamped = clampInsideRim(table, w.x - w.nx * inset, w.z - w.nz * inset, GLASS_RIM_MARGIN);
+        let minSeat = Infinity;
+        for (const m of markers) {
+          const d = Math.hypot(clamped.x - m.x, clamped.z - m.z);
+          if (d < minSeat) minSeat = d;
+        }
+        let minGlass = Infinity;
+        for (const g of placed) {
+          const d = Math.hypot(clamped.x - g.x, clamped.z - g.z);
+          if (d < minGlass) minGlass = d;
+        }
+        const cand: GlassPlacement = {
+          seatId: seat.id,
+          x: clamped.x,
+          z: clamped.z,
+          nx: w.nx,
+          nz: w.nz,
+          angle: Math.atan2(w.nx, w.nz),
+        };
+        if (minSeat >= GLASS_SEAT_GAP && minGlass >= GLASS_MIN_GAP) {
+          best = cand;
+          found = true;
+          break;
+        }
+        const score = Math.min(minSeat / GLASS_SEAT_GAP, minGlass / GLASS_MIN_GAP);
+        if (score > bestScore) {
+          bestScore = score;
+          best = cand;
+        }
+      }
+      if (found) break;
+    }
+
+    if (best) placed.push(best);
+  }
+
+  return placed;
+}

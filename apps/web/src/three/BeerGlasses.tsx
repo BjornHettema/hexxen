@@ -1,0 +1,285 @@
+import { useEffect, useMemo, useRef, type MutableRefObject } from 'react';
+import * as THREE from 'three';
+import { useFrame } from '@react-three/fiber';
+import { CylinderCollider, RigidBody } from '@react-three/rapier';
+import type { Quality, TableConfig } from '../lib/types.ts';
+import { glassLayout } from '../lib/table.ts';
+import type { SeatInfo } from './types.ts';
+
+export const GLASS_RADIUS = 0.27;
+export const GLASS_TOP_RADIUS = 0.29;
+export const GLASS_HEIGHT = 0.76;
+export const GLASS_HALF_H = GLASS_HEIGHT / 2;
+
+let cachedCoasterTex: THREE.CanvasTexture | null = null;
+const coasterLoader = new THREE.TextureLoader();
+const customCoasterCache = new Map<string, THREE.Texture>();
+
+function proceduralCoasterTexture(): THREE.CanvasTexture {
+  if (cachedCoasterTex) return cachedCoasterTex;
+  const S = 256;
+  const c = document.createElement('canvas');
+  c.width = c.height = S;
+  const g = c.getContext('2d')!;
+  const half = S / 2;
+
+  g.fillStyle = '#291e15';
+  g.beginPath();
+  g.arc(half, half, half - 2, 0, Math.PI * 2);
+  g.fill();
+
+  g.strokeStyle = '#b08d57';
+  g.lineWidth = 8;
+  g.beginPath();
+  g.arc(half, half, half - 14, 0, Math.PI * 2);
+  g.stroke();
+
+  g.strokeStyle = 'rgba(176,141,87,0.45)';
+  g.lineWidth = 3;
+  g.beginPath();
+  g.arc(half, half, half - 32, 0, Math.PI * 2);
+  g.stroke();
+
+  g.fillStyle = '#b08d57';
+  for (let i = 0; i < 8; i++) {
+    const a = (i * Math.PI) / 4;
+    const x = half + Math.cos(a) * (half - 23);
+    const y = half + Math.sin(a) * (half - 23);
+    g.beginPath();
+    g.arc(x, y, 3, 0, Math.PI * 2);
+    g.fill();
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  cachedCoasterTex = tex;
+  return tex;
+}
+
+function customCoasterTexture(url: string): THREE.Texture {
+  const hit = customCoasterCache.get(url);
+  if (hit) return hit;
+  const tex = coasterLoader.load(url);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  customCoasterCache.set(url, tex);
+  return tex;
+}
+
+const coasterHighGeo = new THREE.CylinderGeometry(0.35, 0.36, 0.024, 16);
+const coasterLowGeo = new THREE.CylinderGeometry(0.34, 0.34, 0.024, 8);
+const glassShellHighGeo = new THREE.CylinderGeometry(GLASS_TOP_RADIUS, 0.22, GLASS_HEIGHT, 16, 1, false);
+const beerFillHighGeo = new THREE.CylinderGeometry(0.255, 0.195, GLASS_HEIGHT * 0.72, 16);
+const foamHighGeo = new THREE.CylinderGeometry(0.268, 0.255, GLASS_HEIGHT * 0.17, 16);
+const glassBodyLowGeo = new THREE.CylinderGeometry(GLASS_TOP_RADIUS - 0.01, 0.22, GLASS_HEIGHT * 0.82, 8);
+const foamLowGeo = new THREE.CylinderGeometry(GLASS_TOP_RADIUS, GLASS_TOP_RADIUS - 0.01, GLASS_HEIGHT * 0.18, 8);
+
+const candleBaseGeo = new THREE.CylinderGeometry(0.11, 0.13, 0.03, 12);
+const candleWaxGeo = new THREE.CylinderGeometry(0.065, 0.072, 0.24, 10);
+const candleFlameGeo = new THREE.ConeGeometry(0.028, 0.085, 8);
+const witchRingGeo = new THREE.TorusGeometry(0.37, 0.016, 6, 20);
+const dropletGeo = new THREE.SphereGeometry(0.042, 6, 5);
+
+interface DropletState {
+  active: boolean;
+  age: number;
+  px: number;
+  py: number;
+  pz: number;
+  vx: number;
+  vy: number;
+  vz: number;
+}
+
+const DROPLET_COUNT = 8;
+const DROPLET_LIFE = 0.55;
+
+function FoamSplashBurst({
+  triggerRef,
+}: {
+  triggerRef: MutableRefObject<((x: number, y: number, z: number) => void) | null>;
+}) {
+  const meshRefs = useRef<(THREE.Mesh | null)[]>(Array.from({ length: DROPLET_COUNT }, () => null));
+  const pool = useRef<DropletState[]>(
+    Array.from({ length: DROPLET_COUNT }, () => ({
+      active: false,
+      age: 0,
+      px: 0,
+      py: -10,
+      pz: 0,
+      vx: 0,
+      vy: 0,
+      vz: 0,
+    })),
+  );
+  const mat = useMemo(() => new THREE.MeshStandardMaterial({ color: '#efe3cd', roughness: 0.7 }), []);
+
+  useEffect(() => {
+    triggerRef.current = (x: number, y: number, z: number) => {
+      for (let i = 0; i < DROPLET_COUNT; i++) {
+        const d = pool.current[i]!;
+        const a = (i / DROPLET_COUNT) * Math.PI * 2 + (i % 2) * 0.22;
+        const speed = 1.15 + (i % 3) * 0.38;
+        d.active = true;
+        d.age = 0;
+        d.px = x + Math.cos(a) * 0.08;
+        d.py = y + 0.04;
+        d.pz = z + Math.sin(a) * 0.08;
+        d.vx = Math.cos(a) * speed;
+        d.vy = 2.6 + (i % 3) * 0.55;
+        d.vz = Math.sin(a) * speed;
+        const m = meshRefs.current[i];
+        if (m) {
+          m.visible = true;
+          m.position.set(d.px, d.py, d.pz);
+          m.scale.setScalar(1);
+        }
+      }
+    };
+    return () => {
+      triggerRef.current = null;
+    };
+  }, [triggerRef]);
+
+  useFrame((_, dtRaw) => {
+    const dt = Math.min(dtRaw, 1 / 30);
+    for (let i = 0; i < DROPLET_COUNT; i++) {
+      const d = pool.current[i]!;
+      if (!d.active) continue;
+      d.age += dt;
+      const m = meshRefs.current[i];
+      if (d.age >= DROPLET_LIFE) {
+        d.active = false;
+        if (m) m.visible = false;
+        continue;
+      }
+      d.vy -= 14 * dt;
+      d.px += d.vx * dt;
+      d.py += d.vy * dt;
+      d.pz += d.vz * dt;
+      if (m) {
+        m.position.set(d.px, d.py, d.pz);
+        const s = Math.max(0.01, 1 - d.age / DROPLET_LIFE);
+        m.scale.setScalar(s);
+      }
+    }
+  });
+
+  return (
+    <group>
+      {Array.from({ length: DROPLET_COUNT }, (_, i) => (
+        <mesh
+          key={i}
+          ref={(el) => {
+            meshRefs.current[i] = el;
+          }}
+          geometry={dropletGeo}
+          material={mat}
+          visible={false}
+        />
+      ))}
+    </group>
+  );
+}
+
+export function BeerGlasses({
+  table,
+  seats,
+  quality,
+  coasterUrl,
+  splashRef,
+}: {
+  table: TableConfig;
+  seats: SeatInfo[];
+  quality: Exclude<Quality, 'off'>;
+  coasterUrl?: string;
+  splashRef: MutableRefObject<((x: number, y: number, z: number) => void) | null>;
+}) {
+  const high = quality === 'high';
+  const placements = useMemo(() => glassLayout(table, seats), [table, seats]);
+  const witchIds = useMemo(() => new Set(seats.filter((s) => s.isWitch).map((s) => s.id)), [seats]);
+
+  const coasterHighMat = useMemo(() => {
+    const map = coasterUrl ? customCoasterTexture(coasterUrl) : proceduralCoasterTexture();
+    return new THREE.MeshStandardMaterial({ map, roughness: 0.72, metalness: 0.12 });
+  }, [coasterUrl]);
+  const coasterLowMat = useMemo(() => new THREE.MeshStandardMaterial({ color: '#291e15', roughness: 0.9 }), []);
+  const glassHighMat = useMemo(
+    () =>
+      new THREE.MeshStandardMaterial({
+        color: '#efe3cd',
+        transparent: true,
+        opacity: 0.34,
+        roughness: 0.12,
+        metalness: 0.16,
+        depthWrite: false,
+      }),
+    [],
+  );
+  const beerHighMat = useMemo(() => new THREE.MeshStandardMaterial({ color: '#d4882a', roughness: 0.22, metalness: 0.06 }), []);
+  const beerLowMat = useMemo(() => new THREE.MeshStandardMaterial({ color: '#c47a22', roughness: 0.45 }), []);
+  const foamMat = useMemo(() => new THREE.MeshStandardMaterial({ color: '#efe3cd', roughness: 0.88 }), []);
+  const brassMat = useMemo(() => new THREE.MeshStandardMaterial({ color: '#b08d57', roughness: 0.36, metalness: 0.78 }), []);
+  const waxMat = useMemo(() => new THREE.MeshStandardMaterial({ color: '#7d4e8c', roughness: 0.52, metalness: 0.08 }), []);
+  const flameMat = useMemo(
+    () =>
+      new THREE.MeshStandardMaterial({
+        color: '#e9a84c',
+        emissive: '#e9a84c',
+        emissiveIntensity: 2.4,
+        roughness: 0.2,
+      }),
+    [],
+  );
+
+  return (
+    <group>
+      {placements.map((g) => {
+        const isWitch = witchIds.has(g.seatId);
+        const candleOffsetX = g.nz * 0.38;
+        const candleOffsetZ = -g.nx * 0.38;
+        return (
+          <RigidBody
+            key={g.seatId}
+            type="fixed"
+            colliders={false}
+            position={[g.x, 0, g.z]}
+            userData={{ kind: 'glass', seatId: g.seatId }}
+          >
+            <CylinderCollider args={[GLASS_HALF_H, GLASS_RADIUS]} position={[0, GLASS_HALF_H, 0]} friction={0.25} restitution={0.45} />
+            {high ? (
+              <group>
+                <mesh position={[0, 0.012, 0]} geometry={coasterHighGeo} material={coasterHighMat} receiveShadow />
+                <mesh position={[0, 0.024 + GLASS_HEIGHT * 0.38, 0]} geometry={beerFillHighGeo} material={beerHighMat} />
+                <mesh position={[0, 0.024 + GLASS_HEIGHT * 0.82, 0]} geometry={foamHighGeo} material={foamMat} />
+                <mesh
+                  position={[0, 0.024 + GLASS_HALF_H, 0]}
+                  geometry={glassShellHighGeo}
+                  material={glassHighMat}
+                  castShadow
+                  renderOrder={2}
+                />
+              </group>
+            ) : (
+              <group>
+                <mesh position={[0, 0.012, 0]} geometry={coasterLowGeo} material={coasterLowMat} />
+                <mesh position={[0, 0.024 + GLASS_HEIGHT * 0.41, 0]} geometry={glassBodyLowGeo} material={beerLowMat} />
+                <mesh position={[0, 0.024 + GLASS_HEIGHT * 0.91, 0]} geometry={foamLowGeo} material={foamMat} />
+              </group>
+            )}
+            {isWitch && (
+              <group>
+                <mesh position={[0, 0.02, 0]} rotation={[Math.PI / 2, 0, 0]} geometry={witchRingGeo} material={brassMat} />
+                <group position={[candleOffsetX, 0, candleOffsetZ]}>
+                  <mesh position={[0, 0.015, 0]} geometry={candleBaseGeo} material={brassMat} />
+                  <mesh position={[0, 0.14, 0]} geometry={candleWaxGeo} material={waxMat} />
+                  {high && <mesh position={[0, 0.3, 0]} geometry={candleFlameGeo} material={flameMat} />}
+                </group>
+              </group>
+            )}
+          </RigidBody>
+        );
+      })}
+      <FoamSplashBurst triggerRef={splashRef} />
+    </group>
+  );
+}

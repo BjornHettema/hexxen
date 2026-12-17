@@ -17,7 +17,8 @@ export interface RollResult {
   values: [DieFace, DieFace];
   thrown: [boolean, boolean];
   offTable: boolean;
-  cocked: boolean;
+  cocked: [boolean, boolean] | boolean;
+  inGlass?: boolean;
 }
 
 export interface SeatInfo {

@@ -1,6 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import type { TableConfig } from '../src/lib/types.ts';
-import { CHAIR_SIZE, chairCenter, freeSpot, separateSeats } from '../src/lib/table.ts';
+import {
+  CHAIR_SIZE,
+  GLASS_MIN_GAP,
+  GLASS_RIM_MARGIN,
+  GLASS_SEAT_GAP,
+  SEAT_MARKER_INSET,
+  chairCenter,
+  freeSpot,
+  glassLayout,
+  seatWorld,
+  separateSeats,
+} from '../src/lib/table.ts';
 
 const table = (seats: Record<string, number>, diameter = 100): TableConfig => ({
   id: 't',
@@ -45,5 +56,122 @@ describe('chair placement', () => {
     expect(gap(tb, spread.a!, spread.b!)).toBeGreaterThanOrEqual(CHAIR_SIZE);
     expect(gap(tb, spread.b!, spread.c!)).toBeGreaterThanOrEqual(CHAIR_SIZE);
     expect(gap(tb, spread.a!, spread.c!)).toBeGreaterThanOrEqual(CHAIR_SIZE);
+  });
+});
+
+const rectTable = (seats: Record<string, number>, length = 160, width = 90): TableConfig => ({
+  id: 'r',
+  name: '',
+  shape: 'rect',
+  diameter: 100,
+  length,
+  width,
+  seats,
+  direction: 'cw',
+  updatedAt: 0,
+});
+
+describe('glassLayout', () => {
+  it('places one glass per seat inside round table rim with required clearances', () => {
+    const tb = table({ a: 0, b: 0.25, c: 0.5, d: 0.75 }, 100);
+    const seats = Object.entries(tb.seats).map(([id, t]) => ({ id, t }));
+    const glasses = glassLayout(tb, seats);
+    expect(glasses).toHaveLength(4);
+    const maxR = tb.diameter / 20 - GLASS_RIM_MARGIN + 1e-6;
+    for (const g of glasses) {
+      expect(Math.hypot(g.x, g.z)).toBeLessThanOrEqual(maxR);
+      for (const s of seats) {
+        const w = seatWorld(tb, s.t);
+        const mx = w.x - w.nx * SEAT_MARKER_INSET;
+        const mz = w.z - w.nz * SEAT_MARKER_INSET;
+        expect(Math.hypot(g.x - mx, g.z - mz)).toBeGreaterThanOrEqual(GLASS_SEAT_GAP - 1e-6);
+      }
+    }
+    for (let i = 0; i < glasses.length; i++) {
+      for (let j = i + 1; j < glasses.length; j++) {
+        const a = glasses[i]!;
+        const b = glasses[j]!;
+        expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeGreaterThanOrEqual(GLASS_MIN_GAP - 1e-6);
+      }
+    }
+  });
+
+  it('offsets the glass tangentially right of the seat marker on a round table', () => {
+    const tb = table({ a: 0 }, 120);
+    const glasses = glassLayout(tb, [{ id: 'a', t: 0 }]);
+    expect(glasses).toHaveLength(1);
+    expect(glasses[0]!.x).toBeGreaterThan(0.4);
+  });
+
+  it('enforces bounds and clearances on a crowded minimum-size round table', () => {
+    const seats = Array.from({ length: 6 }, (_, i) => ({ id: `p${i}`, t: i / 6 }));
+    const tb = table(Object.fromEntries(seats.map((s) => [s.id, s.t])), 60);
+    const glasses = glassLayout(tb, seats);
+    expect(glasses).toHaveLength(6);
+    const maxR = tb.diameter / 20 - GLASS_RIM_MARGIN + 1e-6;
+    for (const g of glasses) {
+      expect(Math.hypot(g.x, g.z)).toBeLessThanOrEqual(maxR);
+      for (const s of seats) {
+        const w = seatWorld(tb, s.t);
+        const mx = w.x - w.nx * SEAT_MARKER_INSET;
+        const mz = w.z - w.nz * SEAT_MARKER_INSET;
+        expect(Math.hypot(g.x - mx, g.z - mz)).toBeGreaterThanOrEqual(GLASS_SEAT_GAP - 1e-6);
+      }
+    }
+    for (let i = 0; i < glasses.length; i++) {
+      for (let j = i + 1; j < glasses.length; j++) {
+        expect(Math.hypot(glasses[i]!.x - glasses[j]!.x, glasses[i]!.z - glasses[j]!.z)).toBeGreaterThanOrEqual(
+          GLASS_MIN_GAP - 1e-6,
+        );
+      }
+    }
+  });
+
+  it('enforces bounds and clearances on rectangular tables', () => {
+    const seats = [
+      { id: 'a', t: 0.05 },
+      { id: 'b', t: 0.12 },
+      { id: 'c', t: 0.35 },
+      { id: 'd', t: 0.55 },
+      { id: 'e', t: 0.65 },
+      { id: 'f', t: 0.85 },
+    ];
+    const tb = rectTable(Object.fromEntries(seats.map((s) => [s.id, s.t])), 80, 60);
+    const glasses = glassLayout(tb, seats);
+    expect(glasses).toHaveLength(6);
+    const hx = tb.length / 20 - GLASS_RIM_MARGIN + 1e-6;
+    const hz = tb.width / 20 - GLASS_RIM_MARGIN + 1e-6;
+    for (const g of glasses) {
+      expect(Math.abs(g.x)).toBeLessThanOrEqual(hx);
+      expect(Math.abs(g.z)).toBeLessThanOrEqual(hz);
+      for (const s of seats) {
+        const w = seatWorld(tb, s.t);
+        const mx = w.x - w.nx * SEAT_MARKER_INSET;
+        const mz = w.z - w.nz * SEAT_MARKER_INSET;
+        expect(Math.hypot(g.x - mx, g.z - mz)).toBeGreaterThanOrEqual(GLASS_SEAT_GAP - 1e-6);
+      }
+    }
+    for (let i = 0; i < glasses.length; i++) {
+      for (let j = i + 1; j < glasses.length; j++) {
+        expect(Math.hypot(glasses[i]!.x - glasses[j]!.x, glasses[i]!.z - glasses[j]!.z)).toBeGreaterThanOrEqual(
+          GLASS_MIN_GAP - 1e-6,
+        );
+      }
+    }
+  });
+
+  it('is deterministic regardless of input seat order', () => {
+    const tb = rectTable({ a: 0.1, b: 0.4, c: 0.7 }, 140, 80);
+    const g1 = glassLayout(tb, [
+      { id: 'a', t: 0.1 },
+      { id: 'b', t: 0.4 },
+      { id: 'c', t: 0.7 },
+    ]);
+    const g2 = glassLayout(tb, [
+      { id: 'c', t: 0.7 },
+      { id: 'a', t: 0.1 },
+      { id: 'b', t: 0.4 },
+    ]);
+    expect(g1).toEqual(g2);
   });
 });

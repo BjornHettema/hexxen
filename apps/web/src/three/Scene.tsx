@@ -6,6 +6,8 @@ import type { ThrowFrame } from '@hexxen/room';
 import type { DiceStyle, PipStyle, Quality, TableConfig } from '../lib/types.ts';
 import { extent, seatWorld } from '../lib/table.ts';
 import { TableMesh } from './TableMesh.tsx';
+import { TavernRoom, WarmLanternEnvironment } from './TavernRoom.tsx';
+import { BeerGlasses } from './BeerGlasses.tsx';
 import { DiceRig } from './DiceRig.tsx';
 import { CameraRig } from './CameraRig.tsx';
 import type { StreamPlayer } from './throwStream.ts';
@@ -36,6 +38,7 @@ export default function Scene(props: SceneProps) {
   const { table, seats, viewerId, quality } = props;
   const high = quality === 'high';
   const focus = useRef<Focus>({ point: new THREE.Vector3(), valid: false, spread: 0, streaming: false });
+  const splashRef = useRef<((x: number, y: number, z: number) => void) | null>(null);
   const viewerT = seats.find((s) => s.id === viewerId)?.t ?? 0;
   const viewer = useMemo(() => seatWorld(table, viewerT), [table, viewerT]);
   const watchT = props.watch ? (seats.find((s) => s.id === props.watch!.seatId)?.t ?? 0) : null;
@@ -67,9 +70,10 @@ export default function Scene(props: SceneProps) {
         gl.toneMappingExposure = 1.05;
       }}
     >
-      <color attach="background" args={['#0d0906']} />
-      <fog attach="fog" args={['#0d0906', 30, 90]} />
-      <hemisphereLight args={['#ffe2b8', '#1a0f08', 0.55]} />
+      <color attach="background" args={[high ? '#120d0a' : '#0d0906']} />
+      <fog attach="fog" args={['#120d0a', high ? 26 : 30, high ? 84 : 90]} />
+      <WarmLanternEnvironment enabled={high} />
+      <hemisphereLight args={['#ffe2b8', '#1a0f08', high ? 0.45 : 0.6]} />
       <directionalLight
         position={[5, 16, 7]}
         intensity={2}
@@ -84,10 +88,13 @@ export default function Scene(props: SceneProps) {
         shadow-camera-far={60}
         shadow-bias={-0.0004}
       />
-      <pointLight position={[0, 6, 0]} intensity={60} distance={40} decay={1.6} color="#ffb366" />
+      <pointLight position={[0, 6.2, 0]} intensity={high ? 64 : 55} distance={42} decay={1.6} color="#ffb366" />
+      {high && <pointLight position={[-6, 4.5, -8]} intensity={18} distance={32} decay={1.8} color="#d4882a" />}
+      {high && <TavernRoom table={table} />}
       <Suspense fallback={null}>
         <Physics gravity={[0, -98.1, 0]} timeStep={1 / 90}>
           <TableMesh table={table} seats={seats} quality={quality} viewerId={viewerId} />
+          <BeerGlasses table={table} seats={seats} quality={quality} splashRef={splashRef} />
           <DiceRig
             phase={props.phase}
             inHand={props.inHand}
@@ -106,6 +113,8 @@ export default function Scene(props: SceneProps) {
             onDieTap={props.onDieTap}
             onThrowFrame={props.onThrowFrame}
             throwStream={props.throwStream}
+            seats={seats}
+            onSplash={(x, y, z) => splashRef.current?.(x, y, z)}
           />
         </Physics>
       </Suspense>
