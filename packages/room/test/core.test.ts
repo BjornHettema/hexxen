@@ -133,6 +133,25 @@ describe('turns', () => {
     expect(core.snapshot([]).undos).toBe(1);
   });
 
+  it('active player can dispatch cockedThrow and host can undo it', () => {
+    const core = started();
+    const v0 = core.data.version;
+    expect(core.handle(BAS, { t: 'action', action: { type: 'cockedThrow', cocked: [true, false] } }).error?.code).toBe(
+      'NOT_YOUR_TURN',
+    );
+    const r = core.handle(HOST, { t: 'action', action: { type: 'cockedThrow', cocked: [true, false] } });
+    expect(r.changed).toBe(true);
+    expect(r.delta).toEqual({ prevVersion: v0, actions: [{ type: 'cockedThrow', cocked: [true, false] }] });
+    expect(r.events).toEqual([{ type: 'cockedThrow', round: 1, playerId: HOST, cocked: [true, false] }]);
+    expect(core.game.round?.turn.validThrows).toBe(0);
+    expect(core.game.round?.turn.countedThrows).toBe(0);
+
+    const undone = core.handle(HOST, { t: 'undo' });
+    expect(undone.changed).toBe(true);
+    expect(core.data.undos).toBe(1);
+    expect(core.data.actions.at(-1)?.type).toBe('startRound');
+  });
+
   it('a dismissed popup is relayed to the other phones without changing the room', () => {
     const core = started();
     const version = core.data.version;

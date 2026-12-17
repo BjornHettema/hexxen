@@ -31,8 +31,8 @@ export interface RoomDeps {
 
 const DICE_STYLES = new Set(['standard', 'casino', 'stone']);
 const PIP_STYLES = new Set(['pips', 'numbers']);
-const TURN_ACTIONS = new Set<Action['type']>(['throw', 'invalidThrow', 'stop']);
-const UNDOABLE = new Set<Action['type']>(['throw', 'invalidThrow', 'stop', 'skipTurn', 'startRound']);
+const TURN_ACTIONS = new Set<Action['type']>(['throw', 'invalidThrow', 'cockedThrow', 'stop']);
+const UNDOABLE = new Set<Action['type']>(['throw', 'invalidThrow', 'cockedThrow', 'stop', 'skipTurn', 'startRound']);
 
 const defaultDeps: RoomDeps = {
   now: () => Date.now(),

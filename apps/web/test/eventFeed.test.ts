@@ -95,6 +95,22 @@ describe('feedFor', () => {
     expect(feedFor([roundEnded(1)], { ...base, controls: () => false }).bigs[0]?.waitFor).toBeUndefined();
   });
 
+  it('cockedThrow emits a silent toast with zero sounds', () => {
+    const one = feedFor([{ type: 'cockedThrow', round: 1, playerId: 'a', cocked: [true, false] }], base);
+    expect(one.toasts).toEqual([{ kind: 'text', key: 'toast.cockedOne', playerId: 'a' }]);
+    expect(one.sounds).toEqual([]);
+    expect(one.bigs).toEqual([]);
+
+    const both = feedFor([{ type: 'cockedThrow', round: 1, playerId: 'b', cocked: [true, true] }], {
+      ...base,
+      online: true,
+      controls: () => false,
+    });
+    expect(both.toasts).toEqual([{ kind: 'text', key: 'toast.cockedBoth', playerId: 'b' }]);
+    expect(both.sounds).toEqual([]);
+    expect(both.bigs).toEqual([]);
+  });
+
   it('join, skip and quit notices only in online games', () => {
     const events: GameEvent[] = [
       { type: 'turnSkipped', round: 1, playerId: 'a' },

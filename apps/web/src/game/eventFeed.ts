@@ -87,6 +87,11 @@ export function feedFor(events: readonly GameEvent[], opts: FeedOptions): Feed {
       case 'invalidThrow':
         feed.sounds.push('slideWhistle');
         break;
+      case 'cockedThrow': {
+        const both = e.cocked[0] && e.cocked[1];
+        feed.toasts.push({ kind: 'text', key: both ? 'toast.cockedBoth' : 'toast.cockedOne', playerId: e.playerId });
+        break;
+      }
       case 'thrown':
         if (e.score === 21) feed.sounds.push('fanfare');
         break;
