@@ -38,7 +38,7 @@ export interface GameSource {
   subscribeThrowFrames?: ((cb: (playerId: string, frame: ThrowFrame) => void) => () => void) | undefined;
 }
 
-const UNDOABLE = new Set<Action['type']>(['throw', 'invalidThrow', 'stop', 'skipTurn', 'startRound']);
+const UNDOABLE = new Set<Action['type']>(['throw', 'invalidThrow', 'cockedThrow', 'stop', 'skipTurn', 'startRound']);
 const NONE: readonly string[] = [];
 
 export function tableFromSpec(spec: TableSpec, code: string): TableConfig {
@@ -91,7 +91,7 @@ export function useLocalSource(): GameSource {
         record.id,
         'local',
         record.startedAt,
-        Object.values(players).map((p) => ({ id: p.id, name: p.name, color: p.color })),
+        Object.values(players).map((p) => ({ id: p.id, name: p.name, color: p.color, profileId: p.id })),
         record.actions,
       );
       if (entry) useHistory.getState().add(entry);

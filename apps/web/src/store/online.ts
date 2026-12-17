@@ -57,7 +57,7 @@ interface OnlineStore {
   clearError: () => void;
 }
 
-const TURN_ACTIONS = new Set<Action['type']>(['throw', 'invalidThrow', 'stop']);
+const TURN_ACTIONS = new Set<Action['type']>(['throw', 'invalidThrow', 'cockedThrow', 'stop']);
 
 let socket: WebSocket | null = null;
 let wanted = false;
@@ -92,8 +92,15 @@ function catchingUp(): boolean {
   return document.visibilityState !== 'visible' || Date.now() - visibleAt < CATCH_UP_MS;
 }
 
-export function profileSpec(p: Profile): ProfileSpec {
-  return { name: p.name, color: p.color, diceStyle: p.diceStyle, pipStyle: p.pipStyle };
+export function profileSpec(p: Profile, profileId?: string): ProfileSpec {
+  const cleanId = profileId?.trim();
+  return {
+    name: p.name,
+    color: p.color,
+    diceStyle: p.diceStyle,
+    pipStyle: p.pipStyle,
+    ...(cleanId ? { profileId: cleanId } : {}),
+  };
 }
 
 export function onlineHistoryId(snapshot: RoomSnapshot): string {
@@ -104,7 +111,12 @@ function saveFinished(snapshot: RoomSnapshot): void {
   if (snapshot.phase !== 'ended' || snapshot.actions.length === 0) return;
   const id = onlineHistoryId(snapshot);
   if (useHistory.getState().entries.some((e) => e.id === id)) return;
-  const players = snapshot.players.map((p) => ({ id: p.id, name: p.name, color: p.color }));
+  const players = snapshot.players.map((p) => ({
+    id: p.id,
+    name: p.name,
+    color: p.color,
+    ...(p.profileId ? { profileId: p.profileId } : {}),
+  }));
   const entry = buildEntry(id, 'online', snapshot.createdAt, players, snapshot.actions);
   if (entry) useHistory.getState().add(entry);
 }

@@ -2,17 +2,22 @@ import { create } from 'zustand';
 import { get as idbGet, set as idbSet } from 'idb-keyval';
 import { replay, sipsByPlayer, type Action, type GameEvent } from '@hexxen/engine';
 import type { HistoryEntry, HistoryPlayer, PlayerSummary } from '../lib/types.ts';
+import type { PlayerAliases } from './stats.ts';
 
 interface HistoryStore {
   entries: HistoryEntry[];
+  playerAliases: PlayerAliases;
   loaded: boolean;
   load: () => Promise<void>;
   add: (entry: HistoryEntry) => void;
   remove: (id: string) => void;
   update: (id: string, patch: Partial<Pick<HistoryEntry, 'location'>>) => void;
+  setAlias: (sourceKey: string, targetKey: string) => void;
+  removeAlias: (sourceKey: string) => void;
 }
 
 const KEY = 'history';
+const ALIASES_KEY = 'playerAliases';
 const MAX_ENTRIES = 200;
 
 export function summarize(players: HistoryPlayer[], events: readonly GameEvent[]): PlayerSummary[] {
@@ -61,11 +66,15 @@ export function buildEntry(
 
 export const useHistory = create<HistoryStore>((set, get) => ({
   entries: [],
+  playerAliases: {},
   loaded: false,
 
   async load() {
-    const entries = (await idbGet<HistoryEntry[]>(KEY)) ?? [];
-    set({ entries, loaded: true });
+    const [entries, playerAliases] = await Promise.all([
+      idbGet<HistoryEntry[]>(KEY),
+      idbGet<PlayerAliases>(ALIASES_KEY),
+    ]);
+    set({ entries: entries ?? [], playerAliases: playerAliases ?? {}, loaded: true });
   },
 
   add(entry) {
@@ -85,5 +94,20 @@ export const useHistory = create<HistoryStore>((set, get) => ({
     const entries = get().entries.filter((e) => e.id !== id);
     set({ entries });
     void idbSet(KEY, entries);
+  },
+
+  setAlias(sourceKey, targetKey) {
+    if (!sourceKey || !targetKey || sourceKey === targetKey) return;
+    const playerAliases = { ...get().playerAliases, [sourceKey]: targetKey };
+    set({ playerAliases });
+    void idbSet(ALIASES_KEY, playerAliases);
+  },
+
+  removeAlias(sourceKey) {
+    if (!(sourceKey in get().playerAliases)) return;
+    const playerAliases = { ...get().playerAliases };
+    delete playerAliases[sourceKey];
+    set({ playerAliases });
+    void idbSet(ALIASES_KEY, playerAliases);
   },
 }));

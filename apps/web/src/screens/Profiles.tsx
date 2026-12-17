@@ -4,7 +4,9 @@ import { useApp } from '../store/app.ts';
 import { useData } from '../store/data.ts';
 import { useT } from '../i18n/index.ts';
 import { DieSvg, TopBar } from '../components/ui.tsx';
+import { PlusIcon } from '../components/BrassIcons.tsx';
 import { ProfileDialog } from '../components/ProfileDialog.tsx';
+import { PlayerIdentitySection } from './Settings.tsx';
 
 export function Profiles() {
   const t = useT();
@@ -35,9 +37,11 @@ export function Profiles() {
           </li>
         ))}
       </ul>
+      <PlayerIdentitySection />
       <div className="bottom-actions">
         <button type="button" className="btn primary block" onClick={() => setEditing(null)}>
-          + {t('profiles.new')}
+          <PlusIcon size={18} />
+          {t('profiles.new')}
         </button>
       </div>
       {editing !== undefined && <ProfileDialog profile={editing} onClose={() => setEditing(undefined)} />}

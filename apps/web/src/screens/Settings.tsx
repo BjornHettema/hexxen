@@ -1,9 +1,151 @@
+import { useEffect, useState } from 'react';
 import { useApp } from '../store/app.ts';
 import { useData } from '../store/data.ts';
 import { useT } from '../i18n/index.ts';
-import { useState } from 'react';
 import { Segmented, Switch, TopBar } from '../components/ui.tsx';
+import { CheckIcon, CopyIcon, LinkIcon } from '../components/BrassIcons.tsx';
 import { browserName, canHaptic, haptic } from '../lib/haptics.ts';
+import {
+  claimPlayerIdentity,
+  ensurePlayerIdentity,
+  getPlayerIdentity,
+  type PlayerIdentity,
+} from '../lib/playerIdentity.ts';
+
+export function PlayerIdentitySection() {
+  const t = useT();
+  const profiles = useData((s) => s.profiles);
+  const [identity, setIdentity] = useState<PlayerIdentity | null>(null);
+  const [copied, setCopied] = useState(false);
+  const [claimCode, setClaimCode] = useState('');
+  const [claiming, setClaiming] = useState(false);
+  const [claimStatus, setClaimStatus] = useState<{ ok: boolean; message: string } | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      const existing = await getPlayerIdentity();
+      if (active && existing) setIdentity(existing);
+      if (!existing?.synced) {
+        const ensured = await ensurePlayerIdentity(profiles[0]?.name ?? '').catch(() => null);
+        if (active && ensured) setIdentity(ensured);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [profiles]);
+
+  const copyCode = async () => {
+    const code = identity?.recoveryCode;
+    if (!code) return;
+    try {
+      await navigator.clipboard.writeText(code);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2500);
+    } catch {
+      return;
+    }
+  };
+
+  const submitClaim = async () => {
+    const clean = claimCode.trim().toUpperCase();
+    if (!clean || claiming) return;
+    setClaiming(true);
+    setClaimStatus(null);
+    const res = await claimPlayerIdentity(clean);
+    setClaiming(false);
+    if (res.ok) {
+      setIdentity(res.identity);
+      setClaimCode('');
+      setClaimStatus({ ok: true, message: t('identity.claimSuccess') });
+    } else if (res.error === 'OFFLINE') {
+      setClaimStatus({ ok: false, message: t('online.error.NETWORK') });
+    } else {
+      setClaimStatus({ ok: false, message: t('identity.claimError') });
+    }
+  };
+
+  return (
+    <section className="oak-section" aria-label={t('identity.title')}>
+      <div className="row" style={{ gap: 8 }}>
+        <LinkIcon size={18} />
+        <span className="kicker">{t('identity.title')}</span>
+      </div>
+
+      <div className="well stack">
+        {identity?.recoveryCode ? (
+          <>
+            <span className="muted small">{t('identity.code')}</span>
+            <div className="row" style={{ justifyContent: 'space-between' }}>
+              <strong
+                style={{
+                  fontVariantNumeric: 'tabular-nums',
+                  letterSpacing: '0.08em',
+                  fontSize: '1.2rem',
+                }}
+              >
+                {identity.recoveryCode}
+              </strong>
+              <button
+                type="button"
+                className={copied ? 'btn small ok' : 'btn small'}
+                onClick={() => void copyCode()}
+              >
+                {copied ? <CheckIcon size={16} /> : <CopyIcon size={16} />}
+                {copied ? t('identity.copied') : t('identity.copy')}
+              </button>
+            </div>
+          </>
+        ) : (
+          <p className="muted small" style={{ margin: 0 }}>
+            {t('identity.offlineHint')}
+          </p>
+        )}
+      </div>
+
+      <div className="stack">
+        <label htmlFor="identity-claim-input" className="small muted">
+          {t('identity.claimTitle')}
+        </label>
+        <div className="row">
+          <input
+            id="identity-claim-input"
+            type="text"
+            autoCapitalize="characters"
+            autoComplete="off"
+            spellCheck={false}
+            maxLength={16}
+            placeholder={t('identity.claimPlaceholder')}
+            value={claimCode}
+            onChange={(e) => setClaimCode(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') void submitClaim();
+            }}
+            style={{ flex: 1, minWidth: 0 }}
+          />
+          <button
+            type="button"
+            className="btn small primary"
+            disabled={!claimCode.trim() || claiming}
+            onClick={() => void submitClaim()}
+          >
+            {t('identity.claimButton')}
+          </button>
+        </div>
+        {claimStatus && (
+          <p
+            className={claimStatus.ok ? 'small' : 'error-text small'}
+            role={claimStatus.ok ? 'status' : 'alert'}
+            style={{ margin: 0 }}
+          >
+            {claimStatus.message}
+          </p>
+        )}
+      </div>
+    </section>
+  );
+}
 
 export function SettingsScreen() {
   const t = useT();
@@ -13,6 +155,7 @@ export function SettingsScreen() {
     <main className="screen">
       <TopBar title={t('settings.title')} onBack={back} />
       <SettingsBody />
+      <PlayerIdentitySection />
       <p className="muted small">Hexxen v0.2</p>
     </main>
   );
@@ -24,9 +167,9 @@ export function SettingsBody() {
   const sb = settings.scoreboard;
   return (
     <>
-      <div className="card stack">
+      <section className="oak-section">
         <div className="field">
-          <span>{t('settings.language')}</span>
+          <span className="kicker">{t('settings.language')}</span>
           <Segmented
             label={t('settings.language')}
             value={settings.lang}
@@ -38,7 +181,7 @@ export function SettingsBody() {
           />
         </div>
         <div className="field">
-          <span>{t('settings.quality')}</span>
+          <span className="kicker">{t('settings.quality')}</span>
           <Segmented
             label={t('settings.quality')}
             value={settings.quality}
@@ -50,10 +193,10 @@ export function SettingsBody() {
             ]}
           />
         </div>
-      </div>
-      <div className="card stack">
+      </section>
+      <section className="oak-section">
         <div className="field">
-          <span>{t('settings.select')}</span>
+          <span className="kicker">{t('settings.select')}</span>
           <Segmented
             label={t('settings.select')}
             value={settings.selectMode}
@@ -64,9 +207,9 @@ export function SettingsBody() {
             ]}
           />
         </div>
-      </div>
-      <div className="card stack">
-        <strong>{t('settings.scoreboard')}</strong>
+      </section>
+      <section className="oak-section">
+        <span className="kicker">{t('settings.scoreboard')}</span>
         <Switch label={t('settings.sb.visible')} checked={sb.visible} onChange={(v) => updateSettings({ scoreboard: { ...sb, visible: v } })} />
         {sb.visible && (
           <>
@@ -76,11 +219,11 @@ export function SettingsBody() {
           </>
         )}
         <Switch label={t('settings.sb.throws')} checked={sb.throws} onChange={(v) => updateSettings({ scoreboard: { ...sb, throws: v } })} />
-      </div>
-      <div className="card stack">
+      </section>
+      <section className="oak-section">
         <Switch label={t('settings.sipCounter')} checked={settings.sipCounter} onChange={(sipCounter) => updateSettings({ sipCounter })} />
         <div className="field">
-          <span>{t('settings.water')}</span>
+          <span className="kicker">{t('settings.water')}</span>
           <Segmented
             label={t('settings.water')}
             value={String(settings.waterEvery) as '0' | '3' | '5' | '10'}
@@ -99,7 +242,7 @@ export function SettingsBody() {
           {t('settings.hapticsHint')}
         </p>
         <HapticsTest />
-      </div>
+      </section>
     </>
   );
 }
@@ -117,7 +260,7 @@ function HapticsTest() {
           setResult(`${ok ? t('settings.hapticsSent') : t('settings.hapticsUnsupported')} (${browserName()})`);
         }}
       >
-        📳 {t('settings.hapticsTest')}
+        {t('settings.hapticsTest')}
       </button>
       {result && (
         <p className="muted small" role="status" style={{ margin: 0 }}>
