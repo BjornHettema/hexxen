@@ -51,6 +51,9 @@ export function apply(state: GameState, action: Action): ApplyResult {
     case 'invalidThrow':
       ctx.invalidThrow();
       break;
+    case 'cockedThrow':
+      ctx.cockedThrow(action.cocked);
+      break;
     case 'stop':
       ctx.stop();
       break;
@@ -242,6 +245,29 @@ class Ctx {
     turn.throws.push({ dice: null, score: null, counted: false, heldValue: null });
     this.events.push({ type: 'invalidThrow', round: round.number, playerId: turn.playerId });
     this.drink([turn.playerId], 'incapable', turn.playerId);
+  }
+
+  cockedThrow(cocked: [boolean, boolean]): void {
+    const round = this.round();
+    const turn = round.turn;
+    if (turn.countedThrows >= MAX_COUNTED_THROWS) {
+      throw new EngineError('BAD_STATUS', 'Turn has no throws remaining');
+    }
+    if (
+      !Array.isArray(cocked) ||
+      cocked.length !== 2 ||
+      typeof cocked[0] !== 'boolean' ||
+      typeof cocked[1] !== 'boolean' ||
+      (!cocked[0] && !cocked[1])
+    ) {
+      throw new EngineError('INVALID_DICE', `Invalid cocked flags: ${JSON.stringify(cocked)}`);
+    }
+    this.events.push({
+      type: 'cockedThrow',
+      round: round.number,
+      playerId: turn.playerId,
+      cocked: [cocked[0], cocked[1]],
+    });
   }
 
   stop(): void {

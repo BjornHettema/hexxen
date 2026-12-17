@@ -130,6 +130,72 @@ describe('T6: continuing after 21 is allowed', () => {
   });
 });
 
+describe('T7: crooked die (cockedThrow)', () => {
+  const cocked = (a: boolean, b: boolean): Action => ({ type: 'cockedThrow', cocked: [a, b] });
+
+  it('costs 0 sips and leaves throw count, holdUsed, and state unchanged', () => {
+    const before = replay(AB);
+    const after = replay([...AB, cocked(true, false)]);
+    expect(drinks(after.events)).toHaveLength(0);
+    expect(ofType(after.events, 'cockedThrow')).toEqual([
+      { type: 'cockedThrow', round: 1, playerId: 'A', cocked: [true, false] },
+    ]);
+    expect(after.state).toEqual(before.state);
+    expect(after.state.round?.turn).toMatchObject({
+      playerId: 'A',
+      countedThrows: 0,
+      validThrows: 0,
+      holdUsed: false,
+      lastDice: null,
+      lastScore: null,
+    });
+    expect(after.state.round?.turn.throws).toHaveLength(0);
+  });
+
+  it('accepts second die or both dice cocked', () => {
+    const one = replay([...AB, cocked(false, true)]);
+    expect(ofType(one.events, 'cockedThrow')).toEqual([
+      { type: 'cockedThrow', round: 1, playerId: 'A', cocked: [false, true] },
+    ]);
+    const both = replay([...AB, cocked(true, true)]);
+    expect(ofType(both.events, 'cockedThrow')).toEqual([
+      { type: 'cockedThrow', round: 1, playerId: 'A', cocked: [true, true] },
+    ]);
+  });
+
+  it('rejects [false, false]', () => {
+    expect(errorCode([...AB, cocked(false, false)])).toBe('INVALID_DICE');
+  });
+
+  it('rejects cockedThrow when no round is active or after round ends', () => {
+    expect(errorCode([...players('A', 'B'), cocked(true, false)])).toBe('NO_ROUND');
+    expect(errorCode([...AB, t(2, 1), stop, t(2, 1), stop, cocked(true, false)])).toBe('NO_ROUND');
+  });
+
+  it('does not count as a valid throw for stopping or consume T4 hold', () => {
+    expect(errorCode([...AB, cocked(true, false), stop])).toBe('NO_THROW_YET');
+
+    const { state, events } = replay([...AB, cocked(true, false), t(4, 1), cocked(false, true), t(4, 6, 4)]);
+    expect(drinks(events)).toHaveLength(0);
+    expect(state.round?.turn).toMatchObject({
+      playerId: 'A',
+      countedThrows: 2,
+      validThrows: 2,
+      holdUsed: true,
+      lastDice: [4, 6],
+      lastScore: 64,
+    });
+    expect(state.round?.turn.throws).toHaveLength(2);
+  });
+
+  it('preserves prior throw state when cocked occurs mid-turn', () => {
+    const before = replay([...AB, t(4, 1)]);
+    const after = replay([...AB, t(4, 1), cocked(false, true)]);
+    expect(after.state).toEqual(before.state);
+    expect(drinks(after.events)).toHaveLength(0);
+  });
+});
+
 describe('input validation', () => {
   it('invalid dice', () => {
     expect(errorCode([...AB, { type: 'throw', dice: [7, 1] } as unknown as Action])).toBe('INVALID_DICE');

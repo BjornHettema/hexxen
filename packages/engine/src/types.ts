@@ -74,6 +74,7 @@ export type Action =
   | { type: 'startRound'; starterId?: PlayerId }
   | { type: 'throw'; dice: Dice; heldValue?: DieFace }
   | { type: 'invalidThrow' }
+  | { type: 'cockedThrow'; cocked: [boolean, boolean] }
   | { type: 'stop' }
   | { type: 'skipTurn' }
   | { type: 'quit'; playerId: PlayerId };
@@ -110,6 +111,7 @@ export type GameEvent =
       throwNumber: number;
     }
   | { type: 'invalidThrow'; round: number; playerId: PlayerId }
+  | { type: 'cockedThrow'; round: number; playerId: PlayerId; cocked: [boolean, boolean] }
   | { type: 'freeThrow'; round: number; playerId: PlayerId }
   | { type: 'witchAppointed'; round: number; playerId: PlayerId; previous: PlayerId | null }
   | {

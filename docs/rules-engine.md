@@ -17,7 +17,7 @@ We use the codes (S1, T2, D3 ...) in code comments and tests.
 
 - **T1** At most 3 counted throws per turn. Each player has their own 3 throws (the first player does not set the maximum, unlike in Mexxen).
 - **T2** A **32** does not count toward the limit (free extra throw), also on throw 3. No limit on the number of 32s. Stopping on a 32 is allowed; your score is then 32.
-- **T3** An **invalid throw** (die off the table, tilted die) does not count: the thrower drinks 1 (D6) and throws again.
+- **T3** An **invalid throw** (die off the table, or landing inside a beer glass) does not count: the thrower drinks 1 (D6) and throws again. A crooked/tilted die on the table is handled by **T7**; if off-table and crooked occur on the same roll, `invalidThrow` takes precedence.
 - **T4** **Hold:** once per turn you may leave 1 die from your previous throw in place and throw only the other. Counts as a normal throw. Only possible from the second throw. Does not reset after a 32.
 - **T5** **Stopping:**
   - after the 1st throw on 21: allowed, no penalty;
@@ -25,6 +25,7 @@ We use the codes (S1, T2, D3 ...) in code comments and tests.
   - after throw 2 or 3: free;
   - after the 3rd counted throw the turn is over.
 - **T6** Throwing on after a 21 is allowed (dumb, but allowed).
+- **T7** **Crooked die (`cockedThrow`):** a crooked/tilted die on the table costs **0 sips**, does **not** advance the throw counter (stays at 0/1/2), leaves any flat die fixed on the table, and allows a free rethrow of **only** the crooked die(s) without consuming **T4** Hold. If off-table (`invalidThrow`, +1 sip) and crooked occur on the same roll, `invalidThrow` (T3/D6) takes precedence.
 
 ## Sips
 
@@ -36,7 +37,7 @@ We use the codes (S1, T2, D3 ...) in code comments and tests.
   - all active players toast: everyone drinks 1 sip, the Witch too;
   - there is **no** separate double-sip on top for that 11. So: the new Witch drinks 1, the old Witch drinks only the toast (direct handover), a Witch who throws 11 again drinks 1.
 - **D5** **Double** (22, 33, 44, 55, 66) on any valid throw, by anyone (including the Witch, including via hold, including intermediate throws): the Witch drinks 1 sip, provided the Witch is active this round.
-- **D6** **Incapable:** invalid throw (die off the table, or tilted) = thrower drinks 1 sip. There is no throwing tray: everything on the table is valid.
+- **D6** **Incapable:** invalid throw (die off the table, or landing inside a beer glass) = thrower drinks 1 sip. There is no throwing tray: everything flat on the table is valid. A crooked/tilted die on the table costs 0 sips (**T7**).
 - **D7** Magical effects (D3, D4, D5) apply on **every valid throw**, including intermediate throws, not only on your final score.
 
 ## Witch
