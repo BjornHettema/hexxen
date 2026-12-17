@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <g id="background">
+    <rect width="1024" height="1024" fill="#120d0a"/>
+  </g>
+  <g id="artwork">
+    <circle cx="512" cy="512" r="476" fill="#1e1610"/>
+  </g>
+  <g id="guides" fill="none" font-family="sans-serif" text-anchor="middle">
+    <line x1="16" y1="512" x2="1008" y2="512" stroke="#a89478" stroke-opacity="0.22" stroke-width="1.5"/>
+    <line x1="512" y1="16" x2="512" y2="1008" stroke="#a89478" stroke-opacity="0.22" stroke-width="1.5"/>
+    <circle cx="512" cy="512" r="496" stroke="#a89478" stroke-width="2.5" stroke-dasharray="12 8"/>
+    <circle cx="512" cy="512" r="476" stroke="#b08d57" stroke-width="3.5"/>
+    <circle cx="512" cy="512" r="420" stroke="#c44d3b" stroke-width="2.5" stroke-dasharray="8 8"/>
+    <circle cx="512" cy="512" r="320" stroke="#d4882a" stroke-width="2.5" stroke-dasharray="10 8"/>
+    <text x="512" y="486" fill="#efe3cd" font-size="34" font-weight="700" letter-spacing="1.5">ROUND TABLETOP DECAL TEMPLATE</text>
+    <text x="512" y="528" fill="#a89478" font-size="22">1024 x 1024 px (RGBA WebP, transparent outside rim)</text>
+    <text x="512" y="566" fill="#d4882a" font-size="18">Hide the guides layer before export</text>
+    <text x="512" y="24" fill="#a89478" font-size="16">Outer Bleed: r=496 px (992 px)</text>
+    <text x="512" y="62" fill="#b08d57" font-size="16">Tabletop Rim Edge: r=476 px (952 px)</text>
+    <text x="512" y="116" fill="#c44d3b" font-size="16">Beer Glass &amp; Coaster Ring: r=420 px (840 px)</text>
+    <text x="512" y="216" fill="#d4882a" font-size="16">Center Rolling Safe Zone: r=320 px (640 px)</text>
+  </g>
+</svg>

@@ -7,7 +7,7 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['icon.svg'],
+      includeAssets: ['icon.svg', 'favicon.png', 'apple-touch-icon.png'],
       manifest: {
         name: 'Hexxen',
         short_name: 'Hexxen',
@@ -15,8 +15,8 @@ export default defineConfig({
         lang: 'nl',
         display: 'standalone',
         orientation: 'portrait',
-        background_color: '#120d09',
-        theme_color: '#120d09',
+        background_color: '#120d0a',
+        theme_color: '#120d0a',
         icons: [
           { src: 'icon-192.png', sizes: '192x192', type: 'image/png' },
           { src: 'icon-512.png', sizes: '512x512', type: 'image/png' },
@@ -24,7 +24,7 @@ export default defineConfig({
         ],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,svg,png,wasm}'],
+        globPatterns: ['**/*.{js,css,html,svg,png,webp,woff2,wasm}'],
         maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
       },
     }),
