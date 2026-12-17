@@ -2099,3 +2099,34 @@ dialog:modal {
   color: var(--enamel-moss);
   border-color: var(--enamel-moss);
 }
+
+.scoreboard .sips {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 3px;
+}
+
+.flag-nl-red {
+  fill: #ae1c28;
+}
+
+.flag-nl-white {
+  fill: #ffffff;
+}
+
+.flag-nl-blue {
+  fill: #21468b;
+}
+
+.flag-uk-blue {
+  fill: #012169;
+}
+
+.flag-uk-white-stroke {
+  stroke: #ffffff;
+}
+
+.flag-uk-red-stroke {
+  stroke: #c8102e;
+}

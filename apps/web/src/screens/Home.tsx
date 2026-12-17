@@ -5,6 +5,7 @@ import { useGame } from '../store/game.ts';
 import { useOnline } from '../store/online.ts';
 import { useT } from '../i18n/index.ts';
 import { LangFlags } from '../components/LangFlags.tsx';
+import { RulesBook, SettingsGear, TrophyRecord, UsersGroup } from '../components/BrassIcons.tsx';
 
 export function Home() {
   const t = useT();
@@ -22,7 +23,8 @@ export function Home() {
   };
 
   return (
-    <main className="screen">
+    <main className="screen home-screen">
+      <div className="home-backdrop" aria-hidden="true" />
       <LangFlags />
       <div className="hero">
         <h1>Hexxen</h1>
@@ -47,9 +49,9 @@ export function Home() {
           </button>
         )}
         {!roomCode && (
-          <div className="card stack home-join">
-            <label htmlFor="home-code">
-              <strong>{t('home.joinTitle')}</strong>
+          <section className="well stack home-join">
+            <label htmlFor="home-code" className="kicker">
+              {t('home.joinTitle')}
             </label>
             <div className="row">
               <input
@@ -71,19 +73,24 @@ export function Home() {
                 {t('online.join')}
               </button>
             </div>
-          </div>
+          </section>
         )}
+        <hr className="brass-divider" />
         <div className="home-minor">
           <button type="button" className="btn block" onClick={() => showHistory(null)}>
+            <TrophyRecord size={18} />
             {t('home.history')}
           </button>
           <button type="button" className="btn block" onClick={() => open('profiles')}>
+            <UsersGroup size={18} />
             {t('home.players')}
           </button>
           <button type="button" className="btn block" onClick={() => open('rules')}>
+            <RulesBook size={18} />
             {t('home.rules')}
           </button>
           <button type="button" className="btn block" onClick={() => open('settings')}>
+            <SettingsGear size={18} />
             {t('home.settings')}
           </button>
         </div>

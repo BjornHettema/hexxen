@@ -6,6 +6,7 @@ import { useT } from '../i18n/index.ts';
 import { TopBar } from '../components/ui.tsx';
 import { RoomTableEditor } from '../components/RoomTable.tsx';
 import { ColorPicker, GuestForm } from '../components/GuestForm.tsx';
+import { CloseIcon, LinkIcon } from '../components/BrassIcons.tsx';
 import { playerPresence } from '../game/presence.ts';
 import { errorText } from './OnlineHome.tsx';
 
@@ -22,8 +23,8 @@ function QrCode({ text, label }: { text: string; label: string }) {
   }, [qr]);
   return (
     <svg className="qr" viewBox={`0 0 ${qr.size} ${qr.size}`} role="img" aria-label={label} shapeRendering="crispEdges">
-      <rect width={qr.size} height={qr.size} fill="#fff" />
-      <path d={path} fill="#16110c" />
+      <rect width={qr.size} height={qr.size} fill="var(--ink-cream)" />
+      <path d={path} fill="var(--bg-room)" />
     </svg>
   );
 }
@@ -59,7 +60,7 @@ export function Lobby() {
     return (
       <main className="screen">
         <TopBar title={t('online.lobby')} onBack={backHome} />
-        <div className="card stack">
+        <div className="well stack">
           <p className={error ? 'error-text' : ''} role={error ? 'alert' : 'status'} style={{ margin: 0 }}>
             {error ? errorText(t, error.code, error.message) : t('online.ended')}
           </p>
@@ -90,7 +91,7 @@ export function Lobby() {
       <main className="screen">
         <TopBar title={t('online.lobby')} onBack={exit} />
         {colorTaken ? (
-          <div className="card stack">
+          <div className="well stack">
             <p style={{ margin: 0 }}>{t('online.colorTaken')}</p>
             <ColorPicker taken={error.takenColors ?? []} label={t('profiles.color')} onPick={(c) => retryColor(c)} />
           </div>
@@ -141,23 +142,24 @@ export function Lobby() {
         </p>
       )}
 
-      <div className="card lobby-code">
+      <section className="well lobby-code">
         <figure className="qr-figure">
           <QrCode text={link} label={t('online.scan')} />
           <figcaption aria-hidden="true">{t('online.scan')}</figcaption>
         </figure>
         <div className="stack" style={{ alignItems: 'center' }}>
-          <span className="muted small">{t('online.codeLabel')}</span>
+          <span className="kicker">{t('online.codeLabel')}</span>
           <strong className="room-code" aria-label={snapshot.code.split('').join(' ')}>
             {snapshot.code}
           </strong>
           <button type="button" className="btn small" onClick={share}>
-            🔗 {copied ? t('online.copied') : t('online.share')}
+            <LinkIcon size={16} />
+            {copied ? t('online.copied') : t('online.share')}
           </button>
         </div>
-      </div>
+      </section>
 
-      <div className="card stack">
+      <section className="oak-section">
         <strong>{t('online.players', { n: active.length })}</strong>
         <ul className="lobby-players">
           {active.map((p) => {
@@ -191,7 +193,7 @@ export function Lobby() {
                       if (confirm(t('online.kickConfirm', { name: p.name }))) send({ t: 'removePlayer', playerId: p.id });
                     }}
                   >
-                    ✕
+                    <CloseIcon size={16} />
                   </button>
                 )}
               </li>
@@ -204,12 +206,12 @@ export function Lobby() {
             {errorText(t, error.code, error.message)}
           </p>
         )}
-      </div>
+      </section>
 
-      <div className="card stack">
+      <section className="oak-section">
         <strong>{t('online.table')}</strong>
         <RoomTableEditor snapshot={snapshot} editable={isHost} />
-      </div>
+      </section>
 
       <div className="bottom-actions">
         {isHost ? (

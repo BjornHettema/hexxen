@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { rankValue, type GameState } from '@hexxen/engine';
 import type { ScoreboardSettings } from '../lib/types.ts';
 import { useT } from '../i18n/index.ts';
+import { SipsTankard, WitchSigil } from '../components/BrassIcons.tsx';
 import type { PlayerLook } from './players.ts';
 
 export function Scoreboard({
@@ -52,15 +53,18 @@ export function Scoreboard({
           return (
             <li key={id} className={rowClass}>
               <span className="turn-mark" aria-hidden="true">
-                {id === current ? '▶' : ''}
+                {id === current ? (
+                  <svg width="8" height="8" viewBox="0 0 8 8" aria-hidden="true">
+                    <polygon points="1,1 7,4 1,7" fill="currentColor" />
+                  </svg>
+                ) : null}
               </span>
-              <span className="dot" style={{ background: p?.color ?? '#999' }} aria-hidden="true" />
+              <span className="dot" style={{ background: p?.color ?? 'var(--ink-tan)' }} aria-hidden="true" />
               <span>
                 {p?.name ?? id}
                 {sb.witch && isWitch && (
-                  <span title={t('game.witch')} aria-label={t('game.witch')}>
-                    {' '}
-                    🧙
+                  <span title={t('game.witch')} aria-label={t('game.witch')} style={{ marginLeft: 5, color: 'var(--enamel-plum)' }}>
+                    <WitchSigil size={15} />
                   </span>
                 )}
                 {pState && (
@@ -73,7 +77,14 @@ export function Scoreboard({
               <span className={`score ${sb.scores && done && results.get(id) === 21 ? 'mex' : ''}`}>
                 {sb.scores ? (done ? results.get(id) : id === current ? '…' : '') : ''}
               </span>
-              <span className="sips">{sb.sips && showSips ? `🍺${sips[id] ?? 0}` : ''}</span>
+              <span className="sips">
+                {sb.sips && showSips ? (
+                  <>
+                    <SipsTankard size={13} />
+                    <span>{sips[id] ?? 0}</span>
+                  </>
+                ) : null}
+              </span>
             </li>
           );
         })}
@@ -81,12 +92,19 @@ export function Scoreboard({
           gone.map((id) => (
             <li key={id} className="gone">
               <span className="turn-mark" aria-hidden="true" />
-              <span className="dot" style={{ background: players[id]?.color ?? '#999' }} aria-hidden="true" />
+              <span className="dot" style={{ background: players[id]?.color ?? 'var(--ink-tan)' }} aria-hidden="true" />
               <span>
                 {players[id]?.name ?? id} <span className="muted small">· {t('game.sbLeft')}</span>
               </span>
               <span className="score" />
-              <span className="sips">{sb.sips && showSips ? `🍺${sips[id] ?? 0}` : ''}</span>
+              <span className="sips">
+                {sb.sips && showSips ? (
+                  <>
+                    <SipsTankard size={13} />
+                    <span>{sips[id] ?? 0}</span>
+                  </>
+                ) : null}
+              </span>
             </li>
           ))}
       </ol>
@@ -100,7 +118,7 @@ export function Scoreboard({
           <span className="muted">{t('game.sbLowest')}</span>
           {lowest.map((r) => (
             <span key={r.playerId} className="sb-lowest-who">
-              <span className="dot" aria-hidden="true" style={{ background: players[r.playerId]?.color ?? '#999' }} />
+              <span className="dot" aria-hidden="true" style={{ background: players[r.playerId]?.color ?? 'var(--ink-tan)' }} />
               {players[r.playerId]?.name ?? r.playerId}
             </span>
           ))}

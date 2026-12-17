@@ -6,6 +6,7 @@ import { useGame } from '../store/game.ts';
 import { useT } from '../i18n/index.ts';
 import { DirectionSwitch, Segmented, TopBar } from '../components/ui.tsx';
 import { TableEditor } from '../components/TableEditor.tsx';
+import { CheckIcon, PlusIcon } from '../components/BrassIcons.tsx';
 import { LIMITS, fillSeats } from '../lib/table.ts';
 import { uid } from '../lib/random.ts';
 
@@ -152,7 +153,7 @@ export function SetupTable() {
             aria-label={justSaved ? t('setup.table.savedOk') : t('setup.table.saveTitle')}
             onClick={() => setSaving(true)}
           >
-            {justSaved ? <span aria-hidden="true">✓</span> : <SaveIcon />}
+            {justSaved ? <CheckIcon size={18} /> : <SaveIcon />}
           </button>
         }
       />
@@ -160,7 +161,7 @@ export function SetupTable() {
       <span className="sr-only" role="status">
         {justSaved ? t('setup.table.savedOk') : ''}
       </span>
-      <p className="muted small" style={{ margin: 0 }}>
+      <p className="kicker" style={{ margin: 0 }}>
         {t('setup.step', { n: 2 })}
       </p>
 
@@ -174,14 +175,15 @@ export function SetupTable() {
                 type="button"
                 className="btn small"
                 aria-pressed={table.id === x.id}
-                style={table.id === x.id ? { borderColor: 'var(--gold)' } : undefined}
+                style={table.id === x.id ? { borderColor: 'var(--enamel-amber)' } : undefined}
                 onClick={() => pickSaved(x)}
               >
                 {x.name}
               </button>
             ))}
             <button type="button" className="btn small" aria-pressed={!isSaved} onClick={pickNew}>
-              + {t('setup.table.new')}
+              <PlusIcon size={16} />
+              {t('setup.table.new')}
             </button>
           </div>
         </div>

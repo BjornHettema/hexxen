@@ -1,4 +1,5 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
+import { AlertMark } from './BrassIcons.tsx';
 
 export function ConfirmSheet({
   title,
@@ -13,7 +14,7 @@ export function ConfirmSheet({
   body: string;
   confirmLabel: string;
   cancelLabel: string;
-  icon?: string;
+  icon?: ReactNode;
   onConfirm: () => void;
   onCancel: () => void;
 }) {
@@ -31,9 +32,10 @@ export function ConfirmSheet({
   return (
     <div className="confirm-sheet" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-body">
       <div className="confirm-card">
+        <div className="sheet-handle" aria-hidden="true" />
         {icon && (
           <div className="confirm-icon" aria-hidden="true">
-            {icon}
+            {typeof icon === 'string' ? <AlertMark size={30} /> : icon}
           </div>
         )}
         <h2 id="confirm-title">{title}</h2>

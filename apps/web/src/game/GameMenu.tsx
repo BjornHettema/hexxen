@@ -3,6 +3,16 @@ import { useT } from '../i18n/index.ts';
 import { useData } from '../store/data.ts';
 import { SettingsBody } from '../screens/Settings.tsx';
 import { RulesBody } from '../screens/Rules.tsx';
+import { ArrowBackIcon, CloseIcon, RulesBook, SettingsGear } from '../components/BrassIcons.tsx';
+
+function UndoIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="brass-icon">
+      <path d="M9 14L4 9l5-5" />
+      <path d="M20 20v-7a4 4 0 0 0-4-4H4" />
+    </svg>
+  );
+}
 
 export function GameMenu({
   open,
@@ -41,22 +51,24 @@ export function GameMenu({
       <div className="row" style={{ marginBottom: 12 }}>
         {view !== 'main' && (
           <button type="button" className="icon-btn" aria-label={t('common.back')} onClick={() => setView('main')}>
-            ←
+            <ArrowBackIcon size={18} />
           </button>
         )}
         <h1 id="menu-title" style={{ fontSize: '1.4rem', margin: 0, flex: 1 }}>
           {view === 'rules' ? t('rules.title') : view === 'settings' ? t('settings.title') : t('game.menu')}
         </h1>
         <button type="button" className="icon-btn" aria-label={t('common.close')} onClick={onClose}>
-          ✕
+          <CloseIcon size={18} />
         </button>
       </div>
       {view === 'main' && (
         <div className="menu-list">
           <button type="button" className="btn block" onClick={() => setView('rules')}>
+            <RulesBook size={18} />
             {t('home.rules')}
           </button>
           <button type="button" className="btn block" onClick={() => setView('settings')}>
+            <SettingsGear size={18} />
             {t('home.settings')}
           </button>
           {showUndo && (
@@ -69,7 +81,8 @@ export function GameMenu({
                 onClose();
               }}
             >
-              ↶ {t('game.undo')}
+              <UndoIcon />
+              {t('game.undo')}
             </button>
           )}
           {extra}

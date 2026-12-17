@@ -4,9 +4,9 @@ import { useData } from '../store/data.ts';
 function FlagNl() {
   return (
     <svg viewBox="0 0 9 6" aria-hidden="true">
-      <rect width="9" height="2" fill="#ae1c28" />
-      <rect y="2" width="9" height="2" fill="#fff" />
-      <rect y="4" width="9" height="2" fill="#21468b" />
+      <rect width="9" height="2" className="flag-nl-red" />
+      <rect y="2" width="9" height="2" className="flag-nl-white" />
+      <rect y="4" width="9" height="2" className="flag-nl-blue" />
     </svg>
   );
 }
@@ -22,11 +22,11 @@ function FlagUk() {
         <path d="M30,15 h30 v15 z v15 h-30 z h-30 v-15 z v-15 h30 z" />
       </clipPath>
       <g clipPath={`url(#${id}s)`}>
-        <path d="M0,0 v30 h60 v-30 z" fill="#012169" />
-        <path d="M0,0 L60,30 M60,0 L0,30" stroke="#fff" strokeWidth="6" />
-        <path d="M0,0 L60,30 M60,0 L0,30" clipPath={`url(#${id}t)`} stroke="#c8102e" strokeWidth="4" />
-        <path d="M30,0 v30 M0,15 h60" stroke="#fff" strokeWidth="10" />
-        <path d="M30,0 v30 M0,15 h60" stroke="#c8102e" strokeWidth="6" />
+        <path d="M0,0 v30 h60 v-30 z" className="flag-uk-blue" />
+        <path d="M0,0 L60,30 M60,0 L0,30" className="flag-uk-white-stroke" strokeWidth="6" />
+        <path d="M0,0 L60,30 M60,0 L0,30" clipPath={`url(#${id}t)`} className="flag-uk-red-stroke" strokeWidth="4" />
+        <path d="M30,0 v30 M0,15 h60" className="flag-uk-white-stroke" strokeWidth="10" />
+        <path d="M30,0 v30 M0,15 h60" className="flag-uk-red-stroke" strokeWidth="6" />
       </g>
     </svg>
   );

@@ -5,7 +5,7 @@ import { joinNames, reasonKey, useT } from '../i18n/index.ts';
 import { useData } from '../store/data.ts';
 import { arrowAngle } from './direction.ts';
 import type { PlayerLook } from './players.ts';
-import { WitchArt } from './WitchArt.tsx';
+import { AlertMark, SipsTankard } from '../components/BrassIcons.tsx';
 import { cluck, drinkTune, drip, party, witchy } from '../lib/sound.ts';
 
 export type Toast =
@@ -24,6 +24,17 @@ export interface Big {
   waitFor?: string[];
 }
 
+const PLAQUE_SRC: Record<Big['kind'], string> = {
+  witch: '/art/plaque-01-witch.webp',
+  witchDouble: '/art/plaque-01-witch.webp',
+  coward: '/art/plaque-02-coward.webp',
+  thirtyOne: '/art/plaque-03-thirtyone.webp',
+  clumsy: '/art/plaque-04-clumsy.webp',
+  lowest: '/art/plaque-05-lowest.webp',
+  everyone: '/art/plaque-05-lowest.webp',
+  water: '/art/plaque-06-water.webp',
+};
+
 interface Ctx {
   table: TableConfig;
   viewerId: string;
@@ -31,14 +42,14 @@ interface Ctx {
 }
 
 function Who({ ctx, target }: { ctx: Ctx; target: string }) {
-  return <span className="arrow who" aria-hidden="true" style={{ background: ctx.players[target]?.color ?? 'var(--gold)' }} />;
+  return <span className="arrow who" aria-hidden="true" style={{ background: ctx.players[target]?.color ?? 'var(--enamel-amber)' }} />;
 }
 
 export function EdgeGlows({ ids, ctx }: { ids: string[]; ctx: Ctx }) {
   return (
     <div className="edge-glows" aria-hidden="true">
       {ids.map((id) => {
-        const color = ctx.players[id]?.color ?? '#e0b04b';
+        const color = ctx.players[id]?.color ?? 'var(--enamel-amber-hi)';
         if (id === ctx.viewerId) {
           return <div key={id} className="edge-glow self" style={{ '--glow': color } as React.CSSProperties} />;
         }
@@ -58,7 +69,9 @@ export function Toasts({ toasts, ctx }: { toasts: Toast[]; ctx: Ctx }) {
         if (toast.kind === 'text') {
           return (
             <div key={toast.id} className="toast">
-              <span className="arrow">!</span>
+              <span className="toast-icon" aria-hidden="true">
+                <AlertMark size={18} />
+              </span>
               <span>{toast.text}</span>
             </div>
           );
@@ -68,7 +81,13 @@ export function Toasts({ toasts, ctx }: { toasts: Toast[]; ctx: Ctx }) {
         const who = t(names.length > 1 ? 'drink.drinkPlural' : 'drink.drinks', { names: joinNames(lang, names) });
         return (
           <div key={toast.id} className={`toast ${toast.reason === 'witchDouble' ? 'witch' : ''}`}>
-            {toast.ids.length === 1 ? <Who ctx={ctx} target={toast.ids[0]!} /> : <span className="arrow">🍺</span>}
+            {toast.ids.length === 1 ? (
+              <Who ctx={ctx} target={toast.ids[0]!} />
+            ) : (
+              <span className="toast-icon" aria-hidden="true">
+                <SipsTankard size={18} />
+              </span>
+            )}
             <span>
               <strong>{label}</strong> · {who}
             </span>
@@ -156,35 +175,10 @@ export function BigMoment({ big, ctx, onDone }: { big: Big; ctx: Ctx; onDone: ()
   return (
     <div className={`big-moment ${big.kind}`} role="alertdialog" aria-labelledby={`big-${big.id}`}>
       <div className="big-content">
-        {big.kind === 'witch' || big.kind === 'witchDouble' ? (
-          <div className="burst">
-            <WitchArt size={210} />
-          </div>
-        ) : big.kind === 'everyone' ? (
-          <div className="burst" aria-hidden="true">
-            🍻
-          </div>
-        ) : big.kind === 'clumsy' ? (
-          <div className="burst" aria-hidden="true">
-            🙈
-          </div>
-        ) : big.kind === 'water' ? (
-          <div className="burst" aria-hidden="true">
-            💧
-          </div>
-        ) : big.kind === 'coward' ? (
-          <div className="burst" aria-hidden="true">
-            🐔
-          </div>
-        ) : big.kind === 'thirtyOne' ? (
-          <div className="burst thirty-one" aria-hidden="true">
-            31
-          </div>
-        ) : (
-          <div className="burst" aria-hidden="true">
-            🍺
-          </div>
-        )}
+        <div className="plaque-wrap" aria-hidden="true">
+          <div className="plaque-aura" />
+          <img className="plaque-img" src={PLAQUE_SRC[big.kind]} alt="" width={210} height={210} decoding="async" />
+        </div>
         <h2 id={`big-${big.id}`}>{title}</h2>
         <p>{sub}</p>
         <div className="big-actions">

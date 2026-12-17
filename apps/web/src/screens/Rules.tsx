@@ -19,15 +19,17 @@ export function Rules() {
 export function RulesBody({ lang }: { lang: 'nl' | 'en' }) {
   const doc = RULES[lang];
   return (
-    <article className="rules">
-      <p>
+    <article className="rules stack">
+      <p className="well" style={{ margin: 0 }}>
         <em>{doc.intro}</em>
       </p>
       {doc.sections.map((s) => (
-        <section key={s.heading}>
+        <section key={s.heading} className="oak-section">
           <h2>{s.heading}</h2>
           {s.paragraphs?.map((p) => (
-            <p key={p}>{p}</p>
+            <p key={p} style={{ margin: 0 }}>
+              {p}
+            </p>
           ))}
           {s.items && (
             <ul>

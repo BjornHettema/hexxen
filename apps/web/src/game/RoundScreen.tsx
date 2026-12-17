@@ -1,5 +1,6 @@
 import { sipsByPlayer, type GameEvent, type GameState } from '@hexxen/engine';
 import { useT } from '../i18n/index.ts';
+import { CowardMark, SipsTankard } from '../components/BrassIcons.tsx';
 import type { PlayerLook } from './players.ts';
 
 type RoundEnded = Extract<GameEvent, { type: 'roundEnded' }>;
@@ -34,12 +35,24 @@ export function RoundScreen({
   const starterState = starter ? presence?.[starter] : undefined;
   const shownRound = lastRound ?? (state.round ? null : ([...events].reverse().find((e): e is RoundEnded => e.type === 'roundEnded') ?? null));
   const roundSips = shownRound ? sipsByPlayer(events.filter((e) => e.type === 'drink' && e.round === shownRound.round)) : {};
+  const has21 = !!shownRound?.results.some((r) => r.score === 21);
 
   return (
     <section className="round-screen" aria-labelledby="round-title">
+      {has21 && (
+        <img
+          className="plaque-badge-21"
+          src="/art/plaque-07-twentyone.webp"
+          alt=""
+          width={72}
+          height={72}
+          aria-hidden="true"
+          decoding="async"
+        />
+      )}
       <h1 id="round-title">{shownRound ? t('game.roundOver', { n: shownRound.round }) : t('game.round', { n: nextNo })}</h1>
       {shownRound && (
-        <div className="card">
+        <div className="well">
           <table className="summary-table">
             <tbody>
               {shownRound.results.map((r) => {
@@ -54,7 +67,11 @@ export function RoundScreen({
                         style={{ background: players[r.playerId]?.color, display: 'inline-block', marginRight: 8 }}
                       />
                       {players[r.playerId]?.name}
-                      {r.coward ? ' 🐔' : ''}
+                      {r.coward && (
+                        <span style={{ marginLeft: 6, color: 'var(--enamel-rust)' }} aria-hidden="true">
+                          <CowardMark size={15} />
+                        </span>
+                      )}
                       {lowest ? ` · ${t('game.lowest')}` : ''}
                       {pState && (
                         <span className={`presence-tag ${pState}`}>
@@ -65,7 +82,14 @@ export function RoundScreen({
                     </td>
                     {showSips && (
                       <td className="num muted" title={t('game.roundSips')}>
-                        {roundSips[r.playerId] ? `+${roundSips[r.playerId]} 🍺` : ''}
+                        {roundSips[r.playerId] ? (
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                            +{roundSips[r.playerId]}
+                            <SipsTankard size={14} />
+                          </span>
+                        ) : (
+                          ''
+                        )}
                       </td>
                     )}
                     <td className="num">{r.score === 21 ? <span className="mex">21</span> : r.score}</td>

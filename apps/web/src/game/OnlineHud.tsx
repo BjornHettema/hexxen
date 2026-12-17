@@ -4,7 +4,27 @@ import { useApp } from '../store/app.ts';
 import { useT } from '../i18n/index.ts';
 import { RoomTableEditor } from '../components/RoomTable.tsx';
 import { GuestForm } from '../components/GuestForm.tsx';
+import { CameraSeatIcon, CloseIcon, TableTopIcon } from '../components/BrassIcons.tsx';
 import type { GameSource } from './source.ts';
+
+function MenuLinesIcon() {
+  return (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" aria-hidden="true" className="brass-icon">
+      <line x1="4" y1="7" x2="20" y2="7" />
+      <line x1="4" y1="12" x2="20" y2="12" />
+      <line x1="4" y1="17" x2="20" y2="17" />
+    </svg>
+  );
+}
+
+function SkipIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="brass-icon">
+      <polygon points="5,5 15,12 5,19" fill="var(--brass)" fillOpacity="0.18" />
+      <line x1="19" y1="5" x2="19" y2="19" />
+    </svg>
+  );
+}
 
 export function OnlineHud({ src, onMenu, loading = false }: { src: GameSource; onMenu: () => void; loading?: boolean }) {
   const t = useT();
@@ -51,18 +71,19 @@ export function OnlineHud({ src, onMenu, loading = false }: { src: GameSource; o
           <span />
           <div className="hud-right">
             <button type="button" className="icon-btn" aria-label={t('game.menu')} onClick={onMenu}>
-              ☰
+              <MenuLinesIcon />
             </button>
           </div>
         </div>
       )}
       {pending.length > 0 && !ended && (
         <button type="button" className="btn small pending-banner" onClick={() => setTableOpen(true)}>
-          🪑 {t('online.placeChair')}
+          <CameraSeatIcon size={18} />
+          {t('online.placeChair')}
         </button>
       )}
       {(kicked || ended || missing) && (
-        <section className="pass-screen room-over" style={{ '--player': 'var(--gold)' } as React.CSSProperties} aria-labelledby="online-over">
+        <section className="pass-screen room-over" style={{ '--player': 'var(--enamel-amber)' } as React.CSSProperties} aria-labelledby="online-over">
           <h1 id="online-over" className="name" style={{ fontSize: '2rem' }}>
             {kicked ? t('online.kicked') : missing ? t('online.error.NOT_FOUND') : t('online.ended')}
           </h1>
@@ -109,7 +130,7 @@ export function TableDialog({ open, onClose }: { open: boolean; onClose: () => v
           {t('online.table')}
         </h1>
         <button type="button" className="icon-btn" aria-label={t('common.close')} onClick={onClose}>
-          ✕
+          <CloseIcon size={18} />
         </button>
       </div>
       {open && snapshot && <RoomTableEditor snapshot={snapshot} editable />}
@@ -156,17 +177,19 @@ export function OnlineMenuItems({ src, onDone }: { src: GameSource; onDone: () =
             onDone();
           }}
         >
-          ⏭ {t('online.skip', { name: src.players[current]?.name ?? '' })}
+          <SkipIcon />
+          {t('online.skip', { name: src.players[current]?.name ?? '' })}
         </button>
       )}
       {src.isHost && (
         <button type="button" className="btn block" onClick={() => setTableOpen(true)}>
-          🪑 {t('online.table')}
+          <TableTopIcon size={18} />
+          {t('online.table')}
         </button>
       )}
       <GuestForm />
       {others.length > 0 && (
-        <div className="card stack" style={{ padding: 10 }}>
+        <div className="well stack" style={{ padding: 10 }}>
           {others.map((p) => {
             const pState = src.presence?.[p.id];
             return (
@@ -181,17 +204,17 @@ export function OnlineMenuItems({ src, onDone }: { src: GameSource; onDone: () =
                     </span>
                   )}
                 </span>
-              <button
-                type="button"
-                className="btn small danger"
-                aria-label={t('online.kick', { name: p.name })}
-                onClick={() => {
-                  if (confirm(t('online.kickConfirm', { name: p.name }))) send({ t: 'removePlayer', playerId: p.id });
-                }}
-              >
-                ✕
-              </button>
-            </div>
+                <button
+                  type="button"
+                  className="btn small danger"
+                  aria-label={t('online.kick', { name: p.name })}
+                  onClick={() => {
+                    if (confirm(t('online.kickConfirm', { name: p.name }))) send({ t: 'removePlayer', playerId: p.id });
+                  }}
+                >
+                  <CloseIcon size={16} />
+                </button>
+              </div>
             );
           })}
         </div>

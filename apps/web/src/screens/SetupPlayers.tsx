@@ -6,6 +6,7 @@ import { useGame } from '../store/game.ts';
 import { joinNames, useT } from '../i18n/index.ts';
 import { DieSvg, TopBar } from '../components/ui.tsx';
 import { ProfileDialog } from '../components/ProfileDialog.tsx';
+import { CheckIcon, GamesDice, PlusIcon } from '../components/BrassIcons.tsx';
 import { fillSeats } from '../lib/table.ts';
 
 export function SetupPlayers() {
@@ -41,14 +42,17 @@ export function SetupPlayers() {
   return (
     <main className="screen">
       <TopBar title={t('setup.players.title')} onBack={() => go('play')} />
-      <p className="muted small" style={{ margin: 0 }}>
+      <p className="kicker" style={{ margin: 0 }}>
         {t('setup.step', { n: 1 })}
       </p>
 
       {canQuick && lastTable && (
-        <button type="button" className="card btn block" style={{ textAlign: 'left', display: 'block' }} onClick={quickStart}>
-          <strong>⚡ {t('setup.same')}</strong>
-          <div className="muted small">
+        <button type="button" className="btn block well" style={{ textAlign: 'left', display: 'block' }} onClick={quickStart}>
+          <div className="row" style={{ gap: 8 }}>
+            <GamesDice size={18} />
+            <strong>{t('setup.same')}</strong>
+          </div>
+          <div className="muted small" style={{ marginTop: 4 }}>
             {t('setup.sameHint', {
               players: joinNames(settings.lang, lastPlayers.map((p) => p.name)),
               table: lastTable.name,
@@ -78,8 +82,8 @@ export function SetupPlayers() {
                 <span className="dot" style={{ background: p.color }} aria-hidden="true" />
                 <span className="grow">{p.name}</span>
                 <DieSvg value={3} style={p.diceStyle} pips={p.pipStyle} size={30} />
-                <span aria-hidden="true" style={{ width: 24, textAlign: 'center' }}>
-                  {on ? '✔' : ''}
+                <span aria-hidden="true" style={{ width: 24, display: 'grid', placeItems: 'center', color: 'var(--enamel-amber-hi)' }}>
+                  {on ? <CheckIcon size={18} /> : null}
                 </span>
               </div>
             </li>
@@ -88,11 +92,12 @@ export function SetupPlayers() {
       </ul>
 
       <button type="button" className="btn block" onClick={() => setEditing(null)}>
-        + {t('profiles.new')}
+        <PlusIcon size={18} />
+        {t('profiles.new')}
       </button>
 
       {sameColor.length > 0 && (
-        <p className="muted small" role="status" style={{ margin: 0, color: 'var(--gold-2)' }}>
+        <p className="muted small" role="status" style={{ margin: 0, color: 'var(--enamel-amber-hi)' }}>
           {t('setup.players.sameColor', { names: joinNames(settings.lang, sameColor) })}
         </p>
       )}
