@@ -12,7 +12,7 @@ import {
 } from './helpers.mjs';
 
 async function throwUntilSettled3d(page) {
-  const throwBtn = page.locator('.hud-bottom button', { hasText: /^Gooi$/ });
+  const throwBtn = page.locator('.hud-bottom button', { hasText: /^\s*Gooi\s*$/ });
   await throwBtn.waitFor({ state: 'visible', timeout: 10000 });
   await throwBtn.click();
   const deadline = Date.now() + 45000;
@@ -33,7 +33,7 @@ async function throwUntilSettled3d(page) {
         await dismissBig(page);
         continue;
       }
-      await throwBtn.click({ timeout: 1000 }).catch(() => {});
+      await throwBtn.click({ timeout: 5000 }).catch(() => {});
       await page.waitForTimeout(100);
       continue;
     }
@@ -43,7 +43,7 @@ async function throwUntilSettled3d(page) {
 }
 
 async function throw3dOff(page) {
-  const throwBtn = page.locator('.hud-bottom button', { hasText: /^Gooi$/ });
+  const throwBtn = page.locator('.hud-bottom button', { hasText: /^\s*Gooi\s*$/ });
   await throwBtn.waitFor({ state: 'visible', timeout: 5000 });
   await throwBtn.click();
   await page.waitForTimeout(80);

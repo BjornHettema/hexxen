@@ -160,7 +160,7 @@ async function runM6Table(baseUrl) {
     await riggedPage.getByRole('button', { name: 'Verder spelen' }).click();
     await riggedPage.locator('.pass-screen button.primary').click();
 
-    await riggedPage.locator('.hud-bottom button', { hasText: /^Gooi$/ }).click();
+    await riggedPage.locator('.hud-bottom button', { hasText: /^\s*Gooi\s*$/ }).click();
     await riggedPage.locator('.hud-bottom .result').waitFor({ state: 'visible', timeout: 5000 });
     const score1 = (await riggedPage.locator('.hud-bottom .result').textContent())?.trim();
     assert(score1 === '64', `Expected 64 after throw-1 cocked rethrow, got ${score1}`);
@@ -173,7 +173,7 @@ async function runM6Table(baseUrl) {
 
     await riggedPage.locator('button.die-chip').first().click();
     await riggedPage.getByRole('button', { name: 'Gooi 1 opnieuw' }).click();
-    await riggedPage.locator('.hud-bottom button', { hasText: /^Gooi$/ }).click();
+    await riggedPage.locator('.hud-bottom button', { hasText: /^\s*Gooi\s*$/ }).click();
 
     const hintAfterHold = await riggedPage.locator('.hud-bottom .hint.small').textContent();
     assert(
@@ -182,7 +182,7 @@ async function runM6Table(baseUrl) {
     );
 
     await riggedPage.getByRole('button', { name: 'Gooi beide opnieuw' }).click();
-    await riggedPage.locator('.hud-bottom button', { hasText: /^Gooi$/ }).click();
+    await riggedPage.locator('.hud-bottom button', { hasText: /^\s*Gooi\s*$/ }).click();
     await riggedPage.locator('.turn-done-pop .plaque-badge-21').waitFor({ state: 'visible', timeout: 5000 });
 
     assertNoPageErrors(riggedPage);

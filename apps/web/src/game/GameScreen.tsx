@@ -530,7 +530,8 @@ export function GameScreen({ src }: { src: GameSource }) {
               className={`btn block ${quality === 'off' ? 'primary big' : ''}`}
               onClick={() => throwDice(0.3 + Math.random() * 0.4, (Math.random() - 0.5) * 0.4, null)}
             >
-              <GamesDice size={18} /> {t('game.throw')}
+              <GamesDice size={18} />
+              <span>{t('game.throw')}</span>
             </button>
           </>
         )}

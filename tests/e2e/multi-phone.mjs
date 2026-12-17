@@ -20,10 +20,10 @@ async function detectActiveThrower(hostPage, joinPage) {
       const passBtn = activePage.locator('.pass-screen button.primary');
       if (await passBtn.isVisible().catch(() => false)) {
         await passBtn.click();
-        await activePage.locator('.hud-bottom button', { hasText: /^Gooi$/ }).waitFor({ state: 'visible', timeout: 5000 });
+        await activePage.locator('.hud-bottom button', { hasText: /^\s*Gooi\s*$/ }).waitFor({ state: 'visible', timeout: 5000 });
         return { activePage, otherPage };
       }
-      const throwBtn = activePage.locator('.hud-bottom button', { hasText: /^Gooi$/ });
+      const throwBtn = activePage.locator('.hud-bottom button', { hasText: /^\s*Gooi\s*$/ });
       if (await throwBtn.isVisible().catch(() => false)) {
         return { activePage, otherPage };
       }
@@ -78,7 +78,7 @@ async function runMultiPhone(baseUrl) {
     await hostPage.getByRole('button', { name: 'Start het spel' }).click();
 
     const turn1 = await detectActiveThrower(hostPage, joinPage);
-    await turn1.activePage.locator('.hud-bottom button', { hasText: /^Gooi$/ }).click();
+    await turn1.activePage.locator('.hud-bottom button', { hasText: /^\s*Gooi\s*$/ }).click();
 
     const waitNotice = turn1.otherPage.locator('.big-moment .big-wait');
     await waitNotice.waitFor({ state: 'visible', timeout: 5000 });
@@ -96,14 +96,14 @@ async function runMultiPhone(baseUrl) {
     assert(Date.now() - dismissedAt < 2000, 'Expected dismiss relay to close .big-moment within 2s');
 
     await turn1.activePage.getByRole('button', { name: 'Gooi beide opnieuw' }).click();
-    await turn1.activePage.locator('.hud-bottom button', { hasText: /^Gooi$/ }).click();
+    await turn1.activePage.locator('.hud-bottom button', { hasText: /^\s*Gooi\s*$/ }).click();
     await turn1.activePage.locator('button.pass-btn').click();
 
     const turn2 = await detectActiveThrower(hostPage, joinPage);
     await turn2.otherPage.locator('.watch-card').waitFor({ state: 'visible', timeout: 5000 });
     assert(!(await turn2.otherPage.locator('.watch-card .watch-result').isVisible().catch(() => false)), 'Expected no watch result before throw');
 
-    await turn2.activePage.locator('.hud-bottom button', { hasText: /^Gooi$/ }).click();
+    await turn2.activePage.locator('.hud-bottom button', { hasText: /^\s*Gooi\s*$/ }).click();
     await turn2.otherPage.locator('.watch-card .watch-result').waitFor({ state: 'visible', timeout: 5000 });
     await turn2.activePage.locator('.hud-bottom .result').waitFor({ state: 'visible', timeout: 5000 });
     await turn2.activePage.waitForTimeout(100);

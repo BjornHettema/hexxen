@@ -229,8 +229,14 @@ export function DiceRig(props: DiceRigProps) {
       }
       const handW = hands.current[i].w.clone();
       setMode(i, 'flying');
-      const s = b.translation();
       const side = thrown[0] && thrown[1] ? (i === 0 ? -1 : 1) : 0;
+      if (!hands.current[i].ready) {
+        const startPos = anchor.clone().addScaledVector(right, side * 0.26);
+        b.setTranslation({ x: startPos.x, y: startPos.y, z: startPos.z }, true);
+        hands.current[i].p.copy(startPos);
+        hands.current[i].ready = true;
+      }
+      const s = b.translation();
       const lin = new THREE.Vector3();
 
       const fromButton = cmd.swipe === null;

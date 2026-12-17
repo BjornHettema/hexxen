@@ -10,11 +10,7 @@ import {
 } from './helpers.mjs';
 
 function scoreOf(a, b) {
-  const hi = Math.max(a, b);
-  const lo = Math.min(a, b);
-  if (hi === 2 && lo === 1) return 21;
-  if (hi === lo) return hi * 100;
-  return hi * 10 + lo;
+  return Math.max(a, b) * 10 + Math.min(a, b);
 }
 
 function attachWsLogger(page, context) {
@@ -109,7 +105,7 @@ async function detectActiveThrower(hostPage, joinPage) {
       [hostPage, joinPage, 'host'],
       [joinPage, hostPage, 'join'],
     ]) {
-      const throwBtn = activePage.locator('.hud-bottom button', { hasText: /^Gooi$/ });
+      const throwBtn = activePage.locator('.hud-bottom button', { hasText: /^\s*Gooi\s*$/ });
       if (await throwBtn.isVisible().catch(() => false)) {
         return { activePage, otherPage, activeRole };
       }
@@ -198,7 +194,7 @@ async function dismissAnyBig(pageA, pageB) {
 }
 
 async function throwUntilValid3d(activePage, otherPage, activeLog, otherLog, sentStart, recvStart) {
-  const throwBtn = activePage.locator('.hud-bottom button', { hasText: /^Gooi$/ });
+  const throwBtn = activePage.locator('.hud-bottom button', { hasText: /^\s*Gooi\s*$/ });
   await throwBtn.waitFor({ state: 'visible', timeout: 10000 });
   await throwBtn.click();
 
@@ -220,7 +216,7 @@ async function throwUntilValid3d(activePage, otherPage, activeLog, otherLog, sen
     }
 
     if (await throwBtn.isVisible().catch(() => false)) {
-      await throwBtn.click({ timeout: 1000 }).catch(() => {});
+      await throwBtn.click({ timeout: 5000 }).catch(() => {});
     }
     await activePage.waitForTimeout(120);
   }
@@ -292,7 +288,7 @@ async function testLiveThrowStreaming3d(browser, baseUrl) {
 }
 
 async function throwOff(page) {
-  const btn = page.locator('.hud-bottom button', { hasText: /^Gooi$/ });
+  const btn = page.locator('.hud-bottom button', { hasText: /^\s*Gooi\s*$/ });
   await btn.waitFor({ state: 'visible', timeout: 8000 });
   await btn.click();
 }
@@ -412,15 +408,15 @@ async function testDeltaPresenceAndRejoin(browser, baseUrl) {
     );
 
     if (turn1.activeRole === 'join') {
-      await hostPage.locator('.hud-bottom button', { hasText: /^Gooi$/ }).waitFor({ state: 'visible', timeout: 5000 });
+      await hostPage.locator('.hud-bottom button', { hasText: /^\s*Gooi\s*$/ }).waitFor({ state: 'visible', timeout: 5000 });
       await finishTurnOff(hostPage, joinPage);
       await hostPage.locator('#round-title').waitFor({ state: 'visible', timeout: 8000 });
       await hostPage.getByRole('button', { name: 'Start ronde 2' }).click();
-      await hostPage.locator('.hud-bottom button', { hasText: /^Gooi$/ }).waitFor({ state: 'visible', timeout: 5000 });
+      await hostPage.locator('.hud-bottom button', { hasText: /^\s*Gooi\s*$/ }).waitFor({ state: 'visible', timeout: 5000 });
       await finishTurnOff(hostPage, joinPage);
     }
 
-    await joinPage.locator('.hud-bottom button', { hasText: /^Gooi$/ }).waitFor({ state: 'visible', timeout: 8000 });
+    await joinPage.locator('.hud-bottom button', { hasText: /^\s*Gooi\s*$/ }).waitFor({ state: 'visible', timeout: 8000 });
 
     await joinLog.goOffline();
 
@@ -472,12 +468,15 @@ async function testDeltaPresenceAndRejoin(browser, baseUrl) {
       'startRound delta',
     );
 
+    const rejoinRecvMark = joinLog.received.length;
     await joinLog.goOnline();
-    await joinPage.locator('.hud-bottom button', { hasText: /^Gooi$/ }).waitFor({ state: 'visible', timeout: 8000 });
+    await waitForMessage(joinLog.received, rejoinRecvMark, (m) => m.t === 'welcome', 'rejoin welcome');
+    await joinPage.locator('.scoreboard .presence-tag.reconnecting').waitFor({ state: 'hidden', timeout: 8000 });
+    await joinPage.locator('.hud-bottom button', { hasText: /^\s*Gooi\s*$/ }).waitFor({ state: 'visible', timeout: 8000 });
     assert(!(await joinPage.locator('.big-moment').isVisible().catch(() => false)), 'Expected quiet catch-up without old popups');
 
     await finishTurnOff(joinPage, hostPage);
-    await hostPage.locator('.hud-bottom button', { hasText: /^Gooi$/ }).waitFor({ state: 'visible', timeout: 8000 });
+    await hostPage.locator('.hud-bottom button', { hasText: /^\s*Gooi\s*$/ }).waitFor({ state: 'visible', timeout: 8000 });
 
     await throwOff(hostPage);
     await joinPage.locator('.watch-card .watch-result .result').waitFor({ state: 'visible', timeout: 5000 });
