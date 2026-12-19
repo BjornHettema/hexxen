@@ -66,7 +66,7 @@ export function formatEveningExport(entry: HistoryEntry, lang: Lang): string {
   const header =
     lang === 'nl'
       ? 'Speler     Slk Lgw Hks  21 Laf'
-      : 'Player     Sip Low Wit  21 Cow';
+      : 'Player     Sip Low Wit  21 Chk';
   const divider = '-'.repeat(header.length);
 
   const sorted = [...entry.players].sort((a, b) => b.sips - a.sips || a.name.localeCompare(b.name));
@@ -79,7 +79,7 @@ export function formatEveningExport(entry: HistoryEntry, lang: Lang): string {
   const legend =
     lang === 'nl'
       ? 'Slk=Slokken Lgw=Laagst Hks=Heks 21=21 Laf=Laf'
-      : 'Sip=Sips Low=Lowest Wit=Witch 21=21s Cow=Coward';
+      : 'Sip=Sips Low=Lowest Wit=Witch 21=21s Chk=Chicken out';
 
   return [titleParts.join(' | '), '```', header, divider, ...rows, '```', legend].join('\n');
 }

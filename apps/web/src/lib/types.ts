@@ -25,6 +25,7 @@ export interface TableConfig {
   width: number;
   seats: Record<string, number>;
   direction: Direction;
+  location?: string;
   updatedAt: number;
 }
 
@@ -45,6 +46,7 @@ export interface Settings {
   sound: boolean;
   haptics: boolean;
   selectMode: 'keep' | 'reroll';
+  pushAlerts: boolean;
 }
 
 export interface HistoryPlayer {
@@ -78,6 +80,7 @@ export interface GameRecord {
   startedAt: number;
   profileIds: string[];
   table: TableConfig;
+  location?: string;
   actions: Action[];
 }
 

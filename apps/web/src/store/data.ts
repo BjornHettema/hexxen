@@ -15,6 +15,7 @@ export const DEFAULT_SETTINGS: Settings = {
   haptics: true,
   waterEvery: 5,
   selectMode: 'keep',
+  pushAlerts: false,
 };
 
 export const PLAYER_COLORS = [

@@ -80,7 +80,7 @@ export const RULES: Record<'nl' | 'en', RulesDoc> = {
       {
         heading: "Special rules",
         items: [
-          { text: "If a player decides to stop after their first throw on anything other than 21, they must take a sip out of cowardice. If it turns out to be the lowest score, they drink 1 extra sip on top." },
+          { text: "If a player decides to stop after their first throw on anything other than 21, they must take a sip for chickening out. If it turns out to be the lowest score, they drink 1 extra sip on top." },
           { text: "A player who throws one or both dice off the table, or otherwise makes an invalid throw (for example a die lying at a slant), must take 1 sip for incompetence." },
           { text: "Fair play is the norm. A Witch is not supposed to tactically leave the table shortly after being appointed, or pull similar tricks. The accepted minimum for a newly appointed Witch is 3 rounds." },
           { text: "If the Witch becomes absent before the start of a round (temporarily or permanently), doubles thrown are not on this Witch. In the meantime, the active players can still appoint a new Witch on an 11." },

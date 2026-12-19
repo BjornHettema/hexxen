@@ -44,17 +44,20 @@ export function buildEntry(
   startedAt: number,
   players: HistoryPlayer[],
   actions: Action[],
+  location?: string,
 ): HistoryEntry | null {
   try {
     const { state, events } = replay(actions);
     const played = players.filter((p) => state.players[p.id]);
     if (played.length === 0) return null;
+    const cleanLocation = location?.replace(/\s+/g, ' ').trim().slice(0, 48);
     return {
       id,
       mode,
       startedAt,
       endedAt: Date.now(),
       rounds: state.completedRounds,
+      ...(cleanLocation ? { location: cleanLocation } : {}),
       players: summarize(played, events),
       actions,
     };

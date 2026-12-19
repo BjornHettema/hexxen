@@ -13,7 +13,7 @@ interface GameStore {
   lastEvents: GameEvent[];
   seq: number;
   load: () => Promise<void>;
-  start: (players: Profile[], table: TableConfig) => void;
+  start: (players: Profile[], table: TableConfig, location?: string) => void;
   dispatch: (action: Action) => GameEvent[] | null;
   undo: () => void;
   clear: () => void;
@@ -42,7 +42,7 @@ export const useGame = create<GameStore>((set, get) => ({
     }
   },
 
-  start(players, table) {
+  start(players, table, location) {
     const ids = players.map((p) => p.id);
     const order = seatOrder(table, ids);
     const actions: Action[] = [
@@ -50,7 +50,15 @@ export const useGame = create<GameStore>((set, get) => ({
       { type: 'setSeatOrder', seatOrder: order },
       { type: 'startRound', starterId: order[randomInt(order.length)]! },
     ];
-    const record: GameRecord = { id: uid(), startedAt: Date.now(), profileIds: ids, table, actions };
+    const cleanLocation = location?.replace(/\s+/g, ' ').trim().slice(0, 48);
+    const record: GameRecord = {
+      id: uid(),
+      startedAt: Date.now(),
+      profileIds: ids,
+      table,
+      ...(cleanLocation ? { location: cleanLocation } : {}),
+      actions,
+    };
     const { state, events } = replay(actions);
     set({ record, state, events, lastEvents: events, seq: get().seq + 1 });
     persist(record);

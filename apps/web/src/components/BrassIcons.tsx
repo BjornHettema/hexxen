@@ -259,3 +259,41 @@ export function ArrowBackIcon(props: BrassIconProps) {
     </Svg>
   );
 }
+
+export function MenuLinesIcon(props: BrassIconProps) {
+  return (
+    <Svg {...props}>
+      <line x1="4" y1="7" x2="20" y2="7" />
+      <line x1="4" y1="12" x2="20" y2="12" />
+      <line x1="4" y1="17" x2="20" y2="17" />
+    </Svg>
+  );
+}
+
+export function ReloadIcon(props: BrassIconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M20 12a8 8 0 1 1-2.34-5.66L20 8.5" />
+      <path d="M20 4v4.5h-4.5" />
+    </Svg>
+  );
+}
+
+export function FeedbackIcon(props: BrassIconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M4 5.5A2 2 0 0 1 6 3.5h12a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H9l-5 4v-15Z" fill="var(--brass)" fillOpacity="0.16" />
+      <line x1="8" y1="8.5" x2="16" y2="8.5" />
+      <line x1="8" y1="12" x2="13.5" y2="12" />
+    </Svg>
+  );
+}
+
+export function BellIcon(props: BrassIconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M18 9a6 6 0 1 0-12 0c0 7-3 7.5-3 9.5h18c0-2-3-2.5-3-9.5Z" fill="var(--brass)" fillOpacity="0.18" />
+      <path d="M10 21a2.2 2.2 0 0 0 4 0" />
+    </Svg>
+  );
+}

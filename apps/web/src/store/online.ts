@@ -8,9 +8,12 @@ import {
   type RoomErrorCode,
   type RoomSnapshot,
   type ServerMessage,
+  type TableLive,
   type ThrowFrame,
 } from '@hexxen/room';
 import type { Profile } from '../lib/types.ts';
+import { getPushSubscription } from '../lib/push.ts';
+import { useData } from './data.ts';
 import { buildEntry, useHistory } from './history.ts';
 import { applyDelta, buildHardSync, reconcileSnapshot, sameValue } from './onlineSync.ts';
 
@@ -39,6 +42,7 @@ interface OnlineStore {
   state: GameState | null;
   events: GameEvent[];
   lastEvents: GameEvent[];
+  missedEvents: GameEvent[];
   seq: number;
   resync: number;
   version: number;
@@ -53,6 +57,8 @@ interface OnlineStore {
   send: (msg: ClientMessage) => void;
   dispatch: (action: Action) => GameEvent[] | null;
   dismiss: (key: string) => void;
+  ackEvents: (count: number) => void;
+  clearMissed: () => void;
   leave: () => void;
   clearError: () => void;
 }
@@ -68,7 +74,10 @@ let heartbeat: ReturnType<typeof setInterval> | null = null;
 let lastSeen = 0;
 let visibleAt = 0;
 let resyncPending = false;
+let seenLoadedFor: string | null = null;
+let persistedSeenCount = 0;
 const throwListeners = new Set<(playerId: string, frame: ThrowFrame) => void>();
+const tableLiveListeners = new Set<(playerId: string, live: TableLive) => void>();
 
 export function subscribeThrowFrames(cb: (playerId: string, frame: ThrowFrame) => void): () => void {
   throwListeners.add(cb);
@@ -79,6 +88,17 @@ export function subscribeThrowFrames(cb: (playerId: string, frame: ThrowFrame) =
 
 export function sendThrowFrame(frame: ThrowFrame): void {
   if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ t: 'throwFrame', frame }));
+}
+
+export function subscribeTableLive(cb: (playerId: string, live: TableLive) => void): () => void {
+  tableLiveListeners.add(cb);
+  return () => {
+    tableLiveListeners.delete(cb);
+  };
+}
+
+export function sendTableLive(live: TableLive): void {
+  if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ t: 'tableLive', live }));
 }
 
 const CONNECT_TIMEOUT_MS = 8000;
@@ -117,7 +137,7 @@ function saveFinished(snapshot: RoomSnapshot): void {
     color: p.color,
     ...(p.profileId ? { profileId: p.profileId } : {}),
   }));
-  const entry = buildEntry(id, 'online', snapshot.createdAt, players, snapshot.actions);
+  const entry = buildEntry(id, 'online', snapshot.createdAt, players, snapshot.actions, snapshot.location);
   if (entry) useHistory.getState().add(entry);
 }
 
@@ -226,13 +246,64 @@ export const useOnline = create<OnlineStore>((set, get) => {
     if (wanted) scheduleRetry();
   };
 
+  const sendVisibility = () => {
+    if (typeof document === 'undefined') return;
+    rawSend({ t: 'visibility', hidden: document.visibilityState !== 'visible' });
+  };
+
+  const syncPushSub = () => {
+    const { pushAlerts, lang } = useData.getState().settings;
+    if (!pushAlerts) return;
+    void getPushSubscription().then((sub) => {
+      if (sub) rawSend({ t: 'pushSubscribe', subscription: sub, lang });
+    });
+  };
+
+  const checkMissedOnWelcome = (code: string, totalEvents: number, prevCount: number) => {
+    if (get().lastEvents.length > 0) {
+      if (seenLoadedFor === code) persistedSeenCount = totalEvents;
+      void idbSet(`seenEvents:${code}`, totalEvents);
+      return;
+    }
+    if (seenLoadedFor === code && persistedSeenCount > 0 && totalEvents > persistedSeenCount) {
+      const missed = get().events.slice(persistedSeenCount);
+      persistedSeenCount = totalEvents;
+      if (missed.length > 0) set({ missedEvents: [...get().missedEvents, ...missed] });
+      void idbSet(`seenEvents:${code}`, totalEvents);
+      return;
+    }
+    if (prevCount > 0 && totalEvents > prevCount) {
+      const missed = get().events.slice(prevCount);
+      if (missed.length > 0) set({ missedEvents: [...get().missedEvents, ...missed] });
+      void idbSet(`seenEvents:${code}`, totalEvents);
+      return;
+    }
+    if (seenLoadedFor !== code) {
+      void idbGet<number>(`seenEvents:${code}`).then((stored) => {
+        if (get().code !== code) return;
+        seenLoadedFor = code;
+        const latestTotal = get().events.length;
+        if (typeof stored === 'number' && stored > 0 && latestTotal > stored) {
+          const missed = get().events.slice(stored);
+          if (missed.length > 0) set({ missedEvents: [...get().missedEvents, ...missed] });
+        }
+        persistedSeenCount = latestTotal;
+        void idbSet(`seenEvents:${code}`, latestTotal);
+      });
+    }
+  };
+
   const onMessage = (msg: ServerMessage) => {
     if (msg.t === 'welcome') {
       resyncPending = false;
       const { code, profile } = get();
+      const prevCount = get().events.length;
       set({ joined: true, error: null, snapshot: msg.snapshot });
       if (code && profile) persist({ code, profile });
       reconcile(msg.snapshot, true);
+      if (code) checkMissedOnWelcome(code, get().events.length, prevCount);
+      sendVisibility();
+      syncPushSub();
       saveFinished(msg.snapshot);
       return;
     }
@@ -258,6 +329,11 @@ export const useOnline = create<OnlineStore>((set, get) => {
     if (msg.t === 'throwFrame') {
       if (!get().joined) return;
       for (const cb of throwListeners) cb(msg.playerId, msg.frame);
+      return;
+    }
+    if (msg.t === 'tableLive') {
+      if (!get().joined) return;
+      for (const cb of tableLiveListeners) cb(msg.playerId, msg.live);
       return;
     }
     if (msg.t === 'dismiss') {
@@ -370,6 +446,7 @@ export const useOnline = create<OnlineStore>((set, get) => {
     visibleAt = document.visibilityState === 'visible' ? 0 : Date.now();
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible') visibleAt = Date.now();
+      sendVisibility();
     });
     document.addEventListener('visibilitychange', wake);
     window.addEventListener('online', wake);
@@ -389,6 +466,7 @@ export const useOnline = create<OnlineStore>((set, get) => {
     state: null,
     events: [],
     lastEvents: [],
+    missedEvents: [],
     seq: 0,
     resync: 0,
     version: 0,
@@ -422,8 +500,16 @@ export const useOnline = create<OnlineStore>((set, get) => {
     join(code, profile) {
       stopSocket();
       retries = 0;
+      const upper = code.toUpperCase();
+      seenLoadedFor = null;
+      persistedSeenCount = 0;
+      void idbGet<number>(`seenEvents:${upper}`).then((stored) => {
+        if (get().code !== upper) return;
+        seenLoadedFor = upper;
+        if (typeof stored === 'number' && stored > 0) persistedSeenCount = stored;
+      });
       set({
-        code: code.toUpperCase(),
+        code: upper,
         profile,
         joined: false,
         snapshot: null,
@@ -432,6 +518,7 @@ export const useOnline = create<OnlineStore>((set, get) => {
         state: null,
         events: [],
         lastEvents: [],
+        missedEvents: [],
         error: null,
         seq: get().seq + 1,
         resync: get().resync + 1,
@@ -500,7 +587,23 @@ export const useOnline = create<OnlineStore>((set, get) => {
       rawSend({ t: 'dismiss', key });
     },
 
+    ackEvents(count) {
+      const code = get().code;
+      if (!code || count <= 0) return;
+      seenLoadedFor = code;
+      persistedSeenCount = count;
+      void idbSet(`seenEvents:${code}`, count);
+    },
+
+    clearMissed() {
+      if (get().missedEvents.length > 0) set({ missedEvents: [] });
+    },
+
     leave() {
+      const code = get().code;
+      if (code) void idbDel(`seenEvents:${code}`);
+      seenLoadedFor = null;
+      persistedSeenCount = 0;
       stopSocket();
       persist(null);
       set({
@@ -512,6 +615,7 @@ export const useOnline = create<OnlineStore>((set, get) => {
         state: null,
         events: [],
         lastEvents: [],
+        missedEvents: [],
         status: 'idle',
         error: null,
         seq: get().seq + 1,

@@ -228,6 +228,29 @@ export function fanfare(): void {
   }
 }
 
+export function allTwentyOneFanfare(): void {
+  const ac = running();
+  if (!ac) return;
+  const now = ac.currentTime;
+  const notes: [number, number, number][] = [
+    [523, 0, 0.16],
+    [659, 0.11, 0.16],
+    [784, 0.22, 0.16],
+    [1047, 0.33, 0.22],
+    [1319, 0.5, 0.24],
+    [1568, 0.68, 0.72],
+  ];
+  for (const [f, at, dur] of notes) {
+    for (const detune of [-8, 8]) {
+      voice(ac, { type: 'triangle', t0: now + at, freq: f, detune, dur, peak: 0.13, attack: 0.02, hold: dur * 0.65, tail: 0.08 });
+    }
+  }
+  const chord = [523, 659, 784, 1047];
+  for (const f of chord) {
+    voice(ac, { type: 'sine', t0: now + 0.68, freq: f, dur: 0.85, peak: 0.055, attack: 0.03, hold: 0.45, tail: 0.12 });
+  }
+}
+
 export function coin(): void {
   const ac = running();
   if (!ac) return;
