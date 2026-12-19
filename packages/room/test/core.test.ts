@@ -438,3 +438,47 @@ describe('profileId', () => {
     expect(snap.players.find((p) => p.id === 'guest-g1')?.profileId).toBe('prof-gast');
   });
 });
+
+describe('setLocation and tableLive', () => {
+  it('allows only the host to set, trim, or clear the room location', () => {
+    const core = room();
+    const denied = core.handle(BAS, { t: 'setLocation', location: 'The Crown' });
+    expect(denied.error?.code).toBe('NOT_HOST');
+
+    const ok = core.handle(HOST, { t: 'setLocation', location: '  Café   de   Hoek  ' });
+    expect(ok.changed).toBe(true);
+    expect(core.snapshot([HOST, BAS]).location).toBe('Café de Hoek');
+
+    const long = core.handle(HOST, { t: 'setLocation', location: 'x'.repeat(80) });
+    expect(long.changed).toBe(true);
+    expect(core.data.location?.length).toBe(48);
+
+    core.handle(HOST, { t: 'setLocation', location: '   ' });
+    expect(core.snapshot([HOST, BAS]).location).toBeUndefined();
+  });
+
+  it('validates and relays ephemeral tableLive updates only for the active turn owner', () => {
+    const core = room();
+    core.handle(HOST, { t: 'start' });
+    const pose = [100, 1500, 200, 0, 0, 0, 1000] as const;
+
+    const relayed = core.handle(HOST, {
+      t: 'tableLive',
+      live: { mode: 'hand', inHand: [true, true], aiming: true, dice: [[...pose], null] },
+    });
+    expect(relayed.changed).toBe(false);
+    expect(relayed.relay).toMatchObject({ t: 'tableLive', playerId: HOST });
+
+    const ignored = core.handle(BAS, {
+      t: 'tableLive',
+      live: { mode: 'settled', selected: [true, false] },
+    });
+    expect(ignored).toEqual({ changed: false });
+
+    const bad = core.handle(HOST, {
+      t: 'tableLive',
+      live: { mode: 'rolling', cue: 'explosion' },
+    });
+    expect(bad.error?.code).toBe('BAD_MESSAGE');
+  });
+});

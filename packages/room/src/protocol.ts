@@ -35,6 +35,7 @@ export interface RoomData {
   phase: RoomPhase;
   players: RoomPlayer[];
   table: TableSpec;
+  location?: string;
   actions: Action[];
   pendingSeats: string[];
   kicked: string[];
@@ -57,10 +58,32 @@ export interface ThrowFrame {
   end?: boolean;
 }
 
+export type TableLiveMode = 'hand' | 'rolling' | 'settled';
+export type TableLiveCue = 'clack' | 'glassClink' | 'splash';
+
+export interface TableLive {
+  mode: TableLiveMode;
+  dice?: [DiePose | null, DiePose | null];
+  inHand?: [boolean, boolean];
+  selected?: [boolean, boolean];
+  aiming?: boolean;
+  cue?: TableLiveCue;
+  splashPos?: [number, number, number];
+}
+
+export interface PushSubData {
+  endpoint: string;
+  keys: {
+    p256dh: string;
+    auth: string;
+  };
+}
+
 export type ClientMessage =
   | { t: 'hello'; clientId: string; profile: ProfileSpec }
   | { t: 'addGuest'; profile: ProfileSpec }
   | { t: 'setTable'; table: TableSpec }
+  | { t: 'setLocation'; location: string }
   | { t: 'start' }
   | { t: 'action'; action: Action }
   | { t: 'skip' }
@@ -70,6 +93,10 @@ export type ClientMessage =
   | { t: 'end' }
   | { t: 'dismiss'; key: string }
   | { t: 'throwFrame'; frame: ThrowFrame }
+  | { t: 'tableLive'; live: TableLive }
+  | { t: 'visibility'; hidden: boolean }
+  | { t: 'pushSubscribe'; subscription: PushSubData; lang: 'nl' | 'en' }
+  | { t: 'pushUnsubscribe' }
   | { t: 'resync' };
 
 export type RoomErrorCode =
@@ -101,6 +128,7 @@ export type ServerMessage =
     }
   | { t: 'dismiss'; key: string }
   | { t: 'throwFrame'; playerId: string; frame: ThrowFrame }
+  | { t: 'tableLive'; playerId: string; live: TableLive }
   | { t: 'error'; code: RoomErrorCode; message: string; takenColors?: string[] };
 
 export const MAX_PLAYERS = 12;

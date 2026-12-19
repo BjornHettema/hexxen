@@ -8,6 +8,9 @@ import {
   type RoomErrorCode,
   type RoomPlayer,
   type RoomSnapshot,
+  type TableLive,
+  type TableLiveCue,
+  type TableLiveMode,
   type TableSpec,
   type ThrowFrame,
 } from './protocol.ts';
@@ -20,7 +23,10 @@ export interface HandleResult {
   error?: { code: RoomErrorCode; message: string; takenColors?: string[] };
   events?: GameEvent[];
   kick?: string[];
-  relay?: { t: 'dismiss'; key: string } | { t: 'throwFrame'; playerId: string; frame: ThrowFrame };
+  relay?:
+    | { t: 'dismiss'; key: string }
+    | { t: 'throwFrame'; playerId: string; frame: ThrowFrame }
+    | { t: 'tableLive'; playerId: string; live: TableLive };
 }
 
 export interface RoomDeps {
@@ -117,6 +123,51 @@ export function parseThrowFrame(raw: unknown): ThrowFrame | null {
   };
 }
 
+const TABLE_LIVE_MODES = new Set<string>(['hand', 'rolling', 'settled']);
+const TABLE_LIVE_CUES = new Set<string>(['clack', 'glassClink', 'splash']);
+
+export function parseTableLive(raw: unknown): TableLive | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const f = raw as Record<string, unknown>;
+  if (typeof f.mode !== 'string' || !TABLE_LIVE_MODES.has(f.mode)) return null;
+  const out: TableLive = { mode: f.mode as TableLiveMode };
+  if (f.dice !== undefined) {
+    if (!Array.isArray(f.dice) || f.dice.length !== 2) return null;
+    const d0 = f.dice[0] === null ? null : parseDiePose(f.dice[0]);
+    if (f.dice[0] !== null && !d0) return null;
+    const d1 = f.dice[1] === null ? null : parseDiePose(f.dice[1]);
+    if (f.dice[1] !== null && !d1) return null;
+    out.dice = [d0, d1];
+  }
+  if (f.inHand !== undefined) {
+    if (!Array.isArray(f.inHand) || f.inHand.length !== 2 || typeof f.inHand[0] !== 'boolean' || typeof f.inHand[1] !== 'boolean') return null;
+    out.inHand = [f.inHand[0], f.inHand[1]];
+  }
+  if (f.selected !== undefined) {
+    if (!Array.isArray(f.selected) || f.selected.length !== 2 || typeof f.selected[0] !== 'boolean' || typeof f.selected[1] !== 'boolean') return null;
+    out.selected = [f.selected[0], f.selected[1]];
+  }
+  if (f.aiming !== undefined) {
+    if (typeof f.aiming !== 'boolean') return null;
+    out.aiming = f.aiming;
+  }
+  if (f.cue !== undefined) {
+    if (typeof f.cue !== 'string' || !TABLE_LIVE_CUES.has(f.cue)) return null;
+    out.cue = f.cue as TableLiveCue;
+  }
+  if (f.splashPos !== undefined) {
+    if (
+      !Array.isArray(f.splashPos) ||
+      f.splashPos.length !== 3 ||
+      f.splashPos.some((v) => typeof v !== 'number' || !Number.isFinite(v) || Math.abs(v) > 100)
+    ) {
+      return null;
+    }
+    out.splashPos = [f.splashPos[0]!, f.splashPos[1]!, f.splashPos[2]!];
+  }
+  return out;
+}
+
 export function seatOrderOf(table: TableSpec, ids: string[]): string[] {
   const sorted = [...ids].sort((a, b) => (table.seats[a] ?? 2) - (table.seats[b] ?? 2));
   return table.direction === 'cw' ? sorted : sorted.reverse();
@@ -195,6 +246,8 @@ export class RoomCore {
         return this.addGuest(clientId, msg.profile);
       case 'setTable':
         return isHost ? this.setTable(msg.table) : hostOnly();
+      case 'setLocation':
+        return isHost ? this.setLocation(msg.location) : hostOnly();
       case 'start':
         return isHost ? this.start() : hostOnly();
       case 'action':
@@ -218,6 +271,8 @@ export class RoomCore {
           : fail('BAD_MESSAGE', 'Invalid dismiss key');
       case 'throwFrame':
         return this.throwFrame(clientId, msg.frame);
+      case 'tableLive':
+        return this.tableLive(clientId, msg.live);
       case 'resync':
         return { changed: false, resync: true };
       default:
@@ -338,6 +393,14 @@ export class RoomCore {
     return this.touch();
   }
 
+  private setLocation(raw: unknown): HandleResult {
+    if (typeof raw !== 'string') return fail('BAD_MESSAGE', 'Invalid location');
+    const clean = raw.replace(/\s+/g, ' ').trim().slice(0, 48);
+    if (clean) this.data.location = clean;
+    else delete this.data.location;
+    return this.touch();
+  }
+
   private start(): HandleResult {
     if (this.data.phase !== 'lobby') return fail('WRONG_PHASE', 'The game has already started');
     const active = this.data.players.filter((p) => !p.left);
@@ -404,6 +467,16 @@ export class RoomCore {
     const owner = this.data.players.find((p) => p.id === current && !p.left)?.ownerId;
     if (owner !== clientId) return { changed: false };
     return { changed: false, relay: { t: 'throwFrame', playerId: current, frame } };
+  }
+
+  private tableLive(clientId: string, rawLive: unknown): HandleResult {
+    const live = parseTableLive(rawLive);
+    if (!live) return fail('BAD_MESSAGE', 'Invalid table live update');
+    if (this.data.phase !== 'playing' || !this.engine.round) return { changed: false };
+    const current = this.engine.round.turn.playerId;
+    const owner = this.data.players.find((p) => p.id === current && !p.left)?.ownerId;
+    if (owner !== clientId) return { changed: false };
+    return { changed: false, relay: { t: 'tableLive', playerId: current, live } };
   }
 
   private undo(): HandleResult {

@@ -11,6 +11,7 @@
     "typescript": "^7.0.2"
   },
   "dependencies": {
+    "@hexxen/engine": "*",
     "@hexxen/room": "*"
   }
 }

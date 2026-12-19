@@ -1,14 +1,35 @@
 import { DurableObject } from 'cloudflare:workers';
-import { CODE_ALPHABET, CODE_PATTERN, RoomCore, type RoomData, type ServerMessage } from '@hexxen/room';
+import { CODE_ALPHABET, CODE_PATTERN, RoomCore, type PushSubData, type RoomData, type ServerMessage } from '@hexxen/room';
+import type { GameEvent } from '@hexxen/engine';
+import { getVapidConfig, isValidPushSub, sendWebPush, type PushPayload } from './push.ts';
 
 export interface Env {
   ASSETS: Fetcher;
   ROOMS: DurableObjectNamespace<Room>;
   PLAYERS: KVNamespace;
+  VAPID_PUBLIC_KEY?: string;
+  VAPID_PRIVATE_JWK?: string;
+  VAPID_SUBJECT?: string;
+  FEEDBACK_ADMIN_KEY?: string;
 }
 
 interface Attachment {
   clientId: string | null;
+  hidden?: boolean;
+}
+
+interface StoredPushSub {
+  subscription: PushSubData;
+  lang: 'nl' | 'en';
+}
+
+interface FeedbackItem {
+  id: string;
+  category: 'bug' | 'idea' | 'text';
+  message: string;
+  author: string;
+  createdAt: number;
+  context: Record<string, string | number | boolean>;
 }
 
 interface PlayerRecord {
@@ -19,9 +40,12 @@ interface PlayerRecord {
   updatedAt: number;
 }
 
-const ROOM_TTL_MS = 12 * 60 * 60 * 1000;
+const ROOM_TTL_MS = 24 * 60 * 60 * 1000;
 const RECOVERY_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
 const RECOVERY_PATTERN = /^HEX-[2-9A-HJ-NP-Z]{4}$/;
+const FEEDBACK_PREFIX = 'feedback:';
+const FEEDBACK_CATS = new Set(['bug', 'idea', 'text']);
+const MAX_FEEDBACK_LIST = 100;
 
 function randomCode(): string {
   const bytes = new Uint8Array(4);
@@ -95,6 +119,133 @@ async function handleClaimPlayer(request: Request, env: Env): Promise<Response> 
   return Response.json({ playerId, displayName: '', recoveryCode: code, createdAt: 0, updatedAt: 0 });
 }
 
+function checkAdminKey(request: Request, url: URL, env: Env): boolean {
+  if (!env.FEEDBACK_ADMIN_KEY) return true;
+  const headerKey = request.headers.get('X-Admin-Key');
+  const queryKey = url.searchParams.get('key');
+  return headerKey === env.FEEDBACK_ADMIN_KEY || queryKey === env.FEEDBACK_ADMIN_KEY;
+}
+
+function sanitizeContext(raw: unknown): Record<string, string | number | boolean> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const out: Record<string, string | number | boolean> = {};
+  let count = 0;
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    if (count >= 16) break;
+    const key = k.replace(/[^A-Za-z0-9_]/g, '').slice(0, 24);
+    if (!key) continue;
+    if (typeof v === 'string') out[key] = v.slice(0, 160);
+    else if (typeof v === 'number' && Number.isFinite(v)) out[key] = v;
+    else if (typeof v === 'boolean') out[key] = v;
+    else continue;
+    count += 1;
+  }
+  return out;
+}
+
+async function handleCreateFeedback(request: Request, env: Env): Promise<Response> {
+  if (!env.PLAYERS) return Response.json({ error: 'Feedback storage unavailable' }, { status: 503 });
+  const body = await readJsonBody(request);
+  const category = typeof body.category === 'string' && FEEDBACK_CATS.has(body.category) ? (body.category as FeedbackItem['category']) : 'idea';
+  const message = typeof body.message === 'string' ? body.message.trim().slice(0, 1000) : '';
+  if (message.length < 3) return Response.json({ error: 'Message too short' }, { status: 400 });
+  const author = typeof body.author === 'string' ? body.author.trim().slice(0, 32) : '';
+  const now = Date.now();
+  const inv = String(Math.max(0, 9999999999999 - now)).padStart(13, '0');
+  const shortId = crypto.randomUUID().slice(0, 8);
+  const id = `${inv}-${shortId}`;
+  const item: FeedbackItem = {
+    id,
+    category,
+    message,
+    author,
+    createdAt: now,
+    context: sanitizeContext(body.context),
+  };
+  await env.PLAYERS.put(`${FEEDBACK_PREFIX}${id}`, JSON.stringify(item));
+  return Response.json({ ok: true, id });
+}
+
+async function handleListFeedback(request: Request, url: URL, env: Env): Promise<Response> {
+  if (!env.PLAYERS) return Response.json({ error: 'Feedback storage unavailable' }, { status: 503 });
+  if (!checkAdminKey(request, url, env)) return Response.json({ error: 'Unauthorized' }, { status: 401 });
+  const listed = await env.PLAYERS.list({ prefix: FEEDBACK_PREFIX, limit: MAX_FEEDBACK_LIST });
+  const values = await Promise.all(listed.keys.map((k) => env.PLAYERS.get(k.name)));
+  const items: FeedbackItem[] = [];
+  for (const raw of values) {
+    if (!raw) continue;
+    try {
+      items.push(JSON.parse(raw) as FeedbackItem);
+    } catch {
+      continue;
+    }
+  }
+  return Response.json({ items });
+}
+
+async function handleDeleteFeedback(id: string, request: Request, url: URL, env: Env): Promise<Response> {
+  if (!env.PLAYERS) return Response.json({ error: 'Feedback storage unavailable' }, { status: 503 });
+  if (!checkAdminKey(request, url, env)) return Response.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!/^\d{13}-[0-9a-f]{8}$/.test(id)) return Response.json({ error: 'Invalid id' }, { status: 400 });
+  await env.PLAYERS.delete(`${FEEDBACK_PREFIX}${id}`);
+  return Response.json({ ok: true });
+}
+
+function buildPushPayload(
+  lang: 'nl' | 'en',
+  code: string,
+  turnName: string | null,
+  drinks: { name: string; reason: string }[],
+): PushPayload | null {
+  const drinkLine = (() => {
+    if (drinks.length === 0) return null;
+    const first = drinks[0]!;
+    if (drinks.length === 1) {
+      if (first.reason === 'witchDouble') {
+        return lang === 'nl' ? `${first.name} drinkt (dubbel gegooid)!` : `${first.name} drinks (double rolled)!`;
+      }
+      if (first.reason === 'everyoneElse') {
+        return lang === 'nl' ? `${first.name} drinkt (31 gegooid)!` : `${first.name} drinks (31 rolled)!`;
+      }
+      if (first.reason === 'witchToast') {
+        return lang === 'nl' ? `Proost op de Heks! ${first.name} drinkt.` : `Toast to the Witch! ${first.name} drinks.`;
+      }
+      if (first.reason === 'lowest') {
+        return lang === 'nl' ? `${first.name} heeft de laagste score!` : `${first.name} has the lowest score!`;
+      }
+      return lang === 'nl' ? `${first.name} moet drinken!` : `${first.name} needs to drink!`;
+    }
+    const count = drinks.length;
+    return lang === 'nl' ? `${first.name} moet ${count} slokken drinken!` : `${first.name} needs to drink ${count} sips!`;
+  })();
+
+  if (turnName && drinkLine) {
+    return {
+      title: lang === 'nl' ? `Hexxen — Jouw beurt, ${turnName}!` : `Hexxen — Your turn, ${turnName}!`,
+      body: drinkLine,
+      tag: `hexxen-${code}-turn`,
+      url: `/?room=${code}`,
+    };
+  }
+  if (turnName) {
+    return {
+      title: 'Hexxen',
+      body: lang === 'nl' ? `Jouw beurt, ${turnName}!` : `Your turn, ${turnName}!`,
+      tag: `hexxen-${code}-turn`,
+      url: `/?room=${code}`,
+    };
+  }
+  if (drinkLine) {
+    return {
+      title: lang === 'nl' ? 'Hexxen — Drinken!' : 'Hexxen — Drink up!',
+      body: drinkLine,
+      tag: `hexxen-${code}-drink`,
+      url: `/?room=${code}`,
+    };
+  }
+  return null;
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
@@ -105,6 +256,29 @@ export default {
 
     if (url.pathname === '/api/players/claim' && request.method === 'POST') {
       return handleClaimPlayer(request, env);
+    }
+
+    if (url.pathname === '/api/push/vapid-key' && request.method === 'GET') {
+      const vapid = await getVapidConfig(env.PLAYERS, {
+        publicKey: env.VAPID_PUBLIC_KEY,
+        privateJwk: env.VAPID_PRIVATE_JWK,
+        subject: env.VAPID_SUBJECT,
+      });
+      if (!vapid) return Response.json({ enabled: false }, { status: 503 });
+      return Response.json({ enabled: true, publicKey: vapid.publicKey });
+    }
+
+    if (url.pathname === '/api/feedback' && request.method === 'POST') {
+      return handleCreateFeedback(request, env);
+    }
+
+    if (url.pathname === '/api/feedback' && request.method === 'GET') {
+      return handleListFeedback(request, url, env);
+    }
+
+    const fbMatch = url.pathname.match(/^\/api\/feedback\/(\d{13}-[0-9a-f]{8})$/);
+    if (fbMatch && request.method === 'DELETE') {
+      return handleDeleteFeedback(fbMatch[1]!, request, url, env);
     }
 
     if (url.pathname === '/api/rooms' && request.method === 'POST') {
@@ -134,13 +308,18 @@ export default {
 
 export class Room extends DurableObject<Env> {
   private core: RoomCore | null = null;
+  private pushSubs: Record<string, StoredPushSub> = {};
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
     ctx.blockConcurrencyWhile(async () => {
-      const data = await ctx.storage.get<RoomData>('room');
+      const [data, subs] = await Promise.all([
+        ctx.storage.get<RoomData>('room'),
+        ctx.storage.get<Record<string, StoredPushSub>>('pushSubs'),
+      ]);
       if (data) this.core = new RoomCore(data);
+      if (subs) this.pushSubs = subs;
     });
   }
 
@@ -181,7 +360,28 @@ export class Room extends DurableObject<Env> {
       return;
     }
     const attachment = (ws.deserializeAttachment() as Attachment | null) ?? { clientId: null };
-    const isHello = (parsed as { t?: unknown }).t === 'hello';
+    const msgType = (parsed as { t?: unknown }).t;
+    if (msgType === 'visibility') {
+      const hidden = !!(parsed as { hidden?: unknown }).hidden;
+      ws.serializeAttachment({ ...attachment, hidden } satisfies Attachment);
+      return;
+    }
+    if (msgType === 'pushSubscribe') {
+      if (!attachment.clientId) return;
+      const rawSub = (parsed as { subscription?: unknown }).subscription;
+      if (!isValidPushSub(rawSub)) return;
+      const lang = (parsed as { lang?: unknown }).lang === 'en' ? 'en' : 'nl';
+      this.pushSubs[attachment.clientId] = { subscription: rawSub, lang };
+      await this.ctx.storage.put('pushSubs', this.pushSubs);
+      return;
+    }
+    if (msgType === 'pushUnsubscribe') {
+      if (!attachment.clientId || !(attachment.clientId in this.pushSubs)) return;
+      delete this.pushSubs[attachment.clientId];
+      await this.ctx.storage.put('pushSubs', this.pushSubs);
+      return;
+    }
+    const isHello = msgType === 'hello';
     const result = this.core.handle(attachment.clientId, parsed);
 
     if (result.error) {
@@ -190,7 +390,7 @@ export class Room extends DurableObject<Env> {
     }
     if (isHello && result.welcome) {
       const clientId = (parsed as { clientId: string }).clientId;
-      ws.serializeAttachment({ clientId } satisfies Attachment);
+      ws.serializeAttachment({ clientId, hidden: false } satisfies Attachment);
     }
     if (result.relay) {
       this.broadcast(result.relay, ws);
@@ -237,6 +437,64 @@ export class Room extends DurableObject<Env> {
       } else {
         this.broadcast({ t: 'snapshot', snapshot: this.core.snapshot(this.connectedIds()), events: result.events ?? [] }, null);
       }
+      if (result.events?.length && Object.keys(this.pushSubs).length > 0) {
+        this.ctx.waitUntil(this.notifyAwayPlayers(result.events));
+      }
+    }
+  }
+
+  private async notifyAwayPlayers(events: GameEvent[]): Promise<void> {
+    if (!this.core) return;
+    const activeClients = new Set<string>();
+    for (const socket of this.ctx.getWebSockets()) {
+      const att = socket.deserializeAttachment() as Attachment | null;
+      if (att?.clientId && !att.hidden) activeClients.add(att.clientId);
+    }
+    const ownerOf = new Map<string, { ownerId: string; name: string }>();
+    for (const p of this.core.data.players) {
+      if (!p.left) ownerOf.set(p.id, { ownerId: p.ownerId, name: p.name });
+    }
+    const turnFor = new Map<string, string>();
+    const drinksFor = new Map<string, { name: string; reason: string }[]>();
+    for (const e of events) {
+      if (e.type === 'turnStarted') {
+        const info = ownerOf.get(e.playerId);
+        if (info && !activeClients.has(info.ownerId) && this.pushSubs[info.ownerId]) {
+          turnFor.set(info.ownerId, info.name);
+        }
+      } else if (e.type === 'drink' && e.reason !== 'coward' && e.reason !== 'incapable') {
+        for (const pid of e.playerIds) {
+          const info = ownerOf.get(pid);
+          if (info && !activeClients.has(info.ownerId) && this.pushSubs[info.ownerId]) {
+            const list = drinksFor.get(info.ownerId) ?? [];
+            list.push({ name: info.name, reason: e.reason });
+            drinksFor.set(info.ownerId, list);
+          }
+        }
+      }
+    }
+    const targets = new Set<string>([...turnFor.keys(), ...drinksFor.keys()]);
+    if (targets.size === 0) return;
+    const vapid = await getVapidConfig(this.env.PLAYERS, {
+      publicKey: this.env.VAPID_PUBLIC_KEY,
+      privateJwk: this.env.VAPID_PRIVATE_JWK,
+      subject: this.env.VAPID_SUBJECT,
+    });
+    if (!vapid) return;
+    const goneIds: string[] = [];
+    await Promise.all(
+      [...targets].map(async (clientId) => {
+        const entry = this.pushSubs[clientId];
+        if (!entry) return;
+        const payload = buildPushPayload(entry.lang, this.core!.data.code, turnFor.get(clientId) ?? null, drinksFor.get(clientId) ?? []);
+        if (!payload) return;
+        const res = await sendWebPush(entry.subscription, payload, vapid);
+        if (res.gone) goneIds.push(clientId);
+      }),
+    );
+    if (goneIds.length > 0) {
+      for (const id of goneIds) delete this.pushSubs[id];
+      await this.ctx.storage.put('pushSubs', this.pushSubs);
     }
   }
 
