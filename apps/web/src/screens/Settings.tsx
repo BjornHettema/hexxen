@@ -1,10 +1,15 @@
 import { useEffect, useState } from 'react';
 import { useApp } from '../store/app.ts';
 import { useData } from '../store/data.ts';
+import { useOnline } from '../store/online.ts';
 import { useT } from '../i18n/index.ts';
 import { Segmented, Switch, TopBar } from '../components/ui.tsx';
-import { CheckIcon, CopyIcon, LinkIcon } from '../components/BrassIcons.tsx';
+import { BellIcon, CheckIcon, CopyIcon, FeedbackIcon, LinkIcon, ReloadIcon } from '../components/BrassIcons.tsx';
+import { FeedbackDialog } from '../components/FeedbackDialog.tsx';
+import { FeedbackAdminDialog } from '../components/FeedbackAdminDialog.tsx';
 import { browserName, canHaptic, haptic } from '../lib/haptics.ts';
+import { isIosNonStandalone, pushSupported, subscribePush, unsubscribePush } from '../lib/push.ts';
+import { reloadApp } from '../lib/reload.ts';
 import {
   claimPlayerIdentity,
   ensurePlayerIdentity,
@@ -150,13 +155,32 @@ export function PlayerIdentitySection() {
 export function SettingsScreen() {
   const t = useT();
   const back = useApp((s) => s.back);
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
+  const [inboxOpen, setInboxOpen] = useState(false);
 
   return (
     <main className="screen">
       <TopBar title={t('settings.title')} onBack={back} />
       <SettingsBody />
       <PlayerIdentitySection />
-      <p className="muted small">Hexxen v0.2</p>
+      <section className="oak-section">
+        <button type="button" className="btn block" onClick={reloadApp}>
+          <ReloadIcon size={18} />
+          {t('app.reload')}
+        </button>
+        <button type="button" className="btn block" onClick={() => setFeedbackOpen(true)}>
+          <FeedbackIcon size={18} />
+          {t('feedback.button')}
+        </button>
+      </section>
+      <div className="row" style={{ justifyContent: 'space-between' }}>
+        <p className="muted small" style={{ margin: 0 }}>Hexxen v0.2</p>
+        <button type="button" className="btn ghost small" onClick={() => setInboxOpen(true)}>
+          {t('feedback.inbox')}
+        </button>
+      </div>
+      <FeedbackDialog open={feedbackOpen} onClose={() => setFeedbackOpen(false)} context={{ screen: 'settings' }} />
+      <FeedbackAdminDialog open={inboxOpen} onClose={() => setInboxOpen(false)} />
     </main>
   );
 }
@@ -243,7 +267,58 @@ export function SettingsBody() {
         </p>
         <HapticsTest />
       </section>
+      <PushAlertsSection />
     </>
+  );
+}
+
+function PushAlertsSection() {
+  const t = useT();
+  const { settings, updateSettings } = useData();
+  const sendOnline = useOnline((s) => s.send);
+  const joinedOnline = useOnline((s) => s.joined);
+  const [status, setStatus] = useState<string | null>(null);
+  const supported = pushSupported();
+  const iosNeedsInstall = isIosNonStandalone();
+
+  const toggle = async (next: boolean) => {
+    setStatus(null);
+    if (!next) {
+      updateSettings({ pushAlerts: false });
+      await unsubscribePush();
+      if (joinedOnline) sendOnline({ t: 'pushUnsubscribe' });
+      return;
+    }
+    if (!supported) {
+      setStatus(iosNeedsInstall ? t('push.iosHint') : t('push.unsupported'));
+      return;
+    }
+    const res = await subscribePush();
+    if (!res.ok) {
+      setStatus(res.reason === 'denied' ? t('push.denied') : res.reason === 'unsupported' ? t('push.unsupported') : t('feedback.error'));
+      return;
+    }
+    updateSettings({ pushAlerts: true });
+    if (joinedOnline) sendOnline({ t: 'pushSubscribe', subscription: res.subscription, lang: settings.lang });
+    setStatus(t('push.enabledOk'));
+  };
+
+  return (
+    <section className="oak-section" aria-label={t('push.title')}>
+      <div className="row" style={{ gap: 8 }}>
+        <BellIcon size={18} />
+        <span className="kicker">{t('push.title')}</span>
+      </div>
+      <Switch label={t('push.enable')} checked={settings.pushAlerts} onChange={(v) => void toggle(v)} />
+      <p className="muted small" style={{ margin: 0 }}>
+        {iosNeedsInstall ? t('push.iosHint') : t('push.hint')}
+      </p>
+      {status && (
+        <p className="muted small" role="status" style={{ margin: 0 }}>
+          {status}
+        </p>
+      )}
+    </section>
   );
 }
 

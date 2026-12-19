@@ -5,7 +5,8 @@ import { useGame } from '../store/game.ts';
 import { useOnline } from '../store/online.ts';
 import { useT } from '../i18n/index.ts';
 import { LangFlags } from '../components/LangFlags.tsx';
-import { RulesBook, SettingsGear, TrophyRecord, UsersGroup } from '../components/BrassIcons.tsx';
+import { FeedbackDialog } from '../components/FeedbackDialog.tsx';
+import { FeedbackIcon, RulesBook, SettingsGear, TrophyRecord, UsersGroup } from '../components/BrassIcons.tsx';
 
 export function Home() {
   const t = useT();
@@ -14,6 +15,7 @@ export function Home() {
   const roomCode = useOnline((s) => (s.code && s.status !== 'closed' ? s.code : null));
   const roomPhase = useOnline((s) => (s.joined ? (s.snapshot?.phase ?? null) : null));
   const [code, setCode] = useState('');
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
   const cleanCode = code.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
   const codeOk = CODE_PATTERN.test(cleanCode);
   const joinCode = () => {
@@ -94,7 +96,12 @@ export function Home() {
             {t('home.settings')}
           </button>
         </div>
+        <button type="button" className="btn ghost small block" onClick={() => setFeedbackOpen(true)}>
+          <FeedbackIcon size={16} />
+          {t('feedback.button')}
+        </button>
       </div>
+      <FeedbackDialog open={feedbackOpen} onClose={() => setFeedbackOpen(false)} context={{ screen: 'home' }} />
     </main>
   );
 }

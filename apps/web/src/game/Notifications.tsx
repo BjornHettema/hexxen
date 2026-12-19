@@ -1,22 +1,32 @@
 import { useEffect, useState } from 'react';
-import type { DrinkReason } from '@hexxen/engine';
+import type { DieFace, DrinkReason } from '@hexxen/engine';
 import type { TableConfig } from '../lib/types.ts';
-import { joinNames, reasonKey, useT } from '../i18n/index.ts';
+import { catchUpReasonKey, joinNames, reasonKey, useT } from '../i18n/index.ts';
 import { useData } from '../store/data.ts';
 import { arrowAngle } from './direction.ts';
 import type { PlayerLook } from './players.ts';
 import { AlertMark, SipsTankard } from '../components/BrassIcons.tsx';
-import { cluck, drinkTune, drip, party, witchy } from '../lib/sound.ts';
+import { DiceChips } from './HudParts.tsx';
+import { allTwentyOneFanfare, cluck, drinkTune, drip, party, witchy } from '../lib/sound.ts';
 
 export type Toast =
   | { id: number; kind: 'drink'; reason: DrinkReason; ids: string[]; causedBy: string | null }
   | { id: number; kind: 'text'; text: string };
 
+export interface DrinkBreakdownItem {
+  reason: DrinkReason;
+  count: number;
+  scores?: number[];
+}
+
 export interface Big {
   id: number;
-  kind: 'witch' | 'witchDouble' | 'lowest' | 'everyone' | 'thirtyOne' | 'coward' | 'clumsy' | 'water';
+  kind: 'witch' | 'witchDouble' | 'lowest' | 'everyone' | 'allTwentyOne' | 'thirtyOne' | 'coward' | 'clumsy' | 'water' | 'catchUpDrinks';
   ids: string[];
   score?: number;
+  dice?: [DieFace, DieFace];
+  delayMs?: number;
+  breakdown?: DrinkBreakdownItem[];
   count?: number;
   causedBy?: string;
   key?: string;
@@ -32,8 +42,13 @@ const PLAQUE_SRC: Record<Big['kind'], string> = {
   clumsy: '/art/plaque-04-clumsy.webp',
   lowest: '/art/plaque-05-lowest.webp',
   everyone: '/art/plaque-05-lowest.webp',
+  allTwentyOne: '/art/plaque-07-twentyone.webp',
   water: '/art/plaque-06-water.webp',
+  catchUpDrinks: '/art/plaque-05-lowest.webp',
 };
+
+const SPARK_COUNT = 14;
+const DEFAULT_DIE_LOOK = { diceStyle: 'standard' as const, pipStyle: 'pips' as const };
 
 interface Ctx {
   table: TableConfig;
@@ -126,7 +141,12 @@ export function BigMoment({ big, ctx, onDone }: { big: Big; ctx: Ctx; onDone: ()
   useEffect(() => {
     if (!sound || big.quiet) return;
     if (big.kind === 'witch' || big.kind === 'witchDouble') witchy();
-    else if (big.kind === 'lowest' || big.kind === 'everyone') drinkTune();
+    else if (big.kind === 'allTwentyOne') allTwentyOneFanfare();
+    else if (big.kind === 'catchUpDrinks') {
+      const hasWitch = !!big.breakdown?.some((b) => b.reason === 'witchDouble' || b.reason === 'witchToast');
+      if (hasWitch) witchy();
+      else drinkTune();
+    } else if (big.kind === 'lowest' || big.kind === 'everyone') drinkTune();
     else if (big.kind === 'thirtyOne') party();
     else if (big.kind === 'coward') cluck();
     else if (big.kind === 'water') drip();
@@ -134,9 +154,10 @@ export function BigMoment({ big, ctx, onDone }: { big: Big; ctx: Ctx; onDone: ()
 
   useEffect(() => {
     setReady(false);
-    const timer = setTimeout(() => setReady(true), 1600);
+    const delay = big.kind === 'catchUpDrinks' ? 600 : 1600;
+    const timer = setTimeout(() => setReady(true), delay);
     return () => clearTimeout(timer);
-  }, [big.id]);
+  }, [big.id, big.kind]);
 
   const names = big.ids.map((id) => ctx.players[id]?.name ?? id);
   const single = big.ids.length === 1 ? big.ids[0]! : null;
@@ -164,6 +185,16 @@ export function BigMoment({ big, ctx, onDone }: { big: Big; ctx: Ctx; onDone: ()
   } else if (big.kind === 'coward') {
     title = isViewer ? t('big.cowardYou') : t('big.cowardTitle', { name: names[0] ?? '' });
     sub = t('big.cowardSub');
+  } else if (big.kind === 'allTwentyOne') {
+    title = t('big.allTwentyOneTitle');
+    sub = t('big.allTwentyOneSub');
+  } else if (big.kind === 'catchUpDrinks') {
+    const count = big.count ?? 1;
+    title = t('big.catchUpTitle');
+    sub = t(count === 1 ? 'big.catchUpSubOne' : 'big.catchUpSub', {
+      names: joinNames(lang, names),
+      n: count,
+    });
   } else if (big.kind === 'everyone') {
     title = t('big.everyoneTitle');
     sub = t('big.everyoneSub', { score: big.score ?? '' });
@@ -172,15 +203,57 @@ export function BigMoment({ big, ctx, onDone }: { big: Big; ctx: Ctx; onDone: ()
     sub = t('big.lowestSub', { score: big.score ?? '' });
   }
 
+  const plaqueSrc =
+    big.kind === 'catchUpDrinks' && big.breakdown?.some((b) => b.reason === 'witchDouble' || b.reason === 'witchToast')
+      ? '/art/plaque-01-witch.webp'
+      : PLAQUE_SRC[big.kind];
+  const dieLook = ctx.players[big.causedBy ?? big.ids[0] ?? ''] ?? DEFAULT_DIE_LOOK;
+
   return (
     <div className={`big-moment ${big.kind}`} role="alertdialog" aria-labelledby={`big-${big.id}`}>
+      {big.kind === 'allTwentyOne' && (
+        <div className="celebration-fx" aria-hidden="true">
+          <div className="sunburst-rays" />
+          <div className="spark-field">
+            {Array.from({ length: SPARK_COUNT }, (_, idx) => (
+              <span
+                key={idx}
+                className="gold-spark"
+                style={{ '--i': idx } as React.CSSProperties}
+              />
+            ))}
+          </div>
+        </div>
+      )}
       <div className="big-content">
         <div className="plaque-wrap" aria-hidden="true">
           <div className="plaque-aura" />
-          <img className="plaque-img" src={PLAQUE_SRC[big.kind]} alt="" width={210} height={210} decoding="async" />
+          <img className="plaque-img" src={plaqueSrc} alt="" width={210} height={210} decoding="async" />
         </div>
+        {big.kind === 'allTwentyOne' && <div className="burst thirty-one">21</div>}
         <h2 id={`big-${big.id}`}>{title}</h2>
         <p>{sub}</p>
+        {big.kind === 'witchDouble' && big.dice && (
+          <div className="big-dice-reveal">
+            <DiceChips values={big.dice} look={dieLook} selected={[false, false]} small />
+            {big.score !== undefined && <strong className="big-double-score">{big.score}</strong>}
+          </div>
+        )}
+        {big.kind === 'catchUpDrinks' && (
+          <div className="big-catchup-details">
+            {big.dice && <DiceChips values={big.dice} look={dieLook} selected={[false, false]} small />}
+            {big.breakdown && big.breakdown.length > 0 && (
+              <ul className="catchup-list">
+                {big.breakdown.map((item) => (
+                  <li key={item.reason}>
+                    <strong>{item.count}×</strong> {t(catchUpReasonKey[item.reason])}
+                    {item.scores && item.scores.length > 0 ? ` (${item.scores.join(', ')})` : ''}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
         <div className="big-actions">
           {waiting && (
             <p className="big-wait" role="status">
@@ -192,7 +265,11 @@ export function BigMoment({ big, ctx, onDone }: { big: Big; ctx: Ctx; onDone: ()
           )}
           {ready && !waiting && (
             <button type="button" className="btn primary big" onClick={onDone} autoFocus>
-              {big.kind === 'water' ? t('big.waterOk') : big.kind === 'lowest' || big.kind === 'coward' || big.kind === 'clumsy' ? t('big.continue') : t('big.cheers')}
+              {big.kind === 'water'
+                ? t('big.waterOk')
+                : big.kind === 'lowest' || big.kind === 'coward' || big.kind === 'clumsy' || big.kind === 'catchUpDrinks'
+                  ? t('big.continue')
+                  : t('big.cheers')}
             </button>
           )}
         </div>

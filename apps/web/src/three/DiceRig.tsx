@@ -4,7 +4,7 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { RigidBody, RoundCuboidCollider, type CollisionEnterPayload, type RapierRigidBody } from '@react-three/rapier';
 import { RigidBodyType } from '@dimforge/rapier3d-compat';
 import type { DieFace } from '@hexxen/engine';
-import type { ThrowFrame } from '@hexxen/room';
+import type { TableLive, ThrowFrame } from '@hexxen/room';
 import type { DiceStyle, PipStyle, Quality, TableConfig } from '../lib/types.ts';
 import { glassLayout, type GlassPlacement } from '../lib/table.ts';
 import { GLASS_HEIGHT, GLASS_RADIUS, GLASS_TOP_RADIUS } from './BeerGlasses.tsx';
@@ -50,6 +50,9 @@ export interface DiceRigProps {
   onDieTap: (i: 0 | 1) => void;
   onThrowFrame?: ((frame: ThrowFrame) => void) | undefined;
   throwStream?: MutableRefObject<StreamPlayer | null> | undefined;
+  onTableLive?: ((live: TableLive) => void) | undefined;
+  watchLive?: MutableRefObject<{ playerId: string; live: TableLive; at: number } | null> | undefined;
+  watchSelected?: [boolean, boolean] | undefined;
   seats?: SeatInfo[] | undefined;
   onSplash?: ((x: number, y: number, z: number) => void) | undefined;
 }
@@ -171,6 +174,12 @@ export function DiceRig(props: DiceRigProps) {
   const streamRest = useRef<[StreamRest, StreamRest] | null>(null);
   const drainKey = useRef(-1);
   const drainTime = useRef(0);
+  const liveLastAt = useRef(0);
+  const liveLastAim = useRef(false);
+  const liveLastInHand = useRef<string>('');
+  const liveLastCueAt = useRef(0);
+  const liveHandPose = useRef<[THREE.Vector3, THREE.Vector3]>([new THREE.Vector3(), new THREE.Vector3()]);
+  const liveHandQuat = useRef<[THREE.Quaternion, THREE.Quaternion]>([new THREE.Quaternion(), new THREE.Quaternion()]);
   const yaws = useRef<[number, number]>([0.3, -0.5]);
   const p = useRef(props);
   p.current = props;
@@ -363,6 +372,29 @@ export function DiceRig(props: DiceRigProps) {
       b.setNextKinematicRotation(h.q);
     });
 
+    if (P.phase === 'hand' && P.onTableLive && P.quality !== 'off') {
+      const nowMs = performance.now();
+      const handKey = `${Number(P.inHand[0])}${Number(P.inHand[1])}`;
+      const changedState = handKey !== liveLastInHand.current || aiming !== liveLastAim.current;
+      const shouldStream = aiming && nowMs - liveLastAt.current >= 50;
+      if (changedState || shouldStream) {
+        liveLastInHand.current = handKey;
+        liveLastAim.current = aiming;
+        liveLastAt.current = nowMs;
+        const d0 = b0.current ? encodePose(b0.current.translation(), b0.current.rotation()) : null;
+        const d1 = b1.current ? encodePose(b1.current.translation(), b1.current.rotation()) : null;
+        P.onTableLive({
+          mode: 'hand',
+          inHand: [P.inHand[0], P.inHand[1]],
+          aiming,
+          dice: [d0, d1],
+        });
+      }
+    } else if (P.phase !== 'hand') {
+      liveLastInHand.current = '';
+      liveLastAim.current = false;
+    }
+
     const focus = P.focus.current;
     let ptCount = 0;
     ([0, 1] as const).forEach((i) => {
@@ -439,6 +471,7 @@ export function DiceRig(props: DiceRigProps) {
             offTableDie[i] = true;
             if (P.sound) splash();
             P.onSplash?.(hitGlass.x, GLASS_HEIGHT, hitGlass.z);
+            P.onTableLive?.({ mode: 'rolling', cue: 'splash', splashPos: [hitGlass.x, GLASS_HEIGHT, hitGlass.z] });
           } else if (finalPos.y < -0.6) {
             offTableDie[i] = true;
           }
@@ -561,6 +594,13 @@ export function DiceRig(props: DiceRigProps) {
     const px = -w.seat.nz;
     const pz = w.seat.nx;
     const rest = streamRest.current;
+    const liveEntry = p.current.watchLive?.current ?? null;
+    const hasHandLive =
+      !!liveEntry &&
+      liveEntry.playerId === w.playerId &&
+      liveEntry.live.mode === 'hand' &&
+      !!liveEntry.live.dice &&
+      Date.now() - liveEntry.at < 2500;
     ([0, 1] as const).forEach((i) => {
       const b = bodies[i].current;
       if (!b) return;
@@ -568,6 +608,20 @@ export function DiceRig(props: DiceRigProps) {
       const h = hands.current[i];
       const side = i === 0 ? -1 : 1;
       const r = rest?.[i];
+      const dieInHand = liveEntry?.live.inHand ? liveEntry.live.inHand[i] : true;
+      if (hasHandLive && dieInHand && liveEntry?.live.dice?.[i]) {
+        const pose = liveEntry.live.dice[i]!;
+        liveHandPose.current[i].set(pose[0] / 1000, pose[1] / 1000, pose[2] / 1000);
+        liveHandQuat.current[i].set(pose[3] / 1000, pose[4] / 1000, pose[5] / 1000, pose[6] / 1000);
+        if (liveHandQuat.current[i].lengthSq() > 1e-8) liveHandQuat.current[i].normalize();
+        const k = 1 - Math.exp(-dt * 18);
+        h.p.lerp(liveHandPose.current[i], k);
+        h.q.slerp(liveHandQuat.current[i], k).normalize();
+        h.v.set(0, 0, 0);
+        b.setNextKinematicTranslation(h.p);
+        b.setNextKinematicRotation(h.q);
+        return;
+      }
       if (w.values) {
         if (r && r.onTable) {
           target.set(r.x, HALF, r.z);
@@ -615,12 +669,18 @@ export function DiceRig(props: DiceRigProps) {
     if (!b) return;
     const v = b.linvel();
     const speed = Math.hypot(v.x, v.y, v.z);
-    if (!p.current.sound) return;
     const otherData = payload.other.rigidBodyObject?.userData as { kind?: string } | undefined;
-    if (otherData?.kind === 'glass') {
-      glassClink(speed / 14);
-    } else {
-      clack(speed / 18);
+    const isGlass = otherData?.kind === 'glass';
+    if (p.current.sound) {
+      if (isGlass) glassClink(speed / 14);
+      else clack(speed / 18);
+    }
+    if (p.current.onTableLive) {
+      const nowMs = performance.now();
+      if (nowMs - liveLastCueAt.current >= 90) {
+        liveLastCueAt.current = nowMs;
+        p.current.onTableLive({ mode: 'rolling', cue: isGlass ? 'glassClink' : 'clack' });
+      }
     }
   };
 
@@ -643,7 +703,13 @@ export function DiceRig(props: DiceRigProps) {
             style={props.style}
             pips={props.pips}
             quality={props.quality}
-            selected={props.phase === 'settled' && props.selected[i]}
+            selected={
+              props.phase === 'settled'
+                ? props.selected[i]
+                : props.phase === 'watch'
+                  ? !!props.watchSelected?.[i]
+                  : false
+            }
             onTap={props.phase === 'settled' ? () => props.onDieTap(i) : undefined}
           />
         </RigidBody>

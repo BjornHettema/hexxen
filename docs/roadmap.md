@@ -2,7 +2,7 @@
 
 The single task list for this project. Any assistant picking up work should read this file, then `CLAUDE.md` (conventions, checks, deploy) and `handoff.md` (detailed log of what changed and why).
 
-Last updated: 17 Dec 2026.
+Last updated: 19 Dec 2026.
 
 ## How to use this file
 
@@ -29,6 +29,7 @@ Last updated: 17 Dec 2026.
 - **M3 step 2** Multi-phone finished (11 Dec 2026): live ~30 Hz throw streaming replayed from each watcher's seat with authoritative engine results, per-player `offline`/`reconnecting` presence tags on scoreboard/round/lobby/watch card plus host one-tap skip (no automatic timeout skip), versioned incremental `delta` broadcasts with `resync` -> `snapshot` recovery, and long-pause rejoin fixes + E2E verification (`m3-step2.mjs`). Details in `handoff.md`.
 - **M5** Stats across evenings (17 Dec 2026): silent Cloudflare KV player ID + short recovery code for phone linking, 4-tier player matching (`alias > profileId > clientId > normalized name`), per-player totals (games, sips, avg/game, lowest, Witch, 21s, coward rate), evening records, per-location stats, export-only pure ASCII WhatsApp table (`<= 36` chars/line, zero emojis, no import, no charts), Carved Oak & Tarnished Brass visual foundation, and E2E (`history-stats.mjs`). Details in `handoff.md`.
 - **M6** Atmosphere & polish (17 Dec 2026): Carved Oak & Tarnished Brass redesign across all 2D screens and popups (zero Unicode emojis, zero `.card` stacking), optimized art pack (`home-backdrop.webp`, circular event plaques `01`–`07`, maskable PWA icons, oak tabletop albedo & uniform-scaled center brass inlay), 3D `<TavernRoom />` + warm-lantern procedural IBL in `high` quality (plain in `low`), seat beer glasses with identical Rapier colliders across `high`/`low` + `glassClink`/`splash` + 8-droplet foam burst + Witch's seat relic candle/ring, crooked die ("scheef", rule `T7`) single-die free rethrow preserving `holdUsed`, custom coaster & tabletop decal templates in `docs/templates/`, and E2E (`m6-table.mjs`). No extra dice styles added yet beyond Standard, Casino, and Stone. Details in `handoff.md`.
+- **Post-60-round session (19 Dec 2026):** Fixed right-side HUD button column & `ThrowRing` alignment (now starts at `0/3`), aligned scoreboard lowest score under the Score column, disabled `Keep` when a die is selected for reroll, added rolled dice + score & brief reveal pause to the Witch-double popup, added consolidated `"While you were away"` drink catch-up popup across reconnect/cold reload, added all-players-21 fullscreen golden celebration + fanfare, updated EN `"Coward"` phrasing to `"Chicken out"` (NL `"Laf"` unchanged), added PWA Reload app button in Menu & Settings, added separate pre-game Location field synced online with recent chips & table pre-fill, bumped multi-phone room inactivity TTL from 12h to 24h (delete immediately on expiry), extended ephemeral realtime sync (`tableLive` for hand aiming, single-die pickup, tapped-die glow, and roll cues), added opt-in Web Push notifications (`push-sw.js` + zero-dep Web Crypto Worker sender), and added KV-backed in-app Feedback dialog + Feedback inbox. Details in `handoff.md`.
 - **Multi-phone test fixes** (10 Dec 2026): host undo syncs to every phone, local-only sounds (11, 31, 32, drink tune), one continue button for the Witch/drinker with a 10 s "waiting for X" countdown elsewhere, Witch double popup for the Witch, quiet catch-up after unlocking, throw ring counts finished throws, watcher camera turns to the active player, join with code from home, QR caption, steady chair size, left players kept in the scoreboard, stronger glow, game-over backdrop. Details in `handoff.md`.
 - **11 Dec points** (11 Dec 2026): chairs cannot overlap, table save button in the top corner, score shows 2 s after keeping and the game moves on by itself, dice tumble freely while held, language in Settings, names instead of "Jij" in drink notices, 21 circle centred and in line, light assist made lighter (Settings switch removed). Several games at once: answered yes. Details in `handoff.md`.
 - **Feedback rounds** (10 Dec 2026, all built and live): edge glow instead of arrows, Play/Continue home, playing history with sortable stats and location, end game with saved results, keep/lowest confirm, 21/32/31/witch-double/coward/clumsy/water popups and sounds, compact scoreboard with pinned lowest score, throw counter ring, flags for language, cleanup and optimization sweep. Details in `handoff.md`.
@@ -92,6 +93,10 @@ Goal: it looks and feels like a tavern.
 ## Backlog (not planned yet)
 
 - [x] **Persistent E2E test harness in `tests/e2e/`** (17 Dec 2026): Playwright + `wrangler dev` suite (`single-phone.mjs`, `rigged-popups.mjs`, `multi-phone.mjs`, `m3-step2.mjs`, `history-stats.mjs`, `m6-table.mjs`, `run.mjs`, `README.md`), run via `npm run test:e2e`.
+- **Milestone ideas parked from 60-round playtest (19 Dec 2026):**
+  - 100 sips in one game: brass badge next to player name + milestone toast
+  - Round 50 table progression: candlelit shift + brass `50` inlay ring
+  - Round 100 table progression: golden `100` crest + drifting embers + History badge
 - **Next-session tavern prop & easter-egg ideas** (for Bjorn to pick and drop next session):
   - Tap-on-beer-glass `"Proost!"` clink & wobble interaction
   - Wooden bar coaster variants (custom pub crests and weathered oak coasters)
@@ -124,3 +129,10 @@ Goal: it looks and feels like a tavern.
 - Die landing inside a beer glass ("Plons!"): counts as off-table / clumsy (`invalidThrow`, +1 sip and rethrow) with splash sound, 8-droplet foam burst, and minor toast.
 - Simplified opaque beer glasses are kept in `low` quality with identical Rapier colliders to `high` so crooked-die physics stay consistent, while the tavern room, IBL, brackets, and shadows remain `high`-only.
 - Custom coaster and circular tabletop decal templates live in `docs/templates/` for drop-in custom artwork.
+- Witch doubles still count toward the 3 throws (rule `T1`/`D5`); `ThrowRing` shows `0/3` before throw 1 so `1/3` clearly marks throw 1.
+- `Keep` is disabled while a die is selected for reroll (`rerollCount === 1`, or any die selected in `reroll` mode).
+- Play Location is kept separate from Table name (pre-game input in local setup and online lobby with recent-location chips and optional saved-table pre-fill) and synced to every phone's History in multi-phone mode.
+- Multi-phone rooms expire and delete immediately after 24 hours of inactivity.
+- English phrasing for `"Coward"` is `"Chicken out"` / `"Chickened out!"` / `"Chicken %"` (`Chk` in WhatsApp ASCII export); Dutch keeps `"Laf"`.
+- In-app Feedback stores submissions in Cloudflare KV (no GitHub token required) with an in-app Feedback inbox and Markdown export.
+- Away-from-app turn and drink alerts use opt-in Web Push with auto-bootstrapped VAPID keys in Cloudflare KV.

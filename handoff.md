@@ -1,6 +1,6 @@
 # Handoff
 
-_Last updated: 17 Dec 2026_
+_Last updated: 19 Dec 2026_
 
 ## Status
 
@@ -158,6 +158,13 @@ _Last updated: 17 Dec 2026_
 - Custom coaster & tabletop decal templates added under `docs/templates/`.
 - Verification: `npm run typecheck`, `npm test` (108 engine + 32 room + 56 web = 196 Vitest tests), `npm run build` (PWA 43 precache entries), and E2E suite registered in `tests/e2e/run.mjs` (`single-phone.mjs`, `rigged-popups.mjs`, `multi-phone.mjs`, `m3-step2.mjs`, `history-stats.mjs`, `m6-table.mjs`).
 
+**Post-60-round session (19 Dec 2026):**
+- Phase 1 (bug fixes & UX): fixed `.hud-top .hud-right` selector and concentric `.throw-ring svg`, replaced literal `☰` with shared `MenuLinesIcon`, started `ThrowRing` at `0/3` before throw 1, aligned `.sb-lowest-score` under the `.score` column grid (leaving `.sips` clear), disabled `Keep` while a die is selected for reroll (`rerollCount === 1` or `!keepMode && rerollCount === 2`), added rolled dice + double score + 700 ms reveal delay (skipped in `3D off`) to `witchDouble` popups, added `catchUpDrinksFor` consolidated `"While you were away"` popup across quiet reconnect and cold reload via persisted `seenEvents:${code}`, added `allTwentyOne` golden fullscreen celebration + `allTwentyOneFanfare()`, updated EN `"Coward"` phrasing to `"Chicken out"` (`Chk` in ASCII export; NL `"Laf"` kept), and added `reloadApp()` button in `GameMenu` and `Settings`.
+- Phase 2 (Location & TTL): bumped Worker `ROOM_TTL_MS` from 12h to 24h (delete immediately on expiry); added `location` to `RoomData`/`RoomSnapshot`, `setLocation` host message, `TableConfig`, `GameRecord`, `buildEntry`, shared `LocationField` with recent-location chips in `SetupTable`, `Lobby`, and `OnlineHud` menu.
+- Phase 3 (realtime table sync): added ephemeral `tableLive` relay (`mode: 'hand' | 'rolling' | 'settled'`, `dice`, `inHand`, `selected`, `aiming`, `cue`, `splashPos`) in `@hexxen/room`, `online.ts`, `source.ts`, `GameScreen.tsx`, `Scene.tsx`, and `DiceRig.tsx` so watchers see live hand pickup/aiming, tapped-die glow, and roll/clink/splash cues.
+- Phase 4 (Web Push & feedback): added `apps/web/public/push-sw.js` (`importScripts` in VitePWA `workbox`), zero-dep Web Crypto RFC 8291/8292 `apps/worker/src/push.ts` with auto-bootstrapped KV VAPID keys, `GET /api/push/vapid-key`, DO `pushSubscribe`/`pushUnsubscribe`/`visibility` + `notifyAwayPlayers` in `waitUntil`, `apps/web/src/lib/push.ts` + opt-in toggles in `Settings` and `Lobby`; added KV-backed `POST/GET/DELETE /api/feedback` + `FeedbackDialog` (in `Home`, `Settings`, `GameMenu`) and `FeedbackAdminDialog` (Markdown copy & delete in `Settings`).
+- Verification: `npm run typecheck`, `npm test` (108 engine + 34 room + 62 web = 204 Vitest tests incl. `pushCrypto.test.ts`), `npm run build` (PWA 44 precache entries), and new E2E script `tests/e2e/post-60-fixes.mjs` registered in `tests/e2e/run.mjs`.
+
 ## Next step
 
-Ready for Bjorn's on-device check of M5 stats and M6 Carved Oak / 3D tavern polish (plus picking next-session tavern prop & easter-egg ideas from `docs/roadmap.md`, or greenlighting M4 tracker mode). Verify locally with `npm run typecheck`, `npm test`, `npm run build`, and `npm run test:e2e`.
+Ready for Bjorn's on-device check on Honor 400 (Chrome PWA) of the post-60-round fixes, realtime hand/selection sync, Web Push notifications, and in-app feedback inbox. Verify locally with `npm run typecheck`, `npm test`, `npm run build`, and `npm run test:e2e`.

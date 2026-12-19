@@ -1,0 +1,313 @@
+import {
+  assert,
+  assertNoPageErrors,
+  createMobileContext,
+  createProfile,
+  dismissBig,
+  installRiggedRandom,
+  launchBrowser,
+  newMobilePage,
+  setQualityOff,
+  withServer,
+} from './helpers.mjs';
+
+async function throwOff(page) {
+  const throwBtn = page.locator('.hud-bottom button', { hasText: /^\s*Gooi\s*$/ });
+  await throwBtn.waitFor({ state: 'visible', timeout: 5000 });
+  await throwBtn.click();
+}
+
+async function runPost60Fixes(baseUrl) {
+  const browser = await launchBrowser();
+  try {
+    const queue = [
+      0,
+      0, 0,
+      1, 0,
+      1, 0,
+      3, 3,
+      1, 0,
+      1, 0,
+    ];
+    const ctx = await createMobileContext(browser);
+    const page = await newMobilePage(ctx);
+    await installRiggedRandom(page, queue);
+
+    await page.goto(baseUrl);
+    await setQualityOff(page);
+    await page.getByRole('button', { name: 'Spelen' }).click();
+    await page.getByRole('button', { name: /Eén telefoon/ }).click();
+    await createProfile(page, 'Anna');
+    await createProfile(page, 'Bram');
+    await page.getByRole('button', { name: 'Verder' }).click();
+
+    await page.locator('#setup-location').fill('Café de Hoek');
+    await page.getByRole('button', { name: 'Start het spel' }).click();
+
+    await page.locator('.pass-screen button.primary').click();
+    const ringBefore = (await page.locator('.throw-ring').textContent())?.trim();
+    assert(ringBefore === '0/3', `Expected ThrowRing 0/3 before throw 1, got ${ringBefore}`);
+
+    await throwOff(page);
+    await dismissBig(page, /Proost!/, /Jij bent de Heks!/);
+
+    const ringAfter1 = (await page.locator('.throw-ring').textContent())?.trim();
+    assert(ringAfter1 === '1/3', `Expected ThrowRing 1/3 after throw 1, got ${ringAfter1}`);
+
+    const keepBtn = page.locator('button.pass-btn');
+    assert(!(await keepBtn.isDisabled()), 'Expected Keep enabled with 0 dice tapped');
+    await page.locator('button.die-chip').first().click();
+    assert(await keepBtn.isDisabled(), 'Expected Keep disabled when 1 die is selected to reroll');
+    await page.locator('button.die-chip').first().click();
+    assert(!(await keepBtn.isDisabled()), 'Expected Keep re-enabled after deselecting die');
+
+    await page.getByRole('button', { name: 'Gooi beide opnieuw' }).click();
+    await throwOff(page);
+    await page.getByRole('button', { name: 'Gooi beide opnieuw' }).click();
+    await throwOff(page);
+
+    const p2Btn = page.locator('.pass-screen button.primary');
+    await p2Btn.waitFor({ state: 'visible', timeout: 8000 });
+    await p2Btn.click();
+
+    await throwOff(page);
+    await page.locator('.big-moment.witchDouble').waitFor({ state: 'visible', timeout: 5000 });
+    assert(
+      (await page.locator('.big-double-score').textContent())?.trim() === '44',
+      'Expected rolled double score 44 visible inside witchDouble popup',
+    );
+    await dismissBig(page, /Proost!/, /Dubbel: Anna drinkt!/);
+
+    await page.locator('button.pass-btn').click();
+    await page.locator('.confirm-sheet button', { hasText: 'Beurt toch beëindigen' }).click();
+    await dismissBig(page, /Verder/, /Laf!/);
+    await dismissBig(page, /Verder/, /Bram drinkt!/);
+    assert((await page.locator('#round-title').textContent()) === 'Einde ronde 1', 'Expected Einde ronde 1');
+
+    await page.getByRole('button', { name: 'Start ronde 2' }).click();
+    await throwOff(page);
+    await page.locator('button.pass-btn').click();
+
+    await page.locator('.pass-screen button.primary').waitFor({ state: 'visible', timeout: 8000 });
+    await page.locator('.pass-screen button.primary').click();
+
+    const layout = await page.evaluate(() => {
+      const scoreCell = document.querySelector('.scoreboard li .score')?.getBoundingClientRect();
+      const sipsCell = document.querySelector('.scoreboard li .sips')?.getBoundingClientRect();
+      const lowCell = document.querySelector('.sb-lowest-score')?.getBoundingClientRect();
+      const hudBtns = [...document.querySelectorAll('.hud-top .hud-right > *')].map((el) => {
+        const r = el.getBoundingClientRect();
+        return { cx: r.left + r.width / 2, top: r.top };
+      });
+      return { scoreCell, sipsCell, lowCell, hudBtns };
+    });
+    assert(layout.scoreCell && layout.sipsCell && layout.lowCell, 'Expected scoreboard cells');
+    const scoreCx = layout.scoreCell.left + layout.scoreCell.width / 2;
+    const lowCx = layout.lowCell.left + layout.lowCell.width / 2;
+    const sipsCx = layout.sipsCell.left + layout.sipsCell.width / 2;
+    assert(
+      Math.abs(lowCx - scoreCx) < 4,
+      `Expected lowest score aligned with score column (${scoreCx}), got ${lowCx} (sips ${sipsCx})`,
+    );
+    assert(layout.hudBtns.length >= 2, 'Expected at least 2 right HUD items');
+    for (let i = 1; i < layout.hudBtns.length; i++) {
+      assert(Math.abs(layout.hudBtns[i].cx - layout.hudBtns[0].cx) < 2, 'Expected .hud-right items vertically aligned');
+      assert(layout.hudBtns[i].top > layout.hudBtns[i - 1].top, 'Expected .hud-right items stacked top to bottom');
+    }
+
+    await throwOff(page);
+    await page.locator('button.pass-btn').click();
+    await page.locator('.confirm-sheet button', { hasText: 'Beurt toch beëindigen' }).click();
+
+    const all21 = page.locator('.big-moment.allTwentyOne');
+    await all21.waitFor({ state: 'visible', timeout: 5000 });
+    assert((await all21.textContent())?.includes('Iedereen 21!'), 'Expected all-21 celebration title');
+    await dismissBig(page, /Proost!/, /Iedereen 21!/);
+
+    await page.locator('.end-game-btn').click();
+    await page.locator('.confirm-sheet button', { hasText: 'Spel beëindigen' }).click();
+    await page.locator('h1', { hasText: 'Speelgeschiedenis' }).waitFor({ state: 'visible', timeout: 5000 });
+    assert((await page.locator('main.screen').textContent())?.includes('Café de Hoek'), 'Expected pre-game location saved in History');
+
+    const fbPost = await fetch(`${baseUrl}/api/feedback`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        category: 'idea',
+        message: 'Test feedback from E2E suite',
+        author: 'Bjorn',
+        context: { screen: 'game', round: 2 },
+      }),
+    });
+    assert(fbPost.ok, `Expected POST /api/feedback 200, got ${fbPost.status}`);
+    const { id: fbId } = await fbPost.json();
+    assert(typeof fbId === 'string' && fbId.length > 0, 'Expected feedback id');
+
+    const fbList = await fetch(`${baseUrl}/api/feedback`);
+    assert(fbList.ok, `Expected GET /api/feedback 200, got ${fbList.status}`);
+    const { items } = await fbList.json();
+    assert(items.some((x) => x.id === fbId && x.message === 'Test feedback from E2E suite'), 'Expected feedback item in list');
+
+    const fbDel = await fetch(`${baseUrl}/api/feedback/${fbId}`, { method: 'DELETE' });
+    assert(fbDel.ok, `Expected DELETE /api/feedback/${fbId} 200, got ${fbDel.status}`);
+
+    const vapidRes = await fetch(`${baseUrl}/api/push/vapid-key`);
+    assert(vapidRes.ok, `Expected GET /api/push/vapid-key 200, got ${vapidRes.status}`);
+    const vapidJson = await vapidRes.json();
+    assert(vapidJson.enabled === true && typeof vapidJson.publicKey === 'string', 'Expected VAPID public key');
+
+    assertNoPageErrors(page);
+    await ctx.close();
+
+    const hostCtx = await createMobileContext(browser);
+    const joinCtx = await createMobileContext(browser);
+    const hostPage = await hostCtx.newPage();
+    const hostErrors = [];
+    hostPage.on('pageerror', (err) => hostErrors.push(`pageerror: ${err.message}`));
+    hostPage.on('console', (msg) => {
+      if (msg.type() === 'error' && !msg.text().includes('ERR_INTERNET_DISCONNECTED')) {
+        hostErrors.push(`console.error: ${msg.text()}`);
+      }
+    });
+    const joinPage = await joinCtx.newPage();
+    const joinErrors = [];
+    joinPage.on('pageerror', (err) => joinErrors.push(`pageerror: ${err.message}`));
+    joinPage.on('console', (msg) => {
+      if (msg.type() === 'error' && !msg.text().includes('ERR_INTERNET_DISCONNECTED')) {
+        joinErrors.push(`console.error: ${msg.text()}`);
+      }
+    });
+
+    const hostQueue = [
+      0,
+      0, 0,
+      5, 4,
+      5, 4,
+    ];
+    const joinQueue = [
+      3, 3,
+      5, 4,
+    ];
+    await installRiggedRandom(hostPage, hostQueue);
+    await installRiggedRandom(joinPage, joinQueue);
+
+    await hostPage.goto(baseUrl);
+    await setQualityOff(hostPage);
+    await hostPage.getByRole('button', { name: 'Spelen' }).click();
+    await hostPage.getByRole('button', { name: 'Meerdere telefoons' }).click();
+    await hostPage.getByRole('button', { name: /Speler aanmaken/ }).click();
+    await hostPage.getByLabel('Naam').fill('Anna');
+    await hostPage.getByRole('button', { name: 'Opslaan' }).click();
+    await hostPage.getByRole('button', { name: 'Nieuw spel hosten' }).click();
+
+    const code = (await hostPage.locator('.room-code').textContent())?.trim() ?? '';
+    assert(/^[A-Z]{4}$/.test(code), `Expected 4-letter room code, got ${code}`);
+    await hostPage.locator('#lobby-location').fill('De Stamkroeg');
+    await hostPage.locator('#lobby-location').blur();
+
+    await joinPage.goto(baseUrl);
+    await setQualityOff(joinPage);
+    await joinPage.locator('#home-code').fill(code);
+    await joinPage.getByRole('button', { name: 'Meedoen' }).click();
+    await joinPage.getByRole('button', { name: /Speler aanmaken/ }).click();
+    await joinPage.getByLabel('Naam').fill('Bram');
+    await joinPage.getByRole('button', { name: 'Blauw', exact: true }).click();
+    await joinPage.getByRole('button', { name: 'Opslaan' }).click();
+    await joinPage.getByRole('button', { name: 'Meedoen' }).click();
+
+    await hostPage.locator('strong', { hasText: 'Spelers (2)' }).waitFor({ state: 'visible', timeout: 10000 });
+    await joinPage.locator('strong', { hasText: 'De Stamkroeg' }).waitFor({ state: 'visible', timeout: 10000 });
+
+    await hostPage.getByRole('button', { name: 'Start het spel' }).click();
+    await hostPage.locator('.scoreboard').waitFor({ state: 'visible', timeout: 10000 });
+    await joinPage.locator('.scoreboard').waitFor({ state: 'visible', timeout: 10000 });
+
+    await throwOff(hostPage);
+    await dismissBig(hostPage, /Proost!/, /Jij bent de Heks!/);
+    await dismissAny(joinPage);
+    await hostPage.getByRole('button', { name: 'Gooi beide opnieuw' }).click();
+    await throwOff(hostPage);
+    await hostPage.getByRole('button', { name: 'Gooi beide opnieuw' }).click();
+    await throwOff(hostPage);
+
+    await joinPage.locator('.hud-bottom button', { hasText: /^\s*Gooi\s*$/ }).waitFor({ state: 'visible', timeout: 8000 });
+
+    let hostWs = null;
+    let hostServer = null;
+    await hostPage.routeWebSocket(/\/api\/rooms\/[A-Z]{4}\/ws$/, (ws) => {
+      hostWs = ws;
+      hostServer = ws.connectToServer();
+    });
+    await hostPage.reload();
+    await hostPage.locator('.scoreboard').waitFor({ state: 'visible', timeout: 10000 });
+    await hostCtx.setOffline(true);
+    try {
+      await hostServer?.close();
+    } catch {
+      hostServer = null;
+    }
+    try {
+      await hostWs?.close();
+    } catch {
+      hostWs = null;
+    }
+
+    await throwOff(joinPage);
+    await joinPage.getByRole('button', { name: 'Gooi beide opnieuw' }).click();
+    await throwOff(joinPage);
+    await joinPage.locator('button.pass-btn').click();
+    const confirmJoin = joinPage.locator('.confirm-sheet button', { hasText: 'Beurt toch beëindigen' });
+    if (await confirmJoin.isVisible().catch(() => false)) await confirmJoin.click();
+    await dismissAny(joinPage);
+    await joinPage.locator('#round-title').waitFor({ state: 'visible', timeout: 8000 });
+
+    await hostCtx.setOffline(false);
+    await hostPage.evaluate(() => window.dispatchEvent(new Event('online')));
+    const catchUp = hostPage.locator('.big-moment.catchUpDrinks');
+    await catchUp.waitFor({ state: 'visible', timeout: 10000 });
+    const catchUpText = (await catchUp.textContent()) ?? '';
+    assert(catchUpText.includes('Terwijl je weg was'), `Expected catch-up title, got ${catchUpText}`);
+    assert(catchUpText.includes('44'), `Expected missed double 44 in catch-up popup, got ${catchUpText}`);
+    await dismissBig(hostPage, /Verder/, /Terwijl je weg was/);
+
+    await hostPage.locator('#round-title').waitFor({ state: 'visible', timeout: 8000 });
+    await hostPage.locator('.end-game-btn').click();
+    await hostPage.locator('.confirm-sheet button', { hasText: 'Spel beëindigen' }).click();
+    await hostPage.getByRole('button', { name: 'Bekijk de uitslag' }).waitFor({ state: 'visible', timeout: 8000 });
+    await hostPage.getByRole('button', { name: 'Bekijk de uitslag' }).click();
+    await hostPage.locator('h1', { hasText: 'Speelgeschiedenis' }).waitFor({ state: 'visible', timeout: 8000 });
+    assert((await hostPage.locator('main.screen').textContent())?.includes('De Stamkroeg'), 'Expected De Stamkroeg in host History');
+
+    await joinPage.getByRole('button', { name: 'Bekijk de uitslag' }).waitFor({ state: 'visible', timeout: 8000 });
+    await joinPage.getByRole('button', { name: 'Bekijk de uitslag' }).click();
+    await joinPage.locator('h1', { hasText: 'Speelgeschiedenis' }).waitFor({ state: 'visible', timeout: 8000 });
+    assert((await joinPage.locator('main.screen').textContent())?.includes('De Stamkroeg'), 'Expected De Stamkroeg in guest History');
+
+    assert(hostErrors.length === 0, `Host page errors:\n${hostErrors.join('\n')}`);
+    assert(joinErrors.length === 0, `Join page errors:\n${joinErrors.join('\n')}`);
+    await hostCtx.close();
+    await joinCtx.close();
+
+    console.log('[post-60-fixes] PASS');
+  } finally {
+    await browser.close();
+  }
+}
+
+async function dismissAny(page) {
+  const deadline = Date.now() + 8000;
+  while (Date.now() < deadline) {
+    const visible = await page.locator('.big-moment').isVisible().catch(() => false);
+    if (!visible) return;
+    const btn = page.locator('.big-moment .big-actions button');
+    if (await btn.isVisible().catch(() => false)) {
+      await btn.click().catch(() => {});
+    }
+    await page.waitForTimeout(120);
+  }
+}
+
+withServer(runPost60Fixes).catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

@@ -4,18 +4,9 @@ import { useApp } from '../store/app.ts';
 import { useT } from '../i18n/index.ts';
 import { RoomTableEditor } from '../components/RoomTable.tsx';
 import { GuestForm } from '../components/GuestForm.tsx';
-import { CameraSeatIcon, CloseIcon, TableTopIcon } from '../components/BrassIcons.tsx';
+import { LocationField } from '../components/LocationField.tsx';
+import { CameraSeatIcon, CloseIcon, MenuLinesIcon, TableTopIcon } from '../components/BrassIcons.tsx';
 import type { GameSource } from './source.ts';
-
-function MenuLinesIcon() {
-  return (
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" aria-hidden="true" className="brass-icon">
-      <line x1="4" y1="7" x2="20" y2="7" />
-      <line x1="4" y1="12" x2="20" y2="12" />
-      <line x1="4" y1="17" x2="20" y2="17" />
-    </svg>
-  );
-}
 
 function SkipIcon() {
   return (
@@ -146,6 +137,10 @@ export function OnlineMenuItems({ src, onDone }: { src: GameSource; onDone: () =
   const go = useApp((s) => s.go);
   const { snapshot, clientId, send, leave } = useOnline();
   const [tableOpen, setTableOpen] = useState(false);
+  const [locDraft, setLocDraft] = useState(snapshot?.location ?? '');
+  useEffect(() => {
+    setLocDraft(snapshot?.location ?? '');
+  }, [snapshot?.location]);
   if (!snapshot) return null;
 
   const current = src.state?.round?.turn.playerId ?? null;
@@ -186,6 +181,14 @@ export function OnlineMenuItems({ src, onDone }: { src: GameSource; onDone: () =
           <TableTopIcon size={18} />
           {t('online.table')}
         </button>
+      )}
+      {src.isHost && (
+        <LocationField
+          id="menu-location"
+          value={locDraft}
+          onChange={setLocDraft}
+          onCommit={(next) => send({ t: 'setLocation', location: next })}
+        />
       )}
       <GuestForm />
       {others.length > 0 && (

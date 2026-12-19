@@ -4,11 +4,12 @@ import { useApp } from '../store/app.ts';
 import { PLAYER_COLORS, useData } from '../store/data.ts';
 import { useT } from '../i18n/index.ts';
 import { rollDie } from '../lib/random.ts';
-import { coin, fanfare, slideWhistle, unlockAudio } from '../lib/sound.ts';
-import { feedFor, type FeedSound } from './eventFeed.ts';
+import { clack, coin, fanfare, glassClink, slideWhistle, splash, unlockAudio } from '../lib/sound.ts';
+import { catchUpDrinksFor, feedFor, type FeedSound } from './eventFeed.ts';
 import { DiceChips, ThrowRing, TopViewIcon } from './HudParts.tsx';
-import { AlertMark, CameraSeatIcon, GamesDice, TrophyRecord } from '../components/BrassIcons.tsx';
+import { AlertMark, CameraSeatIcon, GamesDice, MenuLinesIcon, TrophyRecord } from '../components/BrassIcons.tsx';
 import { hapticPreset } from '../lib/haptics.ts';
+import type { TableLive } from '@hexxen/room';
 import type { Finger, RollResult, ScenePhase, SeatInfo, ThrowCommand } from '../three/types.ts';
 import { StreamPlayer } from '../three/throwStream.ts';
 import { Scoreboard } from './Scoreboard.tsx';
@@ -67,9 +68,12 @@ export function GameScreen({ src }: { src: GameSource }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [confirm, setConfirm] = useState<'keep' | 'end' | null>(null);
   const [streamOwner, setStreamOwner] = useState<string | null>(null);
+  const [watchSelected, setWatchSelected] = useState<[boolean, boolean]>([false, false]);
+  const [bigReady, setBigReady] = useState(true);
   const finger = useRef<Finger>({ active: false, x: 0, y: 0 });
   const pendingHold = useRef<DieFace | null>(null);
   const throwStreamRef = useRef<StreamPlayer | null>(null);
+  const watchLiveRef = useRef<{ playerId: string; live: TableLive; at: number } | null>(null);
   const throwId = useRef(0);
   const seenSeq = useRef(seq);
   const seenTurn = useRef(turnKey(state));
@@ -129,7 +133,17 @@ export function GameScreen({ src }: { src: GameSource }) {
       base: events.length - lastEvents.length,
     });
     if (feed.lastRound) setLastRound(feed.lastRound);
-    if (src.quiet) return;
+    if (src.online && typeof document !== 'undefined' && document.visibilityState === 'visible') {
+      src.ackEvents?.(events.length);
+    }
+    if (src.quiet) {
+      const missed = catchUpDrinksFor(lastEvents, src.controls);
+      if (missed) {
+        setBigs((cur) => [...cur, { ...missed, id: ++toastSeq }]);
+        hapticPreset('big');
+      }
+      return;
+    }
     if (settings.sound) feed.sounds.forEach((name) => SOUNDS[name]());
     for (const x of feed.toasts) {
       pushToast(
@@ -143,6 +157,28 @@ export function GameScreen({ src }: { src: GameSource }) {
       hapticPreset('big');
     }
   }, [seq, lastEvents, pushToast, players, settings.sound, settings.waterEvery, t]);
+
+  useEffect(() => {
+    if (!src.online || !src.missedEvents?.length) return;
+    const summary = catchUpDrinksFor(src.missedEvents, src.controls);
+    src.clearMissed?.();
+    if (summary) {
+      setBigs((cur) => [...cur, { ...summary, id: ++toastSeq }]);
+      hapticPreset('big');
+    }
+  }, [src.online, src.missedEvents?.length]);
+
+  const headBigId = bigs[0]?.id ?? null;
+  const headBigDelay = bigs[0]?.delayMs ?? 0;
+  useEffect(() => {
+    if (headBigId === null || headBigDelay <= 0 || settings.quality === 'off') {
+      setBigReady(true);
+      return;
+    }
+    setBigReady(false);
+    const timer = setTimeout(() => setBigReady(true), headBigDelay);
+    return () => clearTimeout(timer);
+  }, [headBigId, headBigDelay, settings.quality]);
 
   const topKey = bigs[0]?.waitFor ? bigs[0].key : undefined;
   useEffect(() => {
@@ -226,12 +262,33 @@ export function GameScreen({ src }: { src: GameSource }) {
 
   useEffect(() => {
     throwStreamRef.current?.setPlayer(current);
+    watchLiveRef.current = null;
+    setWatchSelected([false, false]);
     setStreamOwner(null);
   }, [current]);
 
   useEffect(() => {
     if (lastThrown && lastThrown.seatId === current) setStreamOwner(null);
+    watchLiveRef.current = null;
   }, [lastThrown?.key, lastThrown?.seatId, current]);
+
+  useEffect(() => {
+    if (!src.subscribeTableLive) return;
+    return src.subscribeTableLive((playerId, live) => {
+      const active = currentRef.current;
+      if (!active || playerId !== active) return;
+      if (live.mode === 'hand') {
+        watchLiveRef.current = { playerId, live, at: Date.now() };
+        setWatchSelected([false, false]);
+      } else if (live.mode === 'settled' && live.selected) {
+        setWatchSelected([live.selected[0], live.selected[1]]);
+      } else if (live.mode === 'rolling' && live.cue && settings.sound) {
+        if (live.cue === 'clack') clack(0.55);
+        else if (live.cue === 'glassClink') glassClink(0.6);
+        else if (live.cue === 'splash') splash();
+      }
+    });
+  }, [src.subscribeTableLive, settings.sound]);
 
   useEffect(() => {
     if (!src.subscribeThrowFrames) return;
@@ -241,6 +298,7 @@ export function GameScreen({ src }: { src: GameSource }) {
       const active = currentRef.current;
       if (!active || playerId !== active) return;
       if (stream.push(playerId, frame, active)) {
+        watchLiveRef.current = null;
         setStreamOwner((cur) => (cur === active ? cur : active));
       }
     });
@@ -353,6 +411,13 @@ export function GameScreen({ src }: { src: GameSource }) {
 
   const rerollMask: [boolean, boolean] = keepMode ? [!selected[0], !selected[1]] : [selected[0], selected[1]];
   const rerollCount = Number(rerollMask[0]) + Number(rerollMask[1]);
+  const keepDisabled = rerollCount === 1 || (!keepMode && rerollCount === 2);
+
+  useEffect(() => {
+    if (phase === 'settled' && src.sendTableLive) {
+      src.sendTableLive({ mode: 'settled', selected });
+    }
+  }, [phase, selected[0], selected[1], src.sendTableLive]);
 
   const reroll = () => {
     if (rerollCount === 0) return;
@@ -480,6 +545,8 @@ export function GameScreen({ src }: { src: GameSource }) {
               onDieTap={toggleDie}
               {...(src.sendThrowFrame ? { onThrowFrame: src.sendThrowFrame } : {})}
               {...(src.subscribeThrowFrames ? { throwStream: throwStreamRef } : {})}
+              {...(src.sendTableLive ? { onTableLive: src.sendTableLive } : {})}
+              {...(src.subscribeTableLive ? { watchLive: watchLiveRef, watchSelected } : {})}
             />
           </Suspense>
         </div>
@@ -500,7 +567,7 @@ export function GameScreen({ src }: { src: GameSource }) {
         )}
         <div className="hud-right">
           <button type="button" className="icon-btn" aria-label={t('game.menu')} onClick={() => setMenuOpen(true)}>
-            ☰
+            <MenuLinesIcon size={20} />
           </button>
           {quality !== 'off' && !camLocked && (
             <button
@@ -513,7 +580,10 @@ export function GameScreen({ src }: { src: GameSource }) {
             </button>
           )}
           {settings.scoreboard.throws && turn && phase !== 'pass' && phase !== 'roundDone' && (
-            <ThrowRing n={Math.max(1, Math.min(3, turn.countedThrows))} label={t('game.throwRing', { n: Math.max(1, Math.min(3, turn.countedThrows)) })} />
+            <ThrowRing
+              n={Math.max(0, Math.min(3, turn.countedThrows))}
+              label={t('game.throwRing', { n: Math.max(0, Math.min(3, turn.countedThrows)) })}
+            />
           )}
         </div>
       </div>
@@ -562,7 +632,7 @@ export function GameScreen({ src }: { src: GameSource }) {
               {holdUsed ? (keepMode ? t('game.holdUsedKeep') : t('game.holdUsed')) : keepMode ? t('game.selectHintKeep') : t('game.selectHint')}
             </p>
             <div className="action-row">
-              <button type="button" className="btn big pass-btn" onClick={keep}>
+              <button type="button" className="btn big pass-btn" disabled={keepDisabled} onClick={keep}>
                 <span>{t('game.passTurn')}</span>
                 {keepIsLowest && <span className="btn-note">{t('game.lowestNote')}</span>}
                 {coward && <span className="btn-note">{t('game.cowardNote')}</span>}
@@ -697,7 +767,7 @@ export function GameScreen({ src }: { src: GameSource }) {
         />
       )}
 
-      {bigs[0] && <BigMoment key={bigs[0].id} big={bigs[0]} ctx={ctx} onDone={() => closeBig(bigs[0]!)} />}
+      {bigs[0] && bigReady && <BigMoment key={bigs[0].id} big={bigs[0]} ctx={ctx} onDone={() => closeBig(bigs[0]!)} />}
 
       {glowIds.length > 0 && <EdgeGlows ids={glowIds} ctx={ctx} />}
 
@@ -709,6 +779,14 @@ export function GameScreen({ src }: { src: GameSource }) {
         canUndo={src.canUndo}
         showUndo={src.isHost}
         onUndo={onUndo}
+        feedbackContext={{
+          screen: 'game',
+          mode: src.online ? 'online' : 'local',
+          round: state.round?.number ?? state.completedRounds,
+          phase,
+          players: state.seatOrder.length,
+          ...(src.roomCode ? { roomCode: src.roomCode } : {}),
+        }}
         extra={src.online ? <OnlineMenuItems src={src} onDone={() => setMenuOpen(false)} /> : null}
         quit={
           src.online

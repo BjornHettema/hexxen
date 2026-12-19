@@ -3,7 +3,9 @@ import { useT } from '../i18n/index.ts';
 import { useData } from '../store/data.ts';
 import { SettingsBody } from '../screens/Settings.tsx';
 import { RulesBody } from '../screens/Rules.tsx';
-import { ArrowBackIcon, CloseIcon, RulesBook, SettingsGear } from '../components/BrassIcons.tsx';
+import { FeedbackDialog, type FeedbackContext } from '../components/FeedbackDialog.tsx';
+import { ArrowBackIcon, CloseIcon, FeedbackIcon, ReloadIcon, RulesBook, SettingsGear } from '../components/BrassIcons.tsx';
+import { reloadApp } from '../lib/reload.ts';
 
 function UndoIcon() {
   return (
@@ -22,6 +24,7 @@ export function GameMenu({
   showUndo = true,
   extra,
   quit,
+  feedbackContext,
 }: {
   open: boolean;
   onClose: () => void;
@@ -30,11 +33,13 @@ export function GameMenu({
   showUndo?: boolean;
   extra?: ReactNode;
   quit: { label: string; confirm: string; run: () => void } | null;
+  feedbackContext?: FeedbackContext;
 }) {
   const t = useT();
   const lang = useData((s) => s.settings.lang);
   const ref = useRef<HTMLDialogElement>(null);
   const [view, setView] = useState<'main' | 'rules' | 'settings'>('main');
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
 
   useEffect(() => {
     const d = ref.current;
@@ -71,6 +76,14 @@ export function GameMenu({
             <SettingsGear size={18} />
             {t('home.settings')}
           </button>
+          <button type="button" className="btn block" onClick={() => setFeedbackOpen(true)}>
+            <FeedbackIcon size={18} />
+            {t('feedback.button')}
+          </button>
+          <button type="button" className="btn block" onClick={reloadApp}>
+            <ReloadIcon size={18} />
+            {t('app.reload')}
+          </button>
           {showUndo && (
             <button
               type="button"
@@ -105,6 +118,11 @@ export function GameMenu({
           <SettingsBody />
         </div>
       )}
+      <FeedbackDialog
+        open={feedbackOpen}
+        onClose={() => setFeedbackOpen(false)}
+        context={feedbackContext ?? { screen: 'game' }}
+      />
     </dialog>
   );
 }

@@ -102,7 +102,9 @@ describe('formatEveningExport', () => {
       } else {
         expect(lines[0]).toContain('Player');
         expect(lines[0]).toContain('Sip');
+        expect(lines[0]).toContain('Chk');
         expect(out).toContain('Sip=Sips');
+        expect(out).toContain('Chk=Chicken out');
       }
     }
   });

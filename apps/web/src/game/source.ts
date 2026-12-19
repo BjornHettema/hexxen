@@ -1,9 +1,9 @@
 import { useMemo } from 'react';
 import type { Action, GameEvent, GameState } from '@hexxen/engine';
-import type { RoomPlayer, RoomSnapshot, TableSpec, ThrowFrame } from '@hexxen/room';
+import type { RoomPlayer, RoomSnapshot, TableLive, TableSpec, ThrowFrame } from '@hexxen/room';
 import { useData } from '../store/data.ts';
 import { useGame } from '../store/game.ts';
-import { sendThrowFrame, subscribeThrowFrames, useOnline } from '../store/online.ts';
+import { sendTableLive, sendThrowFrame, subscribeTableLive, subscribeThrowFrames, useOnline } from '../store/online.ts';
 import { buildEntry, useHistory } from '../store/history.ts';
 import type { TableConfig } from '../lib/types.ts';
 import { playerLooks, type PlayerLook } from './players.ts';
@@ -14,6 +14,9 @@ export interface GameSource {
   state: GameState | null;
   events: GameEvent[];
   lastEvents: GameEvent[];
+  missedEvents?: GameEvent[] | undefined;
+  ackEvents?: ((count: number) => void) | undefined;
+  clearMissed?: (() => void) | undefined;
   seq: number;
   resync: number;
   quiet: boolean;
@@ -36,6 +39,9 @@ export interface GameSource {
   skip?: (() => void) | undefined;
   sendThrowFrame?: ((frame: ThrowFrame) => void) | undefined;
   subscribeThrowFrames?: ((cb: (playerId: string, frame: ThrowFrame) => void) => () => void) | undefined;
+  sendTableLive?: ((live: TableLive) => void) | undefined;
+  subscribeTableLive?: ((cb: (playerId: string, live: TableLive) => void) => () => void) | undefined;
+  roomCode?: string | undefined;
 }
 
 const UNDOABLE = new Set<Action['type']>(['throw', 'invalidThrow', 'cockedThrow', 'stop', 'skipTurn', 'startRound']);
@@ -93,6 +99,7 @@ export function useLocalSource(): GameSource {
         record.startedAt,
         Object.values(players).map((p) => ({ id: p.id, name: p.name, color: p.color, profileId: p.id })),
         record.actions,
+        record.location,
       );
       if (entry) useHistory.getState().add(entry);
       clear();
@@ -102,7 +109,24 @@ export function useLocalSource(): GameSource {
 }
 
 export function useOnlineSource(): GameSource {
-  const { state, events, lastEvents, seq, resync, quiet, dismissed, dismiss, snapshot, status, clientId, dispatch, send } = useOnline();
+  const {
+    state,
+    events,
+    lastEvents,
+    missedEvents,
+    ackEvents,
+    clearMissed,
+    seq,
+    resync,
+    quiet,
+    dismissed,
+    dismiss,
+    snapshot,
+    status,
+    clientId,
+    dispatch,
+    send,
+  } = useOnline();
   const players = useMemo(() => looksFromRoom(snapshot?.players ?? []), [snapshot?.players]);
   const presence = useMemo(() => playerPresence(snapshot, status, clientId), [snapshot, status, clientId]);
   const table = useMemo(
@@ -124,6 +148,9 @@ export function useOnlineSource(): GameSource {
     state,
     events,
     lastEvents,
+    missedEvents,
+    ackEvents,
+    clearMissed,
     seq,
     resync,
     quiet,
@@ -152,5 +179,8 @@ export function useOnlineSource(): GameSource {
     skip: isHost ? () => send({ t: 'skip' }) : undefined,
     sendThrowFrame,
     subscribeThrowFrames,
+    sendTableLive,
+    subscribeTableLive,
+    roomCode: snapshot?.code,
   };
 }

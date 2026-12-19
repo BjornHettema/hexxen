@@ -114,15 +114,18 @@ export function Scoreboard({
         </button>
       )}
       {sb.scores && lowest.length > 0 && (
-        <div className="sb-lowest small">
-          <span className="muted">{t('game.sbLowest')}</span>
-          {lowest.map((r) => (
-            <span key={r.playerId} className="sb-lowest-who">
-              <span className="dot" aria-hidden="true" style={{ background: players[r.playerId]?.color ?? 'var(--ink-tan)' }} />
-              {players[r.playerId]?.name ?? r.playerId}
-            </span>
-          ))}
+        <div className={`sb-lowest small ${sb.sips && showSips ? 'with-sips' : ''}`}>
+          <span className="sb-lowest-label">
+            <span className="muted">{t('game.sbLowest')}</span>
+            {lowest.map((r) => (
+              <span key={r.playerId} className="sb-lowest-who">
+                <span className="dot" aria-hidden="true" style={{ background: players[r.playerId]?.color ?? 'var(--ink-tan)' }} />
+                {players[r.playerId]?.name ?? r.playerId}
+              </span>
+            ))}
+          </span>
           <strong className="sb-lowest-score">{lowest[0]!.score}</strong>
+          {sb.sips && showSips ? <span className="sb-lowest-pad" aria-hidden="true" /> : null}
         </div>
       )}
     </section>

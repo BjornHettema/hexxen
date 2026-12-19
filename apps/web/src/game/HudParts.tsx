@@ -23,7 +23,7 @@ export function ThrowRing({ n, label }: { n: number; label: string }) {
   const gap = 4;
   return (
     <div className="throw-ring" role="img" aria-label={label}>
-      <svg viewBox="0 0 40 40" width="44" height="44" aria-hidden="true">
+      <svg viewBox="0 0 40 40" aria-hidden="true">
         {[0, 1, 2].map((i) => (
           <circle
             key={i}

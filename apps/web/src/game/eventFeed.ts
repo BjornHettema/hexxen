@@ -1,6 +1,6 @@
-import type { DrinkReason, GameEvent } from '@hexxen/engine';
+import type { DieFace, DrinkReason, GameEvent } from '@hexxen/engine';
 import type { Key } from '../i18n/index.ts';
-import type { Big } from './Notifications.tsx';
+import type { Big, DrinkBreakdownItem } from './Notifications.tsx';
 
 type RoundEnded = Extract<GameEvent, { type: 'roundEnded' }>;
 
@@ -25,12 +25,62 @@ export interface FeedOptions {
 }
 
 const QUIET_REASONS = new Set<DrinkReason>(['witchToast', 'lowest']);
+const ACTIVE_SELF_REASONS = new Set<DrinkReason>(['coward', 'incapable']);
+
+export function catchUpDrinksFor(
+  events: readonly GameEvent[],
+  controls: (playerId: string) => boolean,
+): Omit<Big, 'id'> | null {
+  let lastScore: number | null = null;
+  let lastDice: [DieFace, DieFace] | null = null;
+  const affected = new Set<string>();
+  const byReason = new Map<DrinkReason, DrinkBreakdownItem>();
+  let totalSips = 0;
+
+  for (const e of events) {
+    if (e.type === 'thrown') {
+      lastScore = e.score;
+      lastDice = e.dice;
+      continue;
+    }
+    if (e.type !== 'drink' || ACTIVE_SELF_REASONS.has(e.reason)) continue;
+    const mine = e.playerIds.filter((id) => controls(id));
+    if (mine.length === 0) continue;
+    for (const id of mine) affected.add(id);
+    totalSips += e.sips * mine.length;
+    const existing = byReason.get(e.reason);
+    if (existing) {
+      existing.count += e.sips * mine.length;
+      if (e.reason === 'witchDouble' && lastScore !== null) {
+        existing.scores = [...(existing.scores ?? []), lastScore];
+      }
+    } else {
+      const item: DrinkBreakdownItem = { reason: e.reason, count: e.sips * mine.length };
+      if (e.reason === 'witchDouble' && lastScore !== null) {
+        item.scores = [lastScore];
+      }
+      byReason.set(e.reason, item);
+    }
+  }
+
+  if (totalSips === 0) return null;
+  const breakdown = [...byReason.values()];
+  const hasSingleDouble = breakdown.length === 1 && breakdown[0]!.reason === 'witchDouble' && breakdown[0]!.count === 1 && lastDice;
+  return {
+    kind: 'catchUpDrinks',
+    ids: [...affected],
+    count: totalSips,
+    breakdown,
+    ...(hasSingleDouble && lastDice ? { dice: lastDice } : {}),
+  };
+}
 
 export function feedFor(events: readonly GameEvent[], opts: FeedOptions): Feed {
   const feed: Feed = { bigs: [], toasts: [], sounds: [], lastRound: null };
   const ownSingle = (ids: string[]) => ids.length === 1 && opts.controls(ids[0]!);
   const mine = (ids: string[]) => ids.some((id) => opts.controls(id));
   const base = opts.base ?? 0;
+  let lastThrown: { dice: [DieFace, DieFace]; score: number; playerId: string } | null = null;
 
   events.forEach((e, i) => {
     const key = (kind: string) => `${kind}:${base + i}`;
@@ -49,15 +99,25 @@ export function feedFor(events: readonly GameEvent[], opts: FeedOptions): Feed {
       case 'roundEnded': {
         const low = e.results.find((r) => e.lowest.includes(r.playerId));
         const everyone = e.results.length > 1 && e.lowest.length === e.results.length;
-        const own = everyone || mine(e.lowest);
-        feed.bigs.push({
-          kind: everyone ? 'everyone' : 'lowest',
-          ids: e.lowest,
-          key: key('lowest'),
-          ...(low ? { score: low.score } : {}),
-          ...(own ? {} : { quiet: true }),
-          ...(opts.online && !own ? { waitFor: e.lowest } : {}),
-        });
+        const allTwentyOne = everyone && low?.score === 21;
+        if (allTwentyOne) {
+          feed.bigs.push({
+            kind: 'allTwentyOne',
+            ids: e.lowest,
+            score: 21,
+            key: key('lowest'),
+          });
+        } else {
+          const own = everyone || mine(e.lowest);
+          feed.bigs.push({
+            kind: everyone ? 'everyone' : 'lowest',
+            ids: e.lowest,
+            key: key('lowest'),
+            ...(low ? { score: low.score } : {}),
+            ...(own ? {} : { quiet: true }),
+            ...(opts.online && !own ? { waitFor: e.lowest } : {}),
+          });
+        }
         if (opts.waterEvery > 0 && e.round % opts.waterEvery === 0) {
           feed.bigs.push({ kind: 'water', ids: [], count: e.round, key: key('water') });
         }
@@ -70,7 +130,15 @@ export function feedFor(events: readonly GameEvent[], opts: FeedOptions): Feed {
           const own = !!e.causedBy && opts.controls(e.causedBy);
           feed.bigs.push({ kind: 'thirtyOne', ids: e.playerIds, key: key('thirtyOne'), ...causedBy, ...(own ? {} : { quiet: true }) });
         } else if (e.reason === 'witchDouble' && ownSingle(e.playerIds)) {
-          feed.bigs.push({ kind: 'witchDouble', ids: e.playerIds, key: key('witchDouble'), ...causedBy });
+          const ownThrow = !!e.causedBy && opts.controls(e.causedBy);
+          feed.bigs.push({
+            kind: 'witchDouble',
+            ids: e.playerIds,
+            key: key('witchDouble'),
+            ...causedBy,
+            ...(lastThrown ? { dice: lastThrown.dice, score: lastThrown.score } : {}),
+            ...(ownThrow ? { delayMs: 700 } : {}),
+          });
         } else if (e.reason === 'coward' && ownSingle(e.playerIds)) {
           feed.bigs.push({ kind: 'coward', ids: e.playerIds, key: key('coward') });
         } else if (e.reason === 'incapable' && ownSingle(e.playerIds)) {
@@ -93,6 +161,7 @@ export function feedFor(events: readonly GameEvent[], opts: FeedOptions): Feed {
         break;
       }
       case 'thrown':
+        lastThrown = { dice: e.dice, score: e.score, playerId: e.playerId };
         if (e.score === 21) feed.sounds.push('fanfare');
         break;
       case 'fairPlayWarning':

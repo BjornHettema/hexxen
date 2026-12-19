@@ -2,7 +2,7 @@ import { Suspense, useMemo, useRef, type MutableRefObject } from 'react';
 import * as THREE from 'three';
 import { Canvas } from '@react-three/fiber';
 import { Physics } from '@react-three/rapier';
-import type { ThrowFrame } from '@hexxen/room';
+import type { TableLive, ThrowFrame } from '@hexxen/room';
 import type { DiceStyle, PipStyle, Quality, TableConfig } from '../lib/types.ts';
 import { extent, seatWorld } from '../lib/table.ts';
 import { TableMesh } from './TableMesh.tsx';
@@ -32,6 +32,9 @@ export interface SceneProps {
   onDieTap: (i: 0 | 1) => void;
   onThrowFrame?: ((frame: ThrowFrame) => void) | undefined;
   throwStream?: MutableRefObject<StreamPlayer | null> | undefined;
+  onTableLive?: ((live: TableLive) => void) | undefined;
+  watchLive?: MutableRefObject<{ playerId: string; live: TableLive; at: number } | null> | undefined;
+  watchSelected?: [boolean, boolean] | undefined;
 }
 
 export default function Scene(props: SceneProps) {
@@ -113,6 +116,9 @@ export default function Scene(props: SceneProps) {
             onDieTap={props.onDieTap}
             onThrowFrame={props.onThrowFrame}
             throwStream={props.throwStream}
+            onTableLive={props.onTableLive}
+            watchLive={props.watchLive}
+            watchSelected={props.watchSelected}
             seats={seats}
             onSplash={(x, y, z) => splashRef.current?.(x, y, z)}
           />

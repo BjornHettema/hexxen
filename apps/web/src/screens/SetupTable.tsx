@@ -6,6 +6,7 @@ import { useGame } from '../store/game.ts';
 import { useT } from '../i18n/index.ts';
 import { DirectionSwitch, Segmented, TopBar } from '../components/ui.tsx';
 import { TableEditor } from '../components/TableEditor.tsx';
+import { LocationField } from '../components/LocationField.tsx';
 import { CheckIcon, PlusIcon } from '../components/BrassIcons.tsx';
 import { LIMITS, fillSeats } from '../lib/table.ts';
 import { uid } from '../lib/random.ts';
@@ -95,6 +96,7 @@ export function SetupTable() {
   const ids = players.map((p) => p.id);
 
   const [table, setTable] = useState<TableConfig>(() => draftTable ?? newTable(ids));
+  const [location, setLocation] = useState<string>(() => draftTable?.location ?? '');
   const [isSaved, setIsSaved] = useState(() => tables.some((x) => x.id === table.id));
   const [saving, setSaving] = useState(false);
   const [justSaved, setJustSaved] = useState(false);
@@ -111,6 +113,7 @@ export function SetupTable() {
 
   const pickSaved = (saved: TableConfig) => {
     setTable({ ...saved, seats: fillSeats(saved.seats, ids) });
+    if (saved.location) setLocation(saved.location);
     setIsSaved(true);
   };
 
@@ -119,13 +122,21 @@ export function SetupTable() {
     setIsSaved(false);
   };
 
+  const withLocation = (tCfg: TableConfig): TableConfig => {
+    const clean = location.replace(/\s+/g, ' ').trim().slice(0, 48);
+    if (clean) return { ...tCfg, location: clean };
+    const copy = { ...tCfg };
+    delete copy.location;
+    return copy;
+  };
+
   const store = (named: TableConfig) => {
     const prev = tables.find((x) => x.id === named.id);
-    saveTable({ ...named, seats: { ...prev?.seats, ...named.seats }, updatedAt: Date.now() });
+    saveTable(withLocation({ ...named, seats: { ...prev?.seats, ...named.seats }, updatedAt: Date.now() }));
   };
 
   const saveAs = (name: string) => {
-    const named = { ...table, name };
+    const named = withLocation({ ...table, name });
     setTable(named);
     store(named);
     setIsSaved(true);
@@ -134,10 +145,10 @@ export function SetupTable() {
   };
 
   const start = () => {
-    const finalTable: TableConfig = { ...table, updatedAt: Date.now() };
+    const finalTable: TableConfig = withLocation({ ...table, updatedAt: Date.now() });
     if (isSaved && finalTable.name) store(finalTable);
     setLastSetup({ profileIds: ids, tableId: isSaved && finalTable.name ? finalTable.id : null });
-    startGame(players, finalTable);
+    startGame(players, finalTable, location);
     go('game');
   };
 
@@ -215,6 +226,8 @@ export function SetupTable() {
           ccwLabel={t('setup.table.ccw')}
         />
       </div>
+
+      <LocationField value={location} onChange={(next) => setLocation(next)} id="setup-location" />
 
       <div className="bottom-actions">
         <button type="button" className="btn primary big block" onClick={start}>

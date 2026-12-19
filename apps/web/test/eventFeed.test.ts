@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { GameEvent } from '@hexxen/engine';
-import { feedFor } from '../src/game/eventFeed.ts';
+import { catchUpDrinksFor, feedFor } from '../src/game/eventFeed.ts';
 
 const base = { online: false, waterEvery: 5, controls: () => true };
 const drink = (reason: Extract<GameEvent, { type: 'drink' }>['reason'], ids: string[], causedBy: string | null = null): GameEvent => ({
@@ -121,5 +121,80 @@ describe('feedFor', () => {
       'online.skipped',
       'online.left',
     ]);
+  });
+
+  it('witchDouble includes rolled dice, score, and delay when the phone threw it', () => {
+    const events: GameEvent[] = [
+      { type: 'thrown', round: 1, playerId: 'w', dice: [4, 4], score: 44, counted: true, heldValue: null, throwNumber: 1 },
+      drink('witchDouble', ['w'], 'w'),
+    ];
+    const selfFeed = feedFor(events, { ...base, controls: (id) => id === 'w' });
+    expect(selfFeed.bigs[0]).toMatchObject({
+      kind: 'witchDouble',
+      dice: [4, 4],
+      score: 44,
+      delayMs: 700,
+    });
+    const otherThrow: GameEvent[] = [
+      { type: 'thrown', round: 1, playerId: 'b', dice: [6, 6], score: 66, counted: true, heldValue: null, throwNumber: 1 },
+      drink('witchDouble', ['w'], 'b'),
+    ];
+    const witchFeed = feedFor(otherThrow, { ...base, online: true, controls: (id) => id === 'w' });
+    expect(witchFeed.bigs[0]).toMatchObject({
+      kind: 'witchDouble',
+      dice: [6, 6],
+      score: 66,
+    });
+    expect(witchFeed.bigs[0]?.delayMs).toBeUndefined();
+  });
+
+  it('all players rolling 21 emits a non-quiet allTwentyOne celebration', () => {
+    const all21: GameEvent = {
+      type: 'roundEnded',
+      round: 3,
+      results: [
+        { playerId: 'a', score: 21, coward: false },
+        { playerId: 'b', score: 21, coward: false },
+      ],
+      lowest: ['a', 'b'],
+    };
+    const feed = feedFor([all21], { ...base, online: true, controls: () => false });
+    expect(feed.bigs[0]).toMatchObject({ kind: 'allTwentyOne', score: 21 });
+    expect(feed.bigs[0]?.quiet).toBeUndefined();
+    expect(feed.bigs[0]?.waitFor).toBeUndefined();
+
+    const all44: GameEvent = {
+      type: 'roundEnded',
+      round: 3,
+      results: [
+        { playerId: 'a', score: 44, coward: false },
+        { playerId: 'b', score: 44, coward: false },
+      ],
+      lowest: ['a', 'b'],
+    };
+    expect(feedFor([all44], base).bigs[0]?.kind).toBe('everyone');
+  });
+
+  it('catchUpDrinksFor summarizes missed drinks for controlled players only', () => {
+    const events: GameEvent[] = [
+      { type: 'thrown', round: 2, playerId: 'b', dice: [5, 5], score: 55, counted: true, heldValue: null, throwNumber: 1 },
+      drink('witchDouble', ['w'], 'b'),
+      { type: 'thrown', round: 2, playerId: 'b', dice: [3, 1], score: 31, counted: true, heldValue: null, throwNumber: 2 },
+      drink('everyoneElse', ['w', 'c'], 'b'),
+      { type: 'thrown', round: 3, playerId: 'c', dice: [6, 6], score: 66, counted: true, heldValue: null, throwNumber: 1 },
+      drink('witchDouble', ['w'], 'c'),
+      drink('coward', ['w'], 'w'),
+    ];
+    const summary = catchUpDrinksFor(events, (id) => id === 'w');
+    expect(summary).toMatchObject({
+      kind: 'catchUpDrinks',
+      ids: ['w'],
+      count: 3,
+      breakdown: [
+        { reason: 'witchDouble', count: 2, scores: [55, 66] },
+        { reason: 'everyoneElse', count: 1 },
+      ],
+    });
+    expect(catchUpDrinksFor(events, (id) => id === 'x')).toBeNull();
   });
 });

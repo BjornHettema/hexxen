@@ -1,12 +1,15 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { encode } from 'uqr';
 import { useApp } from '../store/app.ts';
+import { useData } from '../store/data.ts';
 import { onlineHistoryId, roomLink, useOnline } from '../store/online.ts';
 import { useT } from '../i18n/index.ts';
 import { TopBar } from '../components/ui.tsx';
 import { RoomTableEditor } from '../components/RoomTable.tsx';
 import { ColorPicker, GuestForm } from '../components/GuestForm.tsx';
-import { CloseIcon, LinkIcon } from '../components/BrassIcons.tsx';
+import { LocationField } from '../components/LocationField.tsx';
+import { BellIcon, CloseIcon, LinkIcon, LocationPin } from '../components/BrassIcons.tsx';
+import { isIosNonStandalone, pushSupported, subscribePush } from '../lib/push.ts';
 import { playerPresence } from '../game/presence.ts';
 import { errorText } from './OnlineHome.tsx';
 
@@ -34,7 +37,14 @@ export function Lobby() {
   const go = useApp((s) => s.go);
   const showHistory = useApp((s) => s.showHistory);
   const { snapshot, joined, status, error, clientId, send, leave, retryColor } = useOnline();
+  const { settings, updateSettings } = useData();
   const [copied, setCopied] = useState(false);
+  const [locDraft, setLocDraft] = useState(snapshot?.location ?? '');
+  const [pushNote, setPushNote] = useState<string | null>(null);
+
+  useEffect(() => {
+    setLocDraft(snapshot?.location ?? '');
+  }, [snapshot?.location]);
 
   const exit = () => {
     if (joined && !confirm(t('online.leaveConfirm'))) return;
@@ -212,6 +222,53 @@ export function Lobby() {
         <strong>{t('online.table')}</strong>
         <RoomTableEditor snapshot={snapshot} editable={isHost} />
       </section>
+
+      {(isHost || snapshot.location) && (
+        <section className="oak-section">
+          {isHost ? (
+            <LocationField
+              id="lobby-location"
+              value={locDraft}
+              onChange={setLocDraft}
+              onCommit={(next) => send({ t: 'setLocation', location: next })}
+            />
+          ) : (
+            <div className="row" style={{ gap: 8 }}>
+              <LocationPin size={16} />
+              <span className="muted small">{t('setup.location')}:</span>
+              <strong>{snapshot.location}</strong>
+            </div>
+          )}
+        </section>
+      )}
+
+      {pushSupported() && !settings.pushAlerts && !isIosNonStandalone() && (
+        <section className="oak-section">
+          <button
+            type="button"
+            className="btn small block"
+            onClick={() => {
+              void subscribePush().then((res) => {
+                if (res.ok) {
+                  updateSettings({ pushAlerts: true });
+                  send({ t: 'pushSubscribe', subscription: res.subscription, lang: settings.lang });
+                  setPushNote(t('push.enabledOk'));
+                } else {
+                  setPushNote(res.reason === 'denied' ? t('push.denied') : t('push.unsupported'));
+                }
+              });
+            }}
+          >
+            <BellIcon size={16} />
+            {t('push.enable')}
+          </button>
+          {pushNote && (
+            <p className="muted small" role="status" style={{ margin: 0 }}>
+              {pushNote}
+            </p>
+          )}
+        </section>
+      )}
 
       <div className="bottom-actions">
         {isHost ? (
