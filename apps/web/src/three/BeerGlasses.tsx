@@ -4,6 +4,7 @@ import { useFrame } from '@react-three/fiber';
 import { CylinderCollider, RigidBody } from '@react-three/rapier';
 import type { Quality, TableConfig } from '../lib/types.ts';
 import { glassLayout } from '../lib/table.ts';
+import { coasterUrl as resolveCoasterUrl } from '../lib/artCatalog.ts';
 import type { SeatInfo } from './types.ts';
 
 export const GLASS_RADIUS = 0.27;
@@ -14,6 +15,7 @@ export const GLASS_HALF_H = GLASS_HEIGHT / 2;
 let cachedCoasterTex: THREE.CanvasTexture | null = null;
 const coasterLoader = new THREE.TextureLoader();
 const customCoasterCache = new Map<string, THREE.Texture>();
+const coasterMatCache = new Map<string, THREE.MeshStandardMaterial>();
 
 function proceduralCoasterTexture(): THREE.CanvasTexture {
   if (cachedCoasterTex) return cachedCoasterTex;
@@ -65,8 +67,47 @@ function customCoasterTexture(url: string): THREE.Texture {
   return tex;
 }
 
+function coasterMaterialFor(url?: string): THREE.MeshStandardMaterial {
+  const key = url ?? '__default__';
+  const hit = coasterMatCache.get(key);
+  if (hit) return hit;
+  const map = url ? customCoasterTexture(url) : proceduralCoasterTexture();
+  const mat = new THREE.MeshStandardMaterial({ map, roughness: 0.74, metalness: 0.08 });
+  coasterMatCache.set(key, mat);
+  return mat;
+}
+
+function buildRoundedSquareCoasterGeo(size: number, radius: number, thickness: number): THREE.ExtrudeGeometry {
+  const h = size / 2;
+  const shape = new THREE.Shape();
+  shape.moveTo(-h + radius, -h);
+  shape.lineTo(h - radius, -h);
+  shape.quadraticCurveTo(h, -h, h, -h + radius);
+  shape.lineTo(h, h - radius);
+  shape.quadraticCurveTo(h, h, h - radius, h);
+  shape.lineTo(-h + radius, h);
+  shape.quadraticCurveTo(-h, h, -h, h - radius);
+  shape.lineTo(-h, -h + radius);
+  shape.quadraticCurveTo(-h, -h, -h + radius, -h);
+  const geo = new THREE.ExtrudeGeometry(shape, { depth: thickness, bevelEnabled: false, curveSegments: 6 });
+  const pos = geo.attributes.position as THREE.BufferAttribute;
+  const uv = geo.attributes.uv as THREE.BufferAttribute;
+  for (let i = 0; i < pos.count; i++) {
+    const u = (pos.getX(i) + h) / size;
+    const v = (pos.getY(i) + h) / size;
+    uv.setXY(i, u, v);
+  }
+  uv.needsUpdate = true;
+  geo.rotateX(-Math.PI / 2);
+  geo.translate(0, -thickness / 2, 0);
+  geo.computeVertexNormals();
+  return geo;
+}
+
 const coasterHighGeo = new THREE.CylinderGeometry(0.35, 0.36, 0.024, 16);
+const coasterSquareHighGeo = buildRoundedSquareCoasterGeo(0.66, 0.11, 0.024);
 const coasterLowGeo = new THREE.CylinderGeometry(0.34, 0.34, 0.024, 8);
+const coasterSquareLowGeo = buildRoundedSquareCoasterGeo(0.64, 0.1, 0.024);
 const glassShellHighGeo = new THREE.CylinderGeometry(GLASS_TOP_RADIUS, 0.22, GLASS_HEIGHT, 16, 1, false);
 const beerFillHighGeo = new THREE.CylinderGeometry(0.255, 0.195, GLASS_HEIGHT * 0.72, 16);
 const foamHighGeo = new THREE.CylinderGeometry(0.268, 0.255, GLASS_HEIGHT * 0.17, 16);
@@ -196,12 +237,10 @@ export function BeerGlasses({
 }) {
   const high = quality === 'high';
   const placements = useMemo(() => glassLayout(table, seats), [table, seats]);
+  const seatMap = useMemo(() => new Map(seats.map((s) => [s.id, s])), [seats]);
   const witchIds = useMemo(() => new Set(seats.filter((s) => s.isWitch).map((s) => s.id)), [seats]);
 
-  const coasterHighMat = useMemo(() => {
-    const map = coasterUrl ? customCoasterTexture(coasterUrl) : proceduralCoasterTexture();
-    return new THREE.MeshStandardMaterial({ map, roughness: 0.72, metalness: 0.12 });
-  }, [coasterUrl]);
+  const fallbackCoasterMat = useMemo(() => coasterMaterialFor(coasterUrl), [coasterUrl]);
   const coasterLowMat = useMemo(() => new THREE.MeshStandardMaterial({ color: '#291e15', roughness: 0.9 }), []);
   const glassHighMat = useMemo(
     () =>
@@ -235,6 +274,10 @@ export function BeerGlasses({
     <group>
       {placements.map((g) => {
         const isWitch = witchIds.has(g.seatId);
+        const seat = seatMap.get(g.seatId);
+        const seatCoasterUrl = seat?.coasterPhoto ?? (seat?.coasterId ? resolveCoasterUrl(seat.coasterId) : coasterUrl);
+        const seatCoasterMat = seatCoasterUrl ? coasterMaterialFor(seatCoasterUrl) : fallbackCoasterMat;
+        const isSquare = seat?.coasterShape === 'roundedSquare';
         const candleOffsetX = g.nz * 0.38;
         const candleOffsetZ = -g.nx * 0.38;
         return (
@@ -248,7 +291,12 @@ export function BeerGlasses({
             <CylinderCollider args={[GLASS_HALF_H, GLASS_RADIUS]} position={[0, GLASS_HALF_H, 0]} friction={0.25} restitution={0.45} />
             {high ? (
               <group>
-                <mesh position={[0, 0.012, 0]} geometry={coasterHighGeo} material={coasterHighMat} receiveShadow />
+                <mesh
+                  position={[0, 0.012, 0]}
+                  geometry={isSquare ? coasterSquareHighGeo : coasterHighGeo}
+                  material={seatCoasterMat}
+                  receiveShadow
+                />
                 <mesh position={[0, 0.024 + GLASS_HEIGHT * 0.38, 0]} geometry={beerFillHighGeo} material={beerHighMat} />
                 <mesh position={[0, 0.024 + GLASS_HEIGHT * 0.82, 0]} geometry={foamHighGeo} material={foamMat} />
                 <mesh
@@ -261,7 +309,11 @@ export function BeerGlasses({
               </group>
             ) : (
               <group>
-                <mesh position={[0, 0.012, 0]} geometry={coasterLowGeo} material={coasterLowMat} />
+                <mesh
+                  position={[0, 0.012, 0]}
+                  geometry={isSquare ? coasterSquareLowGeo : coasterLowGeo}
+                  material={coasterLowMat}
+                />
                 <mesh position={[0, 0.024 + GLASS_HEIGHT * 0.41, 0]} geometry={glassBodyLowGeo} material={beerLowMat} />
                 <mesh position={[0, 0.024 + GLASS_HEIGHT * 0.91, 0]} geometry={foamLowGeo} material={foamMat} />
               </group>

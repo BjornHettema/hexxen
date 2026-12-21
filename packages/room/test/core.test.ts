@@ -481,4 +481,44 @@ describe('setLocation and tableLive', () => {
     });
     expect(bad.error?.code).toBe('BAD_MESSAGE');
   });
+
+  it('validates and syncs coasterId, coasterShape, coasterPhoto, and table decalId', () => {
+    const core = new RoomCore(RoomCore.create('ABCD', 1000), { now: () => 1000, random: () => 0, newId: () => 'g1' });
+    const tinyPhoto = 'data:image/webp;base64,UklGRh4AAABXRUJQVlA4TBEAAAAvAAAAAAfQ//73v/+BiOh/AAA=';
+    const hugePhoto = `data:image/webp;base64,${'A'.repeat(39_000)}`;
+    const joined = core.handle(null, {
+      t: 'hello',
+      clientId: HOST,
+      profile: {
+        ...profile('Anna', '#d9a441'),
+        coasterId: 'golden-21',
+        coasterShape: 'roundedSquare',
+        coasterPhoto: tinyPhoto,
+      },
+    });
+    expect(joined.changed).toBe(true);
+    expect(core.data.players[0]?.coasterId).toBe('golden-21');
+    expect(core.data.players[0]?.coasterShape).toBe('roundedSquare');
+    expect(core.data.players[0]?.coasterPhoto).toBe(tinyPhoto);
+
+    const basJoined = core.handle(null, {
+      t: 'hello',
+      clientId: BAS,
+      profile: {
+        ...profile('Bas', '#c4473a'),
+        coasterId: 'BAD ID!!',
+        coasterPhoto: hugePhoto,
+      },
+    });
+    expect(basJoined.changed).toBe(true);
+    expect(core.data.players[1]?.coasterId).toBeUndefined();
+    expect(core.data.players[1]?.coasterPhoto).toBeUndefined();
+
+    const updated = core.handle(HOST, {
+      t: 'setTable',
+      table: { ...core.data.table, shape: 'round', decalId: 'pilsner-crown' },
+    });
+    expect(updated.changed).toBe(true);
+    expect(core.data.table.decalId).toBe('pilsner-crown');
+  });
 });

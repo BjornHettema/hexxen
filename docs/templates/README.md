@@ -22,3 +22,9 @@ Use these editable templates to design custom artwork for Hexxen's 3D tavern tab
    - `apps/web/public/art/home-backdrop.webp` — `720 x 1280` 9:16 portrait home screen backdrop (`<= 160 KB`, opaque RGB WebP).
    - `apps/web/public/art/plaque-01-witch.webp` .. `plaque-07-twentyone.webp` — `512 x 512` circular event plaques (`<= 90 KB` each, RGBA WebP).
 6. Run `npm run build` so the PWA Workbox precache picks up the updated `.webp` assets automatically.
+
+## Drop-In Coaster & Round-Table Decal Libraries
+
+1. Export a circular RGBA `.webp` using `coaster-template.svg` (`512 x 512`, `<= 60 KB`) into `apps/web/public/art/coasters/<id>.webp`, or using `table-round-decal-template.svg` (`1024 x 1024`, `<= 140 KB`) into `apps/web/public/art/table-decals/<id>.webp`.
+2. Add an entry (`id`, `url`, `labelKey`) to `COASTER_CATALOG` or `ROUND_DECAL_CATALOG` in `apps/web/src/lib/artCatalog.ts` and matching `nl`/`en` labels in `apps/web/src/i18n/index.ts`.
+3. Rebuild (`npm run build`) — the new artwork appears automatically in the profile Coaster picker and round-table Decal picker, and players can also upload a live photo of their real-life coaster directly inside the app (`Circle` or `Rounded square` crop, `256 x 256` WebP `<= 28 KB`).

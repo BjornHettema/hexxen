@@ -1,5 +1,5 @@
 import type { GameState } from '@hexxen/engine';
-import type { DiceStyle, PipStyle, Profile } from '../lib/types.ts';
+import type { CoasterShape, DiceStyle, PipStyle, Profile } from '../lib/types.ts';
 
 export interface PlayerLook {
   id: string;
@@ -7,6 +7,9 @@ export interface PlayerLook {
   color: string;
   diceStyle: DiceStyle;
   pipStyle: PipStyle;
+  coasterId?: string;
+  coasterShape?: CoasterShape;
+  coasterPhoto?: string;
 }
 
 export function playerLooks(state: GameState, profiles: Profile[]): Record<string, PlayerLook> {
@@ -19,6 +22,9 @@ export function playerLooks(state: GameState, profiles: Profile[]): Record<strin
       color: prof?.color ?? '#d9a441',
       diceStyle: prof?.diceStyle ?? 'standard',
       pipStyle: prof?.pipStyle ?? 'pips',
+      ...(prof?.coasterId ? { coasterId: prof.coasterId } : {}),
+      ...(prof?.coasterShape ? { coasterShape: prof.coasterShape } : {}),
+      ...(prof?.coasterPhoto ? { coasterPhoto: prof.coasterPhoto } : {}),
     };
   }
   return out;

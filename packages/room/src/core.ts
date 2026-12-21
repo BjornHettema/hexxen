@@ -63,12 +63,23 @@ export function parseProfile(raw: unknown): ProfileSpec | null {
   if (!color || typeof p.diceStyle !== 'string' || !DICE_STYLES.has(p.diceStyle)) return null;
   if (typeof p.pipStyle !== 'string' || !PIP_STYLES.has(p.pipStyle)) return null;
   const rawProfileId = typeof p.profileId === 'string' ? p.profileId.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 64) : '';
+  const coasterId = typeof p.coasterId === 'string' && /^[a-z0-9-]{1,32}$/.test(p.coasterId) ? p.coasterId : undefined;
+  const coasterShape = p.coasterShape === 'roundedSquare' || p.coasterShape === 'circle' ? p.coasterShape : undefined;
+  const coasterPhoto =
+    typeof p.coasterPhoto === 'string' &&
+    p.coasterPhoto.length <= 38_000 &&
+    /^data:image\/(webp|jpeg|png);base64,[A-Za-z0-9+/=]+$/.test(p.coasterPhoto)
+      ? p.coasterPhoto
+      : undefined;
   return {
     name,
     color,
     diceStyle: p.diceStyle as ProfileSpec['diceStyle'],
     pipStyle: p.pipStyle as ProfileSpec['pipStyle'],
     ...(rawProfileId ? { profileId: rawProfileId } : {}),
+    ...(coasterId ? { coasterId } : {}),
+    ...(coasterShape ? { coasterShape } : {}),
+    ...(coasterPhoto ? { coasterPhoto } : {}),
   };
 }
 
@@ -82,6 +93,7 @@ export function parseTable(raw: unknown): TableSpec | null {
       if (typeof v === 'number' && Number.isFinite(v)) seats[id] = ((v % 1) + 1) % 1;
     }
   }
+  const decalId = typeof t.decalId === 'string' && /^[a-z0-9-]{1,32}$/.test(t.decalId) ? t.decalId : undefined;
   return {
     shape: t.shape,
     diameter: clamp(t.diameter, 60, 220, 100),
@@ -89,6 +101,7 @@ export function parseTable(raw: unknown): TableSpec | null {
     width: clamp(t.width, 60, 160, 90),
     seats,
     direction: t.direction === 'ccw' ? 'ccw' : 'cw',
+    ...(decalId ? { decalId } : {}),
   };
 }
 

@@ -120,6 +120,9 @@ export function profileSpec(p: Profile, profileId?: string): ProfileSpec {
     diceStyle: p.diceStyle,
     pipStyle: p.pipStyle,
     ...(cleanId ? { profileId: cleanId } : {}),
+    ...(p.coasterId ? { coasterId: p.coasterId } : {}),
+    ...(p.coasterShape ? { coasterShape: p.coasterShape } : {}),
+    ...(p.coasterPhoto ? { coasterPhoto: p.coasterPhoto } : {}),
   };
 }
 

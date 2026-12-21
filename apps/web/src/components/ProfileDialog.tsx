@@ -1,10 +1,12 @@
 import { useRef, useState } from 'react';
-import type { Profile } from '../lib/types.ts';
+import type { CoasterShape, Profile } from '../lib/types.ts';
+import { COASTER_CATALOG, DEFAULT_COASTER_ID } from '../lib/artCatalog.ts';
 import { PLAYER_COLORS, useData } from '../store/data.ts';
 import { uid } from '../lib/random.ts';
 import { colorKey, useT } from '../i18n/index.ts';
 import { DieSvg, Segmented } from './ui.tsx';
 import { Sheet } from './Sheet.tsx';
+import { CoasterCropSheet } from './CoasterCropSheet.tsx';
 
 export function ProfileDialog({
   open = true,
@@ -20,6 +22,8 @@ export function ProfileDialog({
   const saveProfile = useData((s) => s.saveProfile);
   const [draft, setDraft] = useState<Profile>(() => profile ?? blank(profiles));
   const [prevOpen, setPrevOpen] = useState(open);
+  const [cropFile, setCropFile] = useState<File | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const editSnapRef = useRef(Boolean(profile));
 
   if (open !== prevOpen) {
@@ -45,6 +49,7 @@ export function ProfileDialog({
   };
 
   return (
+    <>
     <Sheet open={open} onClose={() => onClose()} title={shownEdit ? t('profiles.edit') : t('profiles.new')}>
       <form
         className="stack"
@@ -109,6 +114,62 @@ export function ProfileDialog({
             ]}
           />
         </div>
+        <div className="field">
+          <span>{t('coaster.title')}</span>
+          <div className="thumb-strip" role="group" aria-label={t('coaster.title')}>
+            {COASTER_CATALOG.map((c) => {
+              const selected = !draft.coasterPhoto && (draft.coasterId ?? DEFAULT_COASTER_ID) === c.id;
+              return (
+                <button
+                  key={c.id}
+                  type="button"
+                  className="thumb-option"
+                  aria-pressed={selected}
+                  onClick={() => {
+                    const next: Profile = { ...draft, coasterId: c.id, coasterShape: 'circle' };
+                    delete next.coasterPhoto;
+                    setDraft(next);
+                  }}
+                >
+                  <img src={c.url} alt="" />
+                  <span>{t(c.labelKey)}</span>
+                </button>
+              );
+            })}
+            {draft.coasterPhoto && (
+              <button
+                type="button"
+                className={`thumb-option ${draft.coasterShape === 'roundedSquare' ? 'roundedSquare' : ''}`}
+                aria-pressed="true"
+                onClick={() => fileInputRef.current?.click()}
+              >
+                <img src={draft.coasterPhoto} alt="" />
+                <span>{t('coaster.custom')}</span>
+              </button>
+            )}
+            <button
+              type="button"
+              className="thumb-option"
+              aria-pressed={false}
+              onClick={() => fileInputRef.current?.click()}
+            >
+              <span className="thumb-none" aria-hidden="true">+</span>
+              <span>{t('coaster.photo')}</span>
+            </button>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*"
+              className="sr-only"
+              aria-label={t('coaster.photo')}
+              onChange={(e) => {
+                const picked = e.target.files?.[0] ?? null;
+                e.target.value = '';
+                if (picked) setCropFile(picked);
+              }}
+            />
+          </div>
+        </div>
         <div className="row" aria-hidden="true" style={{ justifyContent: 'center', padding: '6px 0' }}>
           <DieSvg value={6} style={draft.diceStyle} pips={draft.pipStyle} size={56} />
           <DieSvg value={2} style={draft.diceStyle} pips={draft.pipStyle} size={56} />
@@ -123,6 +184,17 @@ export function ProfileDialog({
         </div>
       </form>
     </Sheet>
+    <CoasterCropSheet
+      open={cropFile !== null}
+      file={cropFile}
+      initialShape={draft.coasterShape ?? 'circle'}
+      onSave={(dataUrl: string, shape: CoasterShape) => {
+        setCropFile(null);
+        setDraft({ ...draft, coasterPhoto: dataUrl, coasterShape: shape });
+      }}
+      onClose={() => setCropFile(null)}
+    />
+    </>
   );
 }
 

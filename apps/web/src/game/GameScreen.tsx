@@ -139,6 +139,9 @@ export function GameScreen({ src }: { src: GameSource }) {
               color: players[id]?.color ?? PLAYER_COLORS[10]!,
               t: table.seats[id] ?? 0,
               isWitch: state.witch?.playerId === id,
+              coasterId: players[id]?.coasterId,
+              coasterShape: players[id]?.coasterShape,
+              coasterPhoto: players[id]?.coasterPhoto,
             }))
         : [],
     [state, table, players],

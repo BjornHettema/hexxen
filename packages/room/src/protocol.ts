@@ -2,6 +2,7 @@ import type { Action, GameEvent } from '@hexxen/engine';
 
 export type DiceStyle = 'standard' | 'casino' | 'stone';
 export type PipStyle = 'pips' | 'numbers';
+export type CoasterShape = 'circle' | 'roundedSquare';
 
 export interface TableSpec {
   shape: 'round' | 'rect';
@@ -10,6 +11,7 @@ export interface TableSpec {
   width: number;
   seats: Record<string, number>;
   direction: 'cw' | 'ccw';
+  decalId?: string;
 }
 
 export interface ProfileSpec {
@@ -18,6 +20,9 @@ export interface ProfileSpec {
   diceStyle: DiceStyle;
   pipStyle: PipStyle;
   profileId?: string;
+  coasterId?: string;
+  coasterShape?: CoasterShape;
+  coasterPhoto?: string;
 }
 
 export interface RoomPlayer extends ProfileSpec {

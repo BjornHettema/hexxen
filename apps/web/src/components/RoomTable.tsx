@@ -7,6 +7,7 @@ import { useT } from '../i18n/index.ts';
 import { tableFromSpec } from '../game/source.ts';
 import { DirectionSwitch, Segmented } from './ui.tsx';
 import { TableEditor } from './TableEditor.tsx';
+import { DEFAULT_ROUND_DECAL_ID, ROUND_DECAL_CATALOG } from '../lib/artCatalog.ts';
 
 export function RoomTableEditor({ snapshot, editable }: { snapshot: RoomSnapshot; editable: boolean }) {
   const t = useT();
@@ -63,7 +64,16 @@ export function RoomTableEditor({ snapshot, editable }: { snapshot: RoomSnapshot
               key={x.id}
               type="button"
               className="btn small"
-              onClick={() => push({ shape: x.shape, diameter: x.diameter, length: x.length, width: x.width, direction: x.direction })}
+              onClick={() =>
+                push({
+                  shape: x.shape,
+                  diameter: x.diameter,
+                  length: x.length,
+                  width: x.width,
+                  direction: x.direction,
+                  ...(x.decalId ? { decalId: x.decalId } : {}),
+                })
+              }
             >
               {x.name}
             </button>
@@ -84,6 +94,28 @@ export function RoomTableEditor({ snapshot, editable }: { snapshot: RoomSnapshot
         </div>
       )}
       <TableEditor table={table} players={players} onSeatsChange={(seats) => push({ seats })} onResize={push} readOnly={!editable} />
+      {editable && draft.shape === 'round' && (
+        <div className="field">
+          <span className="kicker">{t('decal.title')}</span>
+          <div className="thumb-strip" role="group" aria-label={t('decal.title')}>
+            {ROUND_DECAL_CATALOG.map((d) => {
+              const selected = (draft.decalId ?? DEFAULT_ROUND_DECAL_ID) === d.id;
+              return (
+                <button
+                  key={d.id}
+                  type="button"
+                  className="thumb-option"
+                  aria-pressed={selected}
+                  onClick={() => push({ decalId: d.id })}
+                >
+                  {d.url ? <img src={d.url} alt="" /> : <span className="thumb-none" aria-hidden="true">-</span>}
+                  <span>{t(d.labelKey)}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
       {editable && (
         <>
           <p className="muted small" style={{ margin: 0, textAlign: 'center' }}>

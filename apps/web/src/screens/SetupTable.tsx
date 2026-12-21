@@ -8,6 +8,7 @@ import { DirectionSwitch, Segmented, TopBar } from '../components/ui.tsx';
 import { Sheet } from '../components/Sheet.tsx';
 import { TableEditor } from '../components/TableEditor.tsx';
 import { LocationField } from '../components/LocationField.tsx';
+import { DEFAULT_ROUND_DECAL_ID, ROUND_DECAL_CATALOG } from '../lib/artCatalog.ts';
 import { CheckIcon, PlusIcon } from '../components/BrassIcons.tsx';
 import { LIMITS, fillSeats } from '../lib/table.ts';
 import { uid } from '../lib/random.ts';
@@ -228,6 +229,28 @@ export function SetupTable() {
       </div>
 
       <TableEditor table={table} players={players} onSeatsChange={(seats) => update({ seats })} onResize={update} />
+      {table.shape === 'round' && (
+        <div className="field">
+          <span className="kicker">{t('decal.title')}</span>
+          <div className="thumb-strip" role="group" aria-label={t('decal.title')}>
+            {ROUND_DECAL_CATALOG.map((d) => {
+              const selected = (table.decalId ?? DEFAULT_ROUND_DECAL_ID) === d.id;
+              return (
+                <button
+                  key={d.id}
+                  type="button"
+                  className="thumb-option"
+                  aria-pressed={selected}
+                  onClick={() => update({ decalId: d.id })}
+                >
+                  {d.url ? <img src={d.url} alt="" /> : <span className="thumb-none" aria-hidden="true">-</span>}
+                  <span>{t(d.labelKey)}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
       <p className="muted small" style={{ margin: 0, textAlign: 'center' }}>
         {t('setup.table.dragHint')}
       </p>

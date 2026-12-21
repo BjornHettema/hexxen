@@ -83,6 +83,9 @@ export function GuestForm({ onDone }: { onDone?: () => void }) {
         diceStyle: pickedProfile?.diceStyle ?? profile?.diceStyle ?? 'standard',
         pipStyle: pickedProfile?.pipStyle ?? profile?.pipStyle ?? 'pips',
         ...(pickedProfileId ? { profileId: pickedProfileId } : {}),
+        ...(pickedProfile?.coasterId ? { coasterId: pickedProfile.coasterId } : {}),
+        ...(pickedProfile?.coasterShape ? { coasterShape: pickedProfile.coasterShape } : {}),
+        ...(pickedProfile?.coasterPhoto ? { coasterPhoto: pickedProfile.coasterPhoto } : {}),
       },
     });
     setName('');

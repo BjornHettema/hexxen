@@ -27,6 +27,9 @@ export interface SeatInfo {
   color: string;
   t: number;
   isWitch: boolean;
+  coasterId?: string | undefined;
+  coasterShape?: 'circle' | 'roundedSquare' | undefined;
+  coasterPhoto?: string | undefined;
 }
 
 export interface Finger {

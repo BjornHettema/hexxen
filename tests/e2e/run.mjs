@@ -41,6 +41,7 @@ async function main() {
       'tests/e2e/m3-step2.mjs',
       'tests/e2e/history-stats.mjs',
       'tests/e2e/m6-table.mjs',
+      'tests/e2e/m67-coasters.mjs',
       'tests/e2e/post-60-fixes.mjs',
       'tests/e2e/ui-polish.mjs',
     ];

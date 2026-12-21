@@ -53,7 +53,18 @@ export function tableFromSpec(spec: TableSpec, code: string): TableConfig {
 
 export function looksFromRoom(players: RoomPlayer[]): Record<string, PlayerLook> {
   const out: Record<string, PlayerLook> = {};
-  for (const p of players) out[p.id] = { id: p.id, name: p.name, color: p.color, diceStyle: p.diceStyle, pipStyle: p.pipStyle };
+  for (const p of players) {
+    out[p.id] = {
+      id: p.id,
+      name: p.name,
+      color: p.color,
+      diceStyle: p.diceStyle,
+      pipStyle: p.pipStyle,
+      ...(p.coasterId ? { coasterId: p.coasterId } : {}),
+      ...(p.coasterShape ? { coasterShape: p.coasterShape } : {}),
+      ...(p.coasterPhoto ? { coasterPhoto: p.coasterPhoto } : {}),
+    };
+  }
   return out;
 }
 

@@ -2,6 +2,7 @@ import type { Action } from '@hexxen/engine';
 
 export type DiceStyle = 'standard' | 'casino' | 'stone';
 export type PipStyle = 'pips' | 'numbers';
+export type CoasterShape = 'circle' | 'roundedSquare';
 export type Lang = 'nl' | 'en';
 export type Quality = 'high' | 'low' | 'off';
 export type TableShape = 'round' | 'rect';
@@ -13,6 +14,9 @@ export interface Profile {
   color: string;
   diceStyle: DiceStyle;
   pipStyle: PipStyle;
+  coasterId?: string;
+  coasterShape?: CoasterShape;
+  coasterPhoto?: string;
   createdAt: number;
 }
 
@@ -25,6 +29,7 @@ export interface TableConfig {
   width: number;
   seats: Record<string, number>;
   direction: Direction;
+  decalId?: string;
   location?: string;
   updatedAt: number;
 }
