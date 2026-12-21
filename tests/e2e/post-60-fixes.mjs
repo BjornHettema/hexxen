@@ -178,19 +178,6 @@ async function runPost60Fixes(baseUrl) {
       }
     });
 
-    const hostQueue = [
-      0,
-      0, 0,
-      5, 4,
-      5, 4,
-    ];
-    const joinQueue = [
-      3, 3,
-      5, 4,
-    ];
-    await installRiggedRandom(hostPage, hostQueue);
-    await installRiggedRandom(joinPage, joinQueue);
-
     await hostPage.goto(baseUrl);
     await setQualityOff(hostPage);
     await hostPage.getByRole('button', { name: 'Spelen' }).click();
@@ -222,54 +209,80 @@ async function runPost60Fixes(baseUrl) {
     await hostPage.locator('.scoreboard').waitFor({ state: 'visible', timeout: 10000 });
     await joinPage.locator('.scoreboard').waitFor({ state: 'visible', timeout: 10000 });
 
-    await throwOff(hostPage);
-    await dismissBig(hostPage, /Proost!/, /Jij bent de Heks!/);
-    await dismissAny(joinPage);
-    await hostPage.getByRole('button', { name: 'Gooi beide opnieuw' }).click();
-    await throwOff(hostPage);
-    await hostPage.getByRole('button', { name: 'Gooi beide opnieuw' }).click();
-    await throwOff(hostPage);
+    const throwBtnSel = '.hud-bottom button';
+    const firstRole = await Promise.race([
+      hostPage.locator(throwBtnSel, { hasText: /^\s*Gooi\s*$/ }).waitFor({ state: 'visible', timeout: 10000 }).then(() => 'host'),
+      joinPage.locator(throwBtnSel, { hasText: /^\s*Gooi\s*$/ }).waitFor({ state: 'visible', timeout: 10000 }).then(() => 'join'),
+    ]);
+    const witchPage = firstRole === 'host' ? hostPage : joinPage;
+    const witchCtx = firstRole === 'host' ? hostCtx : joinCtx;
+    const otherPage = firstRole === 'host' ? joinPage : hostPage;
 
-    await joinPage.locator('.hud-bottom button', { hasText: /^\s*Gooi\s*$/ }).waitFor({ state: 'visible', timeout: 8000 });
+    const rigNow = async (page, values) => {
+      await page.evaluate((queue) => {
+        const items = [...queue];
+        const orig = Crypto.prototype.getRandomValues;
+        Crypto.prototype.getRandomValues = function (arr) {
+          if (arr instanceof Uint32Array && arr.length === 1 && items.length > 0) {
+            arr[0] = items.shift();
+            return arr;
+          }
+          return orig.call(this, arr);
+        };
+      }, values);
+    };
+    await rigNow(witchPage, [0, 0, 5, 4, 5, 4]);
+    await rigNow(otherPage, [3, 3, 5, 4]);
 
-    let hostWs = null;
-    let hostServer = null;
-    await hostPage.routeWebSocket(/\/api\/rooms\/[A-Z]{4}\/ws$/, (ws) => {
-      hostWs = ws;
-      hostServer = ws.connectToServer();
+    await throwOff(witchPage);
+    await dismissBig(witchPage, /Proost!/, /Jij bent de Heks!/);
+    await dismissAny(otherPage);
+    await witchPage.getByRole('button', { name: 'Gooi beide opnieuw' }).click();
+    await throwOff(witchPage);
+    await witchPage.getByRole('button', { name: 'Gooi beide opnieuw' }).click();
+    await throwOff(witchPage);
+
+    await otherPage.locator('.hud-bottom button', { hasText: /^\s*Gooi\s*$/ }).waitFor({ state: 'visible', timeout: 8000 });
+
+    let witchWs = null;
+    let witchServer = null;
+    await witchPage.routeWebSocket(/\/api\/rooms\/[A-Z]{4}\/ws$/, (ws) => {
+      witchWs = ws;
+      witchServer = ws.connectToServer();
     });
-    await hostPage.reload();
-    await hostPage.locator('.scoreboard').waitFor({ state: 'visible', timeout: 10000 });
-    await hostCtx.setOffline(true);
+    await witchPage.reload();
+    await witchPage.locator('.scoreboard').waitFor({ state: 'visible', timeout: 10000 });
+    await witchCtx.setOffline(true);
     try {
-      await hostServer?.close();
+      await witchServer?.close();
     } catch {
-      hostServer = null;
+      witchServer = null;
     }
     try {
-      await hostWs?.close();
+      await witchWs?.close();
     } catch {
-      hostWs = null;
+      witchWs = null;
     }
 
-    await throwOff(joinPage);
-    await joinPage.getByRole('button', { name: 'Gooi beide opnieuw' }).click();
-    await throwOff(joinPage);
-    await joinPage.locator('button.pass-btn').click();
-    const confirmJoin = joinPage.locator('.confirm-sheet button', { hasText: 'Beurt toch beëindigen' });
-    if (await confirmJoin.isVisible().catch(() => false)) await confirmJoin.click();
-    await dismissAny(joinPage);
-    await joinPage.locator('#round-title').waitFor({ state: 'visible', timeout: 8000 });
+    await throwOff(otherPage);
+    await otherPage.getByRole('button', { name: 'Gooi beide opnieuw' }).click();
+    await throwOff(otherPage);
+    await otherPage.locator('button.pass-btn').click();
+    const confirmOther = otherPage.locator('.confirm-sheet button', { hasText: 'Beurt toch beëindigen' });
+    if (await confirmOther.isVisible().catch(() => false)) await confirmOther.click();
+    await dismissAny(otherPage);
+    await otherPage.locator('#round-title').waitFor({ state: 'visible', timeout: 8000 });
 
-    await hostCtx.setOffline(false);
-    await hostPage.evaluate(() => window.dispatchEvent(new Event('online')));
-    const catchUp = hostPage.locator('.big-moment.catchUpDrinks');
+    await witchCtx.setOffline(false);
+    await witchPage.evaluate(() => window.dispatchEvent(new Event('online')));
+    const catchUp = witchPage.locator('.big-moment.catchUpDrinks');
     await catchUp.waitFor({ state: 'visible', timeout: 10000 });
     const catchUpText = (await catchUp.textContent()) ?? '';
     assert(catchUpText.includes('Terwijl je weg was'), `Expected catch-up title, got ${catchUpText}`);
     assert(catchUpText.includes('44'), `Expected missed double 44 in catch-up popup, got ${catchUpText}`);
-    await dismissBig(hostPage, /Verder/, /Terwijl je weg was/);
+    await dismissBig(witchPage, /Verder/, /Terwijl je weg was/);
 
+    await witchPage.locator('#round-title').waitFor({ state: 'visible', timeout: 8000 });
     await hostPage.locator('#round-title').waitFor({ state: 'visible', timeout: 8000 });
     await hostPage.locator('.end-game-btn').click();
     await hostPage.locator('.confirm-sheet button', { hasText: 'Spel beëindigen' }).click();

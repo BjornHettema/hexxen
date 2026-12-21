@@ -1,0 +1,371 @@
+import {
+  assert,
+  assertNoPageErrors,
+  createMobileContext,
+  createProfile,
+  launchBrowser,
+  newMobilePage,
+  setQualityOff,
+  withServer,
+} from './helpers.mjs';
+
+function guardNativeDialogs(page, label) {
+  page.on('dialog', async (dialog) => {
+    const msg = `${label}: unexpected native ${dialog.type()} dialog: ${dialog.message()}`;
+    await dialog.dismiss().catch(() => {});
+    throw new Error(msg);
+  });
+}
+
+async function assertLayoutInvariants(page, label) {
+  const result = await page.evaluate(() => {
+    const overflow = document.documentElement.scrollWidth - window.innerWidth;
+    const buttons = Array.from(document.querySelectorAll('main.screen button'));
+    const badButtons = [];
+    for (const btn of buttons) {
+      const style = window.getComputedStyle(btn);
+      if (style.display === 'none' || style.visibility === 'hidden') continue;
+      const rect = btn.getBoundingClientRect();
+      if (rect.width === 0 && rect.height === 0) continue;
+      if (rect.width < 47.5 || rect.height < 47.5) {
+        badButtons.push({
+          text: (btn.textContent || btn.getAttribute('aria-label') || '').trim(),
+          width: Math.round(rect.width * 10) / 10,
+          height: Math.round(rect.height * 10) / 10,
+        });
+      }
+    }
+    return { overflow, badButtons };
+  });
+  assert(
+    result.overflow <= 0,
+    `${label}: horizontal overflow detected (${result.overflow}px at ${390}x${844})`,
+  );
+  assert(
+    result.badButtons.length === 0,
+    `${label}: buttons below 48px touch target: ${JSON.stringify(result.badButtons)}`,
+  );
+}
+
+async function waitForSheetSettled(page, selector = 'dialog.sheet-dialog[open] .sheet-drawer') {
+  const drawer = typeof selector === 'string' ? page.locator(selector).last() : selector;
+  await drawer.waitFor({ state: 'visible', timeout: 5000 });
+  await page.waitForTimeout(280);
+  return drawer;
+}
+
+async function dragDown(page, startX, startY, deltaY, steps = 8) {
+  await page.mouse.move(startX, startY);
+  await page.mouse.down();
+  for (let i = 1; i <= steps; i++) {
+    await page.mouse.move(startX, startY + (deltaY * i) / steps);
+    await page.waitForTimeout(16);
+  }
+  await page.mouse.up();
+}
+
+async function testSheetMechanicsAndProfiles(page, baseUrl) {
+  await page.goto(baseUrl);
+  await setQualityOff(page);
+  await assertLayoutInvariants(page, 'Home');
+
+  await page.getByRole('button', { name: 'Instellingen' }).click();
+  await page.locator('h1', { hasText: 'Instellingen' }).waitFor({ state: 'visible', timeout: 5000 });
+  await assertLayoutInvariants(page, 'Settings');
+  await page.getByRole('button', { name: 'Terug' }).click();
+
+  await page.getByRole('button', { name: 'Opgeslagen spelers' }).click();
+  await page.locator('h1', { hasText: 'Opgeslagen spelers' }).waitFor({ state: 'visible', timeout: 5000 });
+  await assertLayoutInvariants(page, 'Profiles');
+
+  await page.getByRole('button', { name: /Nieuwe speler/ }).click();
+  const drawerEsc = await waitForSheetSettled(page);
+  const dialogOpen = await page.locator('dialog.sheet-dialog[open]').count();
+  assert(dialogOpen === 1, `Expected 1 open top-layer dialog, got ${dialogOpen}`);
+  await page.keyboard.press('Escape');
+  await drawerEsc.waitFor({ state: 'detached', timeout: 5000 });
+
+  await page.getByRole('button', { name: /Nieuwe speler/ }).click();
+  const drawerBackdrop = await waitForSheetSettled(page);
+  const boxBackdrop = await drawerBackdrop.boundingBox();
+  assert(boxBackdrop && boxBackdrop.y > 20, `Expected space above sheet drawer, got ${JSON.stringify(boxBackdrop)}`);
+  await page.mouse.click(boxBackdrop.x + boxBackdrop.width / 2, Math.max(10, boxBackdrop.y - 30));
+  await drawerBackdrop.waitFor({ state: 'detached', timeout: 5000 });
+
+  await page.getByRole('button', { name: /Nieuwe speler/ }).click();
+  const drawerSwipe = await waitForSheetSettled(page);
+  const dragZone = drawerSwipe.locator('.sheet-drag-zone');
+  const zoneBox = await dragZone.boundingBox();
+  assert(zoneBox, 'Expected .sheet-drag-zone boundingBox');
+  await dragDown(page, zoneBox.x + zoneBox.width / 2, zoneBox.y + 10, 140);
+  await drawerSwipe.waitFor({ state: 'detached', timeout: 5000 });
+
+  await page.getByRole('button', { name: /Nieuwe speler/ }).click();
+  const drawerBack = await waitForSheetSettled(page);
+  await page.goBack();
+  await drawerBack.waitFor({ state: 'detached', timeout: 5000 });
+  await page.locator('h1', { hasText: 'Opgeslagen spelers' }).waitFor({ state: 'visible', timeout: 5000 });
+
+  await createProfile(page, 'Anna');
+  await page.locator('.sheet-drawer').waitFor({ state: 'detached', timeout: 5000 });
+  await createProfile(page, 'Bram');
+  await page.locator('.sheet-drawer').waitFor({ state: 'detached', timeout: 5000 });
+
+  const bramRow = page.locator('.player-row', { hasText: 'Bram' });
+  await bramRow.getByRole('button', { name: 'Verwijderen' }).click();
+  const confirmCancelDrawer = await waitForSheetSettled(page, 'dialog.sheet-dialog.confirm-sheet[open] .sheet-drawer');
+  assert(await page.locator('.confirm-sheet').isVisible(), 'Expected .confirm-sheet on Profiles delete');
+  await confirmCancelDrawer.getByRole('button', { name: 'Annuleren' }).click();
+  await confirmCancelDrawer.waitFor({ state: 'detached', timeout: 5000 });
+  assert((await bramRow.count()) === 1, 'Expected Bram to remain after canceling delete');
+
+  await bramRow.getByRole('button', { name: 'Verwijderen' }).click();
+  const confirmDeleteDrawer = await waitForSheetSettled(page, 'dialog.sheet-dialog.confirm-sheet[open] .sheet-drawer');
+  await confirmDeleteDrawer.getByRole('button', { name: 'Verwijderen' }).click();
+  await confirmDeleteDrawer.waitFor({ state: 'detached', timeout: 5000 });
+  assert((await page.locator('.player-row', { hasText: 'Bram' }).count()) === 0, 'Expected Bram deleted');
+
+  await createProfile(page, 'Bram');
+  await page.locator('.sheet-drawer').waitFor({ state: 'detached', timeout: 5000 });
+
+  await page.getByRole('button', { name: 'Terug' }).click();
+  await page.getByRole('button', { name: 'Spelen' }).waitFor({ state: 'visible', timeout: 5000 });
+}
+
+async function testAndroidBackAndLocalGameMenu(page, baseUrl) {
+  await page.getByRole('button', { name: 'Spelen' }).click();
+  await assertLayoutInvariants(page, 'PlayChoice');
+
+  await page.getByRole('button', { name: /Eén telefoon/ }).click();
+  await page.locator('h1', { hasText: 'Wie speelt er mee?' }).waitFor({ state: 'visible', timeout: 5000 });
+  await assertLayoutInvariants(page, 'SetupPlayers');
+
+  await page.goBack();
+  await page.locator('h1', { hasText: 'Spelen' }).waitFor({ state: 'visible', timeout: 5000 });
+  await page.goBack();
+  await page.getByRole('button', { name: 'Spelen' }).waitFor({ state: 'visible', timeout: 5000 });
+
+  await page.getByRole('button', { name: 'Spelen' }).click();
+  await page.getByRole('button', { name: /Eén telefoon/ }).click();
+  await page.locator('[role="checkbox"]', { hasText: 'Anna' }).click();
+  await page.locator('[role="checkbox"]', { hasText: 'Bram' }).click();
+  await page.getByRole('button', { name: 'Verder' }).click();
+  await page.locator('h1', { hasText: 'Tafel en plekken' }).waitFor({ state: 'visible', timeout: 5000 });
+  await assertLayoutInvariants(page, 'SetupTable');
+  await page.getByRole('button', { name: 'Start het spel' }).click();
+  await page.locator('.pass-screen button.primary').click();
+  await page.locator('.hud-bottom button', { hasText: /^\s*Gooi\s*$/ }).waitFor({ state: 'visible', timeout: 5000 });
+
+  await page.getByRole('button', { name: 'Menu' }).click();
+  const menuDrawer = await waitForSheetSettled(page);
+  const undoBtn = menuDrawer.getByRole('button', { name: /Laatste actie ongedaan maken/ });
+  assert(await undoBtn.isDisabled(), 'Expected Undo quick-action disabled before first throw');
+
+  await menuDrawer.getByRole('button', { name: 'Instellingen' }).click();
+  await menuDrawer.locator('#menu-title', { hasText: 'Instellingen' }).waitFor({ state: 'visible', timeout: 5000 });
+  await menuDrawer.locator('.sheet-header').getByRole('button', { name: 'Terug' }).click();
+  await menuDrawer.locator('#menu-title', { hasText: 'Menu' }).waitFor({ state: 'visible', timeout: 5000 });
+
+  await menuDrawer.getByRole('button', { name: 'Spelregels' }).click();
+  await menuDrawer.locator('#menu-title', { hasText: 'Spelregels' }).waitFor({ state: 'visible', timeout: 5000 });
+  const scrollInfo = await page.evaluate(() => {
+    const scroller = document.querySelector('dialog.sheet-dialog[open] .sheet-scroll');
+    if (!scroller) return null;
+    scroller.scrollTop = 200;
+    return {
+      scrollTop: scroller.scrollTop,
+      scrollHeight: scroller.scrollHeight,
+      clientHeight: scroller.clientHeight,
+    };
+  });
+  assert(scrollInfo && scrollInfo.scrollTop > 0, `Expected scrollable Rules view, got ${JSON.stringify(scrollInfo)}`);
+  const scrollBox = await menuDrawer.locator('.sheet-scroll').boundingBox();
+  assert(scrollBox, 'Expected .sheet-scroll boundingBox');
+  await dragDown(page, scrollBox.x + scrollBox.width / 2, scrollBox.y + 80, 140);
+  await page.waitForTimeout(200);
+  assert(
+    await page.locator('dialog.sheet-dialog[open] #menu-title', { hasText: 'Spelregels' }).isVisible(),
+    'Expected vertical drag inside scrolled Rules sub-view NOT to dismiss GameMenu',
+  );
+  await menuDrawer.locator('.sheet-header').getByRole('button', { name: 'Terug' }).click();
+  await menuDrawer.locator('#menu-title', { hasText: 'Menu' }).waitFor({ state: 'visible', timeout: 5000 });
+
+  await menuDrawer.getByRole('button', { name: 'Feedback geven' }).click();
+  const feedbackDrawer = await waitForSheetSettled(
+    page,
+    page.locator('dialog.sheet-dialog[open]').filter({ has: page.locator('h1', { hasText: /^Feedback$/ }) }).locator('.sheet-drawer'),
+  );
+  assert(
+    await feedbackDrawer.locator('h1', { hasText: 'Feedback' }).isVisible(),
+    'Expected FeedbackDialog sheet to open',
+  );
+  assert((await page.locator('dialog.sheet-dialog[open]').count()) === 2, 'Expected 2 stacked open sheets');
+
+  await page.goBack();
+  await feedbackDrawer.waitFor({ state: 'detached', timeout: 5000 });
+  assert(
+    await page.locator('dialog.sheet-dialog[open] #menu-title', { hasText: 'Menu' }).isVisible(),
+    'Expected first goBack to close FeedbackDialog and keep GameMenu open',
+  );
+
+  await page.goBack();
+  await menuDrawer.waitFor({ state: 'detached', timeout: 5000 });
+  await page.locator('.hud-bottom button', { hasText: /^\s*Gooi\s*$/ }).waitFor({ state: 'visible', timeout: 5000 });
+
+  await page.goBack();
+  await page.waitForTimeout(200);
+  await page.locator('.hud-bottom button', { hasText: /^\s*Gooi\s*$/ }).waitFor({ state: 'visible', timeout: 5000 });
+
+  await page.getByRole('button', { name: 'Menu' }).click();
+  const menuForQuit = await waitForSheetSettled(page);
+  await menuForQuit.getByRole('button', { name: 'Stoppen met spel' }).click();
+  const confirmQuitDrawer = await waitForSheetSettled(page, 'dialog.sheet-dialog.confirm-sheet[open] .sheet-drawer');
+  assert(await page.locator('.confirm-sheet').isVisible(), 'Expected .confirm-sheet on local quit');
+  await confirmQuitDrawer.getByRole('button', { name: 'Stoppen met spel' }).click();
+  await confirmQuitDrawer.waitFor({ state: 'detached', timeout: 5000 });
+  await page.getByRole('button', { name: 'Spelen', exact: true }).waitFor({ state: 'visible', timeout: 5000 });
+
+  await page.goto(`${baseUrl}/?room=ZZZZ`);
+  await page.locator('h1', { hasText: 'Meerdere telefoons' }).waitFor({ state: 'visible', timeout: 5000 });
+  await assertLayoutInvariants(page, 'OnlineHome');
+  await page.goBack();
+  await page.getByRole('button', { name: 'Spelen', exact: true }).waitFor({ state: 'visible', timeout: 5000 });
+  assert(page.url().startsWith(baseUrl), `Expected deep-link goBack to remain at origin, got ${page.url()}`);
+}
+
+async function testOnlineLobbyAndGameConfirmSheets(browser, baseUrl) {
+  const hostCtx = await createMobileContext(browser);
+  const joinCtx = await createMobileContext(browser);
+  const hostPage = await newMobilePage(hostCtx);
+  const joinPage = await newMobilePage(joinCtx);
+  guardNativeDialogs(hostPage, 'hostPage');
+  guardNativeDialogs(joinPage, 'joinPage');
+
+  try {
+    await hostPage.goto(baseUrl);
+    await setQualityOff(hostPage);
+    await hostPage.getByRole('button', { name: 'Spelen' }).click();
+    await hostPage.getByRole('button', { name: 'Meerdere telefoons' }).click();
+    await hostPage.getByRole('button', { name: /Speler aanmaken/ }).click();
+    await hostPage.getByLabel('Naam').fill('Anna');
+    await hostPage.getByRole('button', { name: 'Opslaan' }).click();
+    await hostPage.locator('.sheet-drawer').waitFor({ state: 'detached', timeout: 5000 });
+    await hostPage.getByRole('button', { name: 'Nieuw spel hosten' }).click();
+
+    await hostPage.locator('.room-code').waitFor({ state: 'visible', timeout: 10000 });
+    const code = (await hostPage.locator('.room-code').textContent())?.trim() ?? '';
+    assert(/^[A-Z]{4}$/.test(code), `Expected 4-letter room code, got ${code}`);
+    await assertLayoutInvariants(hostPage, 'Lobby host');
+
+    await hostPage.getByRole('button', { name: /Extra speler op deze telefoon toevoegen/ }).click();
+    await hostPage.getByLabel('Naam').fill('Guest1');
+    await hostPage.getByRole('button', { name: 'Toevoegen' }).click();
+    await hostPage.locator('.lobby-players li', { hasText: 'Guest1' }).waitFor({ state: 'visible', timeout: 5000 });
+
+    await hostPage.getByRole('button', { name: 'Guest1 uit het spel halen' }).click();
+    const kickLobbyDrawer = await waitForSheetSettled(hostPage, 'dialog.sheet-dialog.confirm-sheet[open] .sheet-drawer');
+    assert(await hostPage.locator('.confirm-sheet').isVisible(), 'Expected .confirm-sheet for Lobby kick');
+    await kickLobbyDrawer.getByRole('button', { name: 'Verwijderen' }).click();
+    await kickLobbyDrawer.waitFor({ state: 'detached', timeout: 5000 });
+    await hostPage.locator('.lobby-players li', { hasText: 'Guest1' }).waitFor({ state: 'detached', timeout: 5000 });
+
+    await joinPage.goto(baseUrl);
+    await setQualityOff(joinPage);
+    await joinPage.goto(`${baseUrl}/?room=${code}`);
+    await joinPage.locator('h1', { hasText: 'Meerdere telefoons' }).waitFor({ state: 'visible', timeout: 5000 });
+    await joinPage.getByRole('button', { name: /Speler aanmaken/ }).click();
+    await joinPage.getByLabel('Naam').fill('Bram');
+    await joinPage.getByRole('button', { name: 'Blauw', exact: true }).click();
+    await joinPage.getByRole('button', { name: 'Opslaan' }).click();
+    await joinPage.locator('.sheet-drawer').waitFor({ state: 'detached', timeout: 5000 });
+    await joinPage.getByRole('button', { name: 'Meedoen' }).click();
+
+    await hostPage.locator('strong', { hasText: 'Spelers (2)' }).waitFor({ state: 'visible', timeout: 10000 });
+    await joinPage.locator('strong', { hasText: 'Spelers (2)' }).waitFor({ state: 'visible', timeout: 10000 });
+    await assertLayoutInvariants(joinPage, 'Lobby joiner');
+
+    await joinPage.locator('.topbar').getByRole('button', { name: 'Terug' }).click();
+    const lobbyLeaveDrawer = await waitForSheetSettled(joinPage, 'dialog.sheet-dialog.confirm-sheet[open] .sheet-drawer');
+    assert(await joinPage.locator('.confirm-sheet').isVisible(), 'Expected .confirm-sheet on Lobby back button');
+    await lobbyLeaveDrawer.getByRole('button', { name: 'Annuleren' }).click();
+    await lobbyLeaveDrawer.waitFor({ state: 'detached', timeout: 5000 });
+
+    await joinPage.goBack();
+    const lobbyBackGuardDrawer = await waitForSheetSettled(joinPage, 'dialog.sheet-dialog.confirm-sheet[open] .sheet-drawer');
+    assert(await joinPage.locator('.confirm-sheet').isVisible(), 'Expected .confirm-sheet on joined Lobby goBack');
+    await lobbyBackGuardDrawer.getByRole('button', { name: 'Annuleren' }).click();
+    await lobbyBackGuardDrawer.waitFor({ state: 'detached', timeout: 5000 });
+
+    await hostPage.getByRole('button', { name: 'Start het spel' }).click();
+    await hostPage.locator('.scoreboard').waitFor({ state: 'visible', timeout: 10000 });
+    await joinPage.locator('.scoreboard').waitFor({ state: 'visible', timeout: 10000 });
+
+    await hostPage.getByRole('button', { name: 'Menu' }).click();
+    const hostMenuDrawer = await waitForSheetSettled(hostPage);
+
+    await hostMenuDrawer.getByRole('button', { name: 'Tafel en stoelen' }).click();
+    const tableDrawer = await waitForSheetSettled(hostPage, 'dialog.sheet-dialog[open]:has(#table-title) .sheet-drawer');
+    assert(await tableDrawer.locator('#table-title', { hasText: 'Tafel en stoelen' }).isVisible(), 'Expected TableDialog');
+    await tableDrawer.getByRole('button', { name: 'Opslaan' }).click();
+    await tableDrawer.waitFor({ state: 'detached', timeout: 5000 });
+
+    await hostMenuDrawer.getByRole('button', { name: /Spelers beheren/ }).click();
+    await hostMenuDrawer.locator('#menu-title', { hasText: 'Spelers beheren' }).waitFor({ state: 'visible', timeout: 5000 });
+    await hostMenuDrawer.getByRole('button', { name: 'Bram uit het spel halen' }).click();
+    const onlineKickDrawer = await waitForSheetSettled(hostPage, 'dialog.sheet-dialog.confirm-sheet[open] .sheet-drawer');
+    assert(await hostPage.locator('.confirm-sheet').isVisible(), 'Expected .confirm-sheet on online kick');
+    await onlineKickDrawer.getByRole('button', { name: 'Annuleren' }).click();
+    await onlineKickDrawer.waitFor({ state: 'detached', timeout: 5000 });
+    await hostMenuDrawer.locator('.sheet-header').getByRole('button', { name: 'Terug' }).click();
+    await hostMenuDrawer.getByRole('button', { name: 'Sluiten' }).click();
+    await hostMenuDrawer.waitFor({ state: 'detached', timeout: 5000 });
+
+    await joinPage.getByRole('button', { name: 'Menu' }).click();
+    const joinMenuDrawer = await waitForSheetSettled(joinPage);
+    await joinMenuDrawer.getByRole('button', { name: 'Spel verlaten' }).click();
+    const leaveConfirmDrawer = await waitForSheetSettled(joinPage, 'dialog.sheet-dialog.confirm-sheet[open] .sheet-drawer');
+    assert(await joinPage.locator('.confirm-sheet').isVisible(), 'Expected .confirm-sheet on online leave');
+    await leaveConfirmDrawer.getByRole('button', { name: 'Spel verlaten' }).click();
+    await leaveConfirmDrawer.waitFor({ state: 'detached', timeout: 5000 });
+    await joinPage.getByRole('button', { name: 'Spelen', exact: true }).waitFor({ state: 'visible', timeout: 8000 });
+
+    await hostPage.getByRole('button', { name: 'Menu' }).click();
+    const hostEndMenu = await waitForSheetSettled(hostPage);
+    await hostEndMenu.getByRole('button', { name: 'Spel beëindigen voor iedereen' }).click();
+    const endConfirmDrawer = await waitForSheetSettled(hostPage, 'dialog.sheet-dialog.confirm-sheet[open] .sheet-drawer');
+    assert(await hostPage.locator('.confirm-sheet').isVisible(), 'Expected .confirm-sheet on online end game');
+    await endConfirmDrawer.getByRole('button', { name: 'Spel beëindigen' }).click();
+    await endConfirmDrawer.waitFor({ state: 'detached', timeout: 5000 });
+    await hostPage.locator('#online-over', { hasText: 'Het spel is afgelopen' }).waitFor({ state: 'visible', timeout: 8000 });
+
+    assertNoPageErrors(hostPage);
+    assertNoPageErrors(joinPage);
+  } finally {
+    await hostCtx.close();
+    await joinCtx.close();
+  }
+}
+
+async function runUiPolish(baseUrl) {
+  const browser = await launchBrowser();
+  try {
+    const context = await createMobileContext(browser);
+    const page = await newMobilePage(context);
+    guardNativeDialogs(page, 'mainPage');
+
+    await testSheetMechanicsAndProfiles(page, baseUrl);
+    await testAndroidBackAndLocalGameMenu(page, baseUrl);
+    assertNoPageErrors(page);
+    await context.close();
+
+    await testOnlineLobbyAndGameConfirmSheets(browser, baseUrl);
+    console.log('[ui-polish] PASS');
+  } finally {
+    await browser.close();
+  }
+}
+
+withServer(runUiPolish).catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

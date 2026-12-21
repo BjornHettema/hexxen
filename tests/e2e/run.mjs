@@ -42,6 +42,7 @@ async function main() {
       'tests/e2e/history-stats.mjs',
       'tests/e2e/m6-table.mjs',
       'tests/e2e/post-60-fixes.mjs',
+      'tests/e2e/ui-polish.mjs',
     ];
     for (const script of scripts) {
       console.log(`[e2e] Running ${script}...`);
