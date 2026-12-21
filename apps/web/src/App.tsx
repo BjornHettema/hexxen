@@ -1,9 +1,10 @@
 import { lazy, Suspense, useEffect, type ReactNode } from 'react';
 import { CODE_PATTERN } from '@hexxen/room';
-import { useApp, type Screen } from './store/app.ts';
+import { initNavigation, useApp, type Screen } from './store/app.ts';
 import { useData } from './store/data.ts';
 import { useGame } from './store/game.ts';
 import { useOnline } from './store/online.ts';
+import { useT } from './i18n/index.ts';
 import { Home } from './screens/Home.tsx';
 import { Profiles } from './screens/Profiles.tsx';
 import { SetupPlayers } from './screens/SetupPlayers.tsx';
@@ -27,6 +28,16 @@ function OnlineGame() {
   return <GameScreen src={useOnlineSource()} />;
 }
 
+function ScreenFallback() {
+  const t = useT();
+  return (
+    <div className="screen-fallback" aria-busy="true">
+      <div className="brass-spinner" aria-hidden="true" />
+      <span className="sr-only">{t('common.loading')}</span>
+    </div>
+  );
+}
+
 function readRoomParam(): string | null {
   const url = new URL(location.href);
   const code = url.searchParams.get('room')?.toUpperCase() ?? null;
@@ -45,6 +56,7 @@ export function App() {
 
   useEffect(() => {
     const linked = readRoomParam();
+    initNavigation();
     void useData.getState().load();
     void useGame.getState().load();
     void useHistory.getState().load();
@@ -55,12 +67,12 @@ export function App() {
         const app = useApp.getState();
         if (linked && linked !== saved?.code) {
           app.setPendingCode(linked);
-          app.go('online');
+          app.go('online', 'none');
           return;
         }
         if (saved) {
           useOnline.getState().join(saved.code, saved.profile);
-          app.go('lobby');
+          app.go('lobby', 'none');
         }
       });
   }, []);
@@ -78,9 +90,9 @@ export function App() {
     if (screen === 'lobby' && (roomPhase === 'playing' || roomPhase === 'ended')) go('onlineGame');
   }, [screen, roomPhase]);
 
-  if (!loaded) return null;
+  if (!loaded) return <ScreenFallback />;
 
-  return <Suspense fallback={null}>{renderScreen(screen)}</Suspense>;
+  return <Suspense fallback={<ScreenFallback />}>{renderScreen(screen)}</Suspense>;
 }
 
 function renderScreen(screen: Screen): ReactNode {
