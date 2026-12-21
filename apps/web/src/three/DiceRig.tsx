@@ -114,12 +114,12 @@ function horizontal(v: THREE.Vector3): THREE.Vector3 {
 
 function clampToTable(table: TableConfig, x: number, z: number): [number, number] {
   if (table.shape === 'round') {
-    const R = (table.diameter / 20) * 0.72;
+    const R = (table.diameter / 20) * 0.85;
     const r = Math.hypot(x, z);
     return r > R ? [(x * R) / r, (z * R) / r] : [x, z];
   }
-  const hx = (table.length / 20) * 0.78;
-  const hz = (table.width / 20) * 0.78;
+  const hx = (table.length / 20) * 0.86;
+  const hz = (table.width / 20) * 0.86;
   return [Math.max(-hx, Math.min(hx, x)), Math.max(-hz, Math.min(hz, z))];
 }
 
@@ -261,12 +261,16 @@ export function DiceRig(props: DiceRigProps) {
       const rawX = s.x + aim.x * reach + perp.x * side * 0.3 + (Math.random() - 0.5) * scatter;
       const rawZ = s.z + aim.z * reach + perp.z * side * 0.3 + (Math.random() - 0.5) * scatter;
       const [inX, inZ] = clampToTable(table, rawX, rawZ);
-      const overshoot = fromButton ? 0 : THREE.MathUtils.clamp((wildness - WILD_FROM) / WILD_SPAN, 0, 1);
+      const wildFrom = WILD_FROM * THREE.MathUtils.clamp(seatDistance / 5, 0.72, 1);
+      const overshoot = fromButton ? 0 : THREE.MathUtils.clamp((wildness - wildFrom) / WILD_SPAN, 0, 1);
       const tx = inX + (rawX - inX) * overshoot;
       const tz = inZ + (rawZ - inZ) * overshoot;
       const reined = Math.hypot(rawX - tx, rawZ - tz) > 0.2;
-      const carry = reined ? 0.72 : 0.85;
-      const T = fromButton ? 0.5 + Math.random() * 0.12 : 0.34 + 0.14 * strength;
+      const carry = reined ? 0.84 : 0.92;
+      const horizDist = Math.hypot(tx - s.x, tz - s.z);
+      const T = fromButton
+        ? THREE.MathUtils.clamp(0.24 + horizDist * 0.048 + (Math.random() - 0.5) * 0.05, 0.24, 0.56)
+        : THREE.MathUtils.clamp(0.16 + horizDist * 0.045 + 0.04 * strength, 0.17, 0.46);
       lin.set(((tx - s.x) / T) * carry, (HALF + 0.05 - s.y) / T + 0.5 * G * T, ((tz - s.z) / T) * carry);
       b.setLinvel({ x: lin.x, y: lin.y, z: lin.z }, true);
 

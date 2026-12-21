@@ -86,6 +86,8 @@ async function runPost60Fixes(baseUrl) {
 
     await page.getByRole('button', { name: 'Start ronde 2' }).click();
     await throwOff(page);
+    const badgeBox = await page.locator('.plaque-badge-21').boundingBox();
+    assert(badgeBox && badgeBox.width >= 120, `Expected .plaque-badge-21 width >= 120, got ${JSON.stringify(badgeBox)}`);
     await page.locator('button.pass-btn').click();
 
     await page.locator('.pass-screen button.primary').waitFor({ state: 'visible', timeout: 8000 });
@@ -121,6 +123,11 @@ async function runPost60Fixes(baseUrl) {
 
     const all21 = page.locator('.big-moment.allTwentyOne');
     await all21.waitFor({ state: 'visible', timeout: 5000 });
+    const glowBoxShadow = await page.evaluate(() => {
+      const el = document.querySelector('.edge-glow');
+      return el ? getComputedStyle(el).boxShadow : '';
+    });
+    assert(glowBoxShadow && !glowBoxShadow.includes('0px 0px 0px'), `Expected soft .edge-glow without hard border, got ${glowBoxShadow}`);
     assert((await all21.textContent())?.includes('Iedereen 21!'), 'Expected all-21 celebration title');
     await dismissBig(page, /Proost!/, /Iedereen 21!/);
 

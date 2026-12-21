@@ -7,6 +7,7 @@ import { Segmented, Switch, TopBar } from '../components/ui.tsx';
 import { BellIcon, CheckIcon, CopyIcon, FeedbackIcon, LinkIcon, ReloadIcon } from '../components/BrassIcons.tsx';
 import { FeedbackDialog } from '../components/FeedbackDialog.tsx';
 import { FeedbackAdminDialog } from '../components/FeedbackAdminDialog.tsx';
+import { ConfirmSheet } from '../components/ConfirmSheet.tsx';
 import { browserName, canHaptic, haptic } from '../lib/haptics.ts';
 import { isIosNonStandalone, pushSupported, subscribePush, unsubscribePush } from '../lib/push.ts';
 import { reloadApp } from '../lib/reload.ts';
@@ -152,11 +153,21 @@ export function PlayerIdentitySection() {
   );
 }
 
+export function BuildVersionLine() {
+  const version = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : 'v0.7';
+  return (
+    <p className="muted small build-version" style={{ margin: 0, fontVariantNumeric: 'tabular-nums' }}>
+      Hexxen {version}
+    </p>
+  );
+}
+
 export function SettingsScreen() {
   const t = useT();
   const back = useApp((s) => s.back);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [inboxOpen, setInboxOpen] = useState(false);
+  const [confirmReload, setConfirmReload] = useState(false);
 
   return (
     <main className="screen">
@@ -164,7 +175,7 @@ export function SettingsScreen() {
       <SettingsBody />
       <PlayerIdentitySection />
       <section className="oak-section">
-        <button type="button" className="btn block" onClick={reloadApp}>
+        <button type="button" className="btn block" onClick={() => setConfirmReload(true)}>
           <ReloadIcon size={18} />
           <span>{t('app.reload')}</span>
         </button>
@@ -174,13 +185,26 @@ export function SettingsScreen() {
         </button>
       </section>
       <div className="row" style={{ justifyContent: 'space-between' }}>
-        <p className="muted small" style={{ margin: 0 }}>Hexxen v0.2</p>
+        <BuildVersionLine />
         <button type="button" className="btn ghost small" onClick={() => setInboxOpen(true)}>
           <span>{t('feedback.inbox')}</span>
         </button>
       </div>
       <FeedbackDialog open={feedbackOpen} onClose={() => setFeedbackOpen(false)} context={{ screen: 'settings' }} />
       <FeedbackAdminDialog open={inboxOpen} onClose={() => setInboxOpen(false)} />
+      <ConfirmSheet
+        open={confirmReload}
+        tone="primary"
+        title={t('app.reloadTitle')}
+        body={t('app.reloadConfirm')}
+        confirmLabel={t('app.reload')}
+        cancelLabel={t('common.cancel')}
+        onConfirm={() => {
+          setConfirmReload(false);
+          reloadApp();
+        }}
+        onCancel={() => setConfirmReload(false)}
+      />
     </main>
   );
 }

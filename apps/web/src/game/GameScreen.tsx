@@ -659,8 +659,8 @@ export function GameScreen({ src }: { src: GameSource }) {
                 className="plaque-badge-21"
                 src="/art/plaque-07-twentyone.webp"
                 alt=""
-                width={72}
-                height={72}
+                width={132}
+                height={132}
                 aria-hidden="true"
                 decoding="async"
               />
@@ -697,8 +697,8 @@ export function GameScreen({ src }: { src: GameSource }) {
                 className="plaque-badge-21"
                 src="/art/plaque-07-twentyone.webp"
                 alt=""
-                width={72}
-                height={72}
+                width={108}
+                height={108}
                 aria-hidden="true"
                 decoding="async"
               />

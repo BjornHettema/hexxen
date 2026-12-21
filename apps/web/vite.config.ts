@@ -1,8 +1,25 @@
+import { execSync } from 'node:child_process';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 
+function resolveCommitSha(): string {
+  const fromEnv = process.env.WORKERS_CI_COMMIT_SHA ?? process.env.CF_PAGES_COMMIT_SHA ?? '';
+  if (fromEnv.trim()) return fromEnv.trim().slice(0, 7);
+  try {
+    return execSync('git rev-parse --short HEAD', { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim().slice(0, 7) || 'local';
+  } catch {
+    return 'local';
+  }
+}
+
+const buildStamp = `${new Date().toISOString().slice(0, 16).replace('T', ' ')} UTC`;
+const appVersion = `v0.7 · ${resolveCommitSha()} · ${buildStamp}`;
+
 export default defineConfig({
+  define: {
+    __APP_VERSION__: JSON.stringify(appVersion),
+  },
   plugins: [
     react(),
     VitePWA({

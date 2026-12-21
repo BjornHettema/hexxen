@@ -72,6 +72,13 @@ async function testSheetMechanicsAndProfiles(page, baseUrl) {
   await page.getByRole('button', { name: 'Instellingen' }).click();
   await page.locator('h1', { hasText: 'Instellingen' }).waitFor({ state: 'visible', timeout: 5000 });
   await assertLayoutInvariants(page, 'Settings');
+  const buildText = (await page.locator('.build-version').textContent())?.trim() ?? '';
+  assert(/^Hexxen v0\.7 · [0-9a-z]{5,}/.test(buildText), `Expected build version stamp, got ${buildText}`);
+  await page.getByRole('button', { name: 'App herladen' }).click();
+  const reloadSheet = await waitForSheetSettled(page, 'dialog.sheet-dialog.confirm-sheet[open] .sheet-drawer');
+  assert((await reloadSheet.textContent())?.includes('App herladen?'), 'Expected reload confirm sheet in Settings');
+  await reloadSheet.getByRole('button', { name: 'Annuleren' }).click();
+  await reloadSheet.waitFor({ state: 'detached', timeout: 5000 });
   await page.getByRole('button', { name: 'Terug' }).click();
 
   await page.getByRole('button', { name: 'Opgeslagen spelers' }).click();
@@ -218,6 +225,11 @@ async function testAndroidBackAndLocalGameMenu(page, baseUrl) {
 
   await page.getByRole('button', { name: 'Menu' }).click();
   const menuForQuit = await waitForSheetSettled(page);
+  await menuForQuit.getByRole('button', { name: 'App herladen' }).click();
+  const menuReloadSheet = await waitForSheetSettled(page, 'dialog.sheet-dialog.confirm-sheet[open] .sheet-drawer');
+  assert((await menuReloadSheet.textContent())?.includes('App herladen?'), 'Expected reload confirm sheet in GameMenu');
+  await menuReloadSheet.getByRole('button', { name: 'Annuleren' }).click();
+  await menuReloadSheet.waitFor({ state: 'detached', timeout: 5000 });
   await menuForQuit.getByRole('button', { name: 'Stoppen met spel' }).click();
   const confirmQuitDrawer = await waitForSheetSettled(page, 'dialog.sheet-dialog.confirm-sheet[open] .sheet-drawer');
   assert(await page.locator('.confirm-sheet').isVisible(), 'Expected .confirm-sheet on local quit');

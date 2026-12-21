@@ -44,8 +44,8 @@ export function RoundScreen({
           className="plaque-badge-21"
           src="/art/plaque-07-twentyone.webp"
           alt=""
-          width={72}
-          height={72}
+          width={132}
+          height={132}
           aria-hidden="true"
           decoding="async"
         />

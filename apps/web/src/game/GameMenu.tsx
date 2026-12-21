@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useT } from '../i18n/index.ts';
 import { useData } from '../store/data.ts';
-import { SettingsBody } from '../screens/Settings.tsx';
+import { BuildVersionLine, SettingsBody } from '../screens/Settings.tsx';
 import { RulesBody } from '../screens/Rules.tsx';
 import { FeedbackDialog, type FeedbackContext } from '../components/FeedbackDialog.tsx';
 import { Sheet } from '../components/Sheet.tsx';
@@ -63,6 +63,7 @@ export function GameMenu({
   const [view, setView] = useState<MenuView>('main');
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [confirmQuit, setConfirmQuit] = useState(false);
+  const [confirmReload, setConfirmReload] = useState(false);
   const bodyRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -70,6 +71,7 @@ export function GameMenu({
       setView('main');
     } else {
       setConfirmQuit(false);
+      setConfirmReload(false);
       setFeedbackOpen(false);
     }
   }, [open]);
@@ -173,7 +175,7 @@ export function GameMenu({
                   <span className="grow">{t('feedback.button')}</span>
                   <ChevronRightIcon size={16} />
                 </button>
-                <button type="button" className="menu-item" onClick={reloadApp}>
+                <button type="button" className="menu-item" onClick={() => setConfirmReload(true)}>
                   <ReloadIcon size={18} />
                   <span className="grow">{t('app.reload')}</span>
                   <ChevronRightIcon size={16} />
@@ -188,6 +190,7 @@ export function GameMenu({
               {activeView === 'settings' && (
                 <div className="stack">
                   <SettingsBody />
+                  <BuildVersionLine />
                 </div>
               )}
               {activeView === 'managePlayers' && online?.managePlayers?.render()}
@@ -200,6 +203,19 @@ export function GameMenu({
         open={feedbackOpen}
         onClose={() => setFeedbackOpen(false)}
         context={feedbackContext ?? { screen: 'game' }}
+      />
+      <ConfirmSheet
+        open={confirmReload}
+        tone="primary"
+        title={t('app.reloadTitle')}
+        body={t('app.reloadConfirm')}
+        confirmLabel={t('app.reload')}
+        cancelLabel={t('common.cancel')}
+        onConfirm={() => {
+          setConfirmReload(false);
+          reloadApp();
+        }}
+        onCancel={() => setConfirmReload(false)}
       />
       {online?.dialogs}
       {quit && (
