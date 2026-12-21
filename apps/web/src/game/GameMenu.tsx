@@ -42,7 +42,7 @@ export interface GameMenuProps {
   canUndo: boolean;
   showUndo?: boolean | undefined;
   online?: GameMenuOnlineProps | null | undefined;
-  quit?: { title?: string | undefined; label: string; confirm: string; run: () => void } | null | undefined;
+  quit?: { title?: string | undefined; label: string; confirm: string; run: () => void; direct?: boolean | undefined } | null | undefined;
   feedbackContext?: FeedbackContext | undefined;
 }
 
@@ -111,7 +111,18 @@ export function GameMenu({
   const footer =
     activeView === 'main' ? (
       quit ? (
-        <button type="button" className="btn danger block" onClick={() => setConfirmQuit(true)}>
+        <button
+          type="button"
+          className="btn danger block"
+          onClick={() => {
+            if (quit.direct) {
+              onClose();
+              quit.run();
+            } else {
+              setConfirmQuit(true);
+            }
+          }}
+        >
           {quit.label}
         </button>
       ) : online ? (

@@ -51,6 +51,7 @@ async function seedGameWithCockedThrow(page) {
         const db = req.result;
         const tx = db.transaction('keyval', 'readwrite');
         tx.objectStore('keyval').put(profiles, 'profiles');
+        tx.objectStore('keyval').delete('pausedGames');
         tx.objectStore('keyval').put(record, 'currentGame');
         tx.oncomplete = () => {
           db.close();
@@ -150,14 +151,16 @@ async function runM6Table(baseUrl) {
 
     assertNoPageErrors(page);
     assert(failedRequests.length === 0, `Unexpected network failures:\n${failedRequests.join('\n')}`);
+    await page.close();
 
     const riggedPage = await newMobilePage(context);
     await installRiggedRandom(riggedPage, [5, 3, 4, 1, 0]);
     await riggedPage.goto(baseUrl);
+    await riggedPage.locator('.home-backdrop').waitFor({ state: 'attached', timeout: 5000 });
     await seedGameWithCockedThrow(riggedPage);
     await riggedPage.reload();
 
-    await riggedPage.getByRole('button', { name: 'Verder spelen' }).click();
+    await riggedPage.getByRole('button', { name: 'Verder spelen', exact: true }).click();
     await riggedPage.locator('.pass-screen button.primary').click();
 
     await riggedPage.locator('.hud-bottom button', { hasText: /^\s*Gooi\s*$/ }).click();

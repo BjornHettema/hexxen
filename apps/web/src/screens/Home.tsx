@@ -6,16 +6,24 @@ import { useOnline } from '../store/online.ts';
 import { useT } from '../i18n/index.ts';
 import { LangFlags } from '../components/LangFlags.tsx';
 import { FeedbackDialog } from '../components/FeedbackDialog.tsx';
-import { FeedbackIcon, RulesBook, SettingsGear, TrophyRecord, UsersGroup } from '../components/BrassIcons.tsx';
+import { PausedGamesListSheet } from '../components/PausedGamesSheet.tsx';
+import { useData } from '../store/data.ts';
+import { FeedbackIcon, GamesDice, RulesBook, SettingsGear, TrophyRecord, UsersGroup } from '../components/BrassIcons.tsx';
 
 export function Home() {
   const t = useT();
   const { go, open, showHistory, setPendingCode } = useApp();
-  const hasGame = useGame((s) => s.record !== null);
+  const pausedGames = useGame((s) => s.pausedGames);
+  const resumeGame = useGame((s) => s.resumeGame);
+  const discardGame = useGame((s) => s.discardGame);
+  const endAndSaveGame = useGame((s) => s.endAndSaveGame);
+  const profiles = useData((s) => s.profiles);
+  const hasGame = pausedGames.length > 0;
   const roomCode = useOnline((s) => (s.code && s.status !== 'closed' ? s.code : null));
   const roomPhase = useOnline((s) => (s.joined ? (s.snapshot?.phase ?? null) : null));
   const [code, setCode] = useState('');
   const [feedbackOpen, setFeedbackOpen] = useState(false);
+  const [pausedOpen, setPausedOpen] = useState(false);
   const cleanCode = code.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
   const codeOk = CODE_PATTERN.test(cleanCode);
   const joinCode = () => {
@@ -43,8 +51,20 @@ export function Home() {
           </button>
         )}
         {hasGame && (
-          <button type="button" className={`btn big block ${roomCode ? '' : 'primary'}`} onClick={() => go('game')}>
-            <span>{t('home.continue')}</span>
+          <button
+            type="button"
+            className={`btn big block ${roomCode ? '' : 'primary'}`}
+            onClick={() => {
+              if (pausedGames.length === 1) {
+                if (resumeGame(pausedGames[0]!.id)) go('game');
+              } else {
+                setPausedOpen(true);
+              }
+            }}
+          >
+            <span>
+              {pausedGames.length > 1 ? t('home.continueCount', { n: pausedGames.length }) : t('home.continue')}
+            </span>
           </button>
         )}
         <button type="button" className={`btn big block ${hasGame || roomCode ? '' : 'primary'}`} onClick={() => go('play')}>
@@ -96,11 +116,35 @@ export function Home() {
             <span>{t('home.settings')}</span>
           </button>
         </div>
-        <button type="button" className="btn ghost small block" onClick={() => setFeedbackOpen(true)}>
-          <FeedbackIcon size={16} />
-          <span>{t('feedback.button')}</span>
-        </button>
+        <div className="row" style={{ gap: 8 }}>
+          <button type="button" className="btn ghost small grow" onClick={() => open('tutorial')}>
+            <GamesDice size={16} />
+            <span>{t('home.tutorial')}</span>
+          </button>
+          <button type="button" className="btn ghost small grow" onClick={() => setFeedbackOpen(true)}>
+            <FeedbackIcon size={16} />
+            <span>{t('feedback.button')}</span>
+          </button>
+        </div>
       </div>
+      <PausedGamesListSheet
+        open={pausedOpen}
+        games={pausedGames}
+        onResume={(id) => {
+          setPausedOpen(false);
+          if (resumeGame(id)) go('game');
+        }}
+        onEndAndSave={(id) => {
+          setPausedOpen(false);
+          const entryId = endAndSaveGame(id, profiles);
+          if (entryId) showHistory(entryId, true);
+        }}
+        onDiscard={(id) => {
+          discardGame(id);
+          if (pausedGames.length <= 1) setPausedOpen(false);
+        }}
+        onClose={() => setPausedOpen(false)}
+      />
       <FeedbackDialog open={feedbackOpen} onClose={() => setFeedbackOpen(false)} context={{ screen: 'home' }} />
     </main>
   );

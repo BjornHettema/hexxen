@@ -1,0 +1,82 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Profile, TableConfig } from '../src/lib/types.ts';
+
+const idbMemory = new Map<string, unknown>();
+
+vi.mock('idb-keyval', () => ({
+  get: async (key: string) => idbMemory.get(key),
+  set: async (key: string, val: unknown) => {
+    idbMemory.set(key, val);
+  },
+  del: async (key: string) => {
+    idbMemory.delete(key);
+  },
+}));
+
+import { MAX_PAUSED_GAMES, useGame } from '../src/store/game.ts';
+import { useHistory } from '../src/store/history.ts';
+
+const p1: Profile = { id: 'p1', name: 'Anna', color: '#e9a84c', diceStyle: 'standard', pipStyle: 'pips', createdAt: 1 };
+const p2: Profile = { id: 'p2', name: 'Bram', color: '#4f7d8f', diceStyle: 'standard', pipStyle: 'pips', createdAt: 2 };
+const table: TableConfig = {
+  id: 't1',
+  name: 'Bar',
+  shape: 'round',
+  diameter: 100,
+  length: 160,
+  width: 90,
+  seats: { p1: 0, p2: 0.5 },
+  direction: 'cw',
+  updatedAt: 1,
+};
+
+describe('paused local games store', () => {
+  beforeEach(() => {
+    idbMemory.clear();
+    useGame.setState({ record: null, pausedGames: [], state: null, events: [], lastEvents: [], seq: 0 });
+    useHistory.setState({ entries: [], playerAliases: {}, loaded: true });
+  });
+
+  it('migrates legacy currentGame into pausedGames on load', async () => {
+    useGame.getState().start([p1, p2], table, 'De Kroeg');
+    const legacy = useGame.getState().record!;
+    idbMemory.clear();
+    idbMemory.set('currentGame', legacy);
+    useGame.setState({ record: null, pausedGames: [], state: null, events: [], lastEvents: [], seq: 0 });
+
+    await useGame.getState().load();
+    expect(useGame.getState().pausedGames).toHaveLength(1);
+    expect(useGame.getState().pausedGames[0]?.id).toBe(legacy.id);
+    expect(idbMemory.has('currentGame')).toBe(false);
+  });
+
+  it('caps pausedGames at MAX_PAUSED_GAMES', () => {
+    for (let i = 0; i < MAX_PAUSED_GAMES + 2; i++) {
+      useGame.getState().start([p1, p2], table, `Loc ${i}`);
+      useGame.getState().pauseCurrent();
+    }
+    expect(useGame.getState().pausedGames).toHaveLength(MAX_PAUSED_GAMES);
+    expect(useGame.getState().record).toBeNull();
+  });
+
+  it('supports resume, discard, and endAndSaveGame', () => {
+    useGame.getState().start([p1, p2], table, 'First');
+    const firstId = useGame.getState().record!.id;
+    useGame.getState().pauseCurrent();
+
+    useGame.getState().start([p1, p2], table, 'Second');
+    const secondId = useGame.getState().record!.id;
+    useGame.getState().pauseCurrent();
+
+    expect(useGame.getState().resumeGame(firstId)).toBe(true);
+    expect(useGame.getState().record?.id).toBe(firstId);
+
+    const savedId = useGame.getState().endAndSaveGame(firstId, [p1, p2]);
+    expect(savedId).toBe(firstId);
+    expect(useHistory.getState().entries.some((e) => e.id === firstId)).toBe(true);
+    expect(useGame.getState().pausedGames.map((g) => g.id)).toEqual([secondId]);
+
+    useGame.getState().discardGame(secondId);
+    expect(useGame.getState().pausedGames).toHaveLength(0);
+  });
+});

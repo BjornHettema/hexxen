@@ -231,10 +231,13 @@ async function testAndroidBackAndLocalGameMenu(page, baseUrl) {
   await menuReloadSheet.getByRole('button', { name: 'Annuleren' }).click();
   await menuReloadSheet.waitFor({ state: 'detached', timeout: 5000 });
   await menuForQuit.getByRole('button', { name: 'Stoppen met spel' }).click();
-  const confirmQuitDrawer = await waitForSheetSettled(page, 'dialog.sheet-dialog.confirm-sheet[open] .sheet-drawer');
-  assert(await page.locator('.confirm-sheet').isVisible(), 'Expected .confirm-sheet on local quit');
-  await confirmQuitDrawer.getByRole('button', { name: 'Stoppen met spel' }).click();
-  await confirmQuitDrawer.waitFor({ state: 'detached', timeout: 5000 });
+  const exitSheet = await waitForSheetSettled(
+    page,
+    page.getByRole('dialog', { name: 'Spel verlaten?' }).locator('.sheet-drawer'),
+  );
+  assert(await exitSheet.getByRole('button', { name: 'Pauzeren (later verder)' }).isVisible(), 'Expected Pause option in LocalExitSheet');
+  await exitSheet.getByRole('button', { name: 'Pauzeren (later verder)' }).click();
+  await exitSheet.waitFor({ state: 'detached', timeout: 5000 });
   await page.getByRole('button', { name: 'Spelen', exact: true }).waitFor({ state: 'visible', timeout: 5000 });
 
   await page.goto(`${baseUrl}/?room=ZZZZ`);

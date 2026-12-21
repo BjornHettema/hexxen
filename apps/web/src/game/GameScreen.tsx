@@ -20,6 +20,8 @@ import { useSwipe } from './useSwipe.ts';
 import type { GameSource } from './source.ts';
 import { OnlineHud, useOnlineMenu } from './OnlineHud.tsx';
 import { ConfirmSheet } from '../components/ConfirmSheet.tsx';
+import { LocalExitSheet } from '../components/PausedGamesSheet.tsx';
+import { useGame } from '../store/game.ts';
 import { useOnline } from '../store/online.ts';
 
 const Scene = lazy(() => import('../three/Scene.tsx'));
@@ -77,6 +79,7 @@ export function GameScreen({ src }: { src: GameSource }) {
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [bigs, setBigs] = useState<Big[]>([]);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [exitOpen, setExitOpen] = useState(false);
   const [confirm, setConfirm] = useState<'keep' | 'end' | null>(null);
   const [streamOwner, setStreamOwner] = useState<string | null>(null);
   const [watchSelected, setWatchSelected] = useState<[boolean, boolean]>([false, false]);
@@ -843,13 +846,36 @@ export function GameScreen({ src }: { src: GameSource }) {
                 title: t('game.quitTitle'),
                 label: t('game.quit'),
                 confirm: t('game.quitConfirm'),
-                run: () => {
-                  setMenuOpen(false);
-                  go('home');
-                },
+                direct: true,
+                run: () => setExitOpen(true),
               }
         }
       />
+      {!src.online && (
+        <LocalExitSheet
+          open={exitOpen}
+          onPause={() => {
+            setExitOpen(false);
+            endedRef.current = true;
+            useGame.getState().pauseCurrent();
+            go('home');
+          }}
+          onEndAndSave={() => {
+            setExitOpen(false);
+            endedRef.current = true;
+            const id = src.endGame();
+            showHistory(id, true);
+          }}
+          onDiscard={() => {
+            setExitOpen(false);
+            endedRef.current = true;
+            const curId = useGame.getState().record?.id;
+            if (curId) useGame.getState().discardGame(curId);
+            go('home');
+          }}
+          onClose={() => setExitOpen(false)}
+        />
+      )}
     </div>
   );
 }

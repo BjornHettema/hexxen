@@ -4,42 +4,77 @@ import { EngineError, apply, replay, type Action, type GameEvent, type GameState
 import type { GameRecord, Profile, TableConfig } from '../lib/types.ts';
 import { seatOrder } from '../lib/table.ts';
 import { randomInt, uid } from '../lib/random.ts';
+import { playerLooks } from '../game/players.ts';
+import { buildEntry, useHistory } from './history.ts';
+
+export const MAX_PAUSED_GAMES = 5;
+const PAUSED_KEY = 'pausedGames';
+const LEGACY_KEY = 'currentGame';
 
 interface GameStore {
   record: GameRecord | null;
+  pausedGames: GameRecord[];
+  loaded: boolean;
   state: GameState | null;
   events: GameEvent[];
-
   lastEvents: GameEvent[];
   seq: number;
   load: () => Promise<void>;
   start: (players: Profile[], table: TableConfig, location?: string) => void;
   dispatch: (action: Action) => GameEvent[] | null;
   undo: () => void;
+  pauseCurrent: () => void;
+  resumeGame: (id: string) => boolean;
+  discardGame: (id: string) => void;
+  endAndSaveGame: (id: string, profiles: Profile[]) => string | null;
   clear: () => void;
 }
 
-function persist(record: GameRecord | null) {
-  if (record) void idbSet('currentGame', record);
-  else void idbDel('currentGame');
+function upsertPaused(list: GameRecord[], record: GameRecord): GameRecord[] {
+  const stamped: GameRecord = { ...record, updatedAt: record.updatedAt ?? Date.now() };
+  const merged = [stamped, ...list.filter((g) => g.id !== stamped.id)];
+  merged.sort((a, b) => (b.updatedAt ?? b.startedAt) - (a.updatedAt ?? a.startedAt));
+  return merged.slice(0, MAX_PAUSED_GAMES);
+}
+
+function persistPaused(list: GameRecord[]) {
+  if (list.length > 0) void idbSet(PAUSED_KEY, list);
+  else void idbDel(PAUSED_KEY);
 }
 
 export const useGame = create<GameStore>((set, get) => ({
   record: null,
+  pausedGames: [],
+  loaded: false,
   state: null,
   events: [],
   lastEvents: [],
   seq: 0,
 
   async load() {
-    const record = await idbGet<GameRecord>('currentGame');
-    if (!record) return;
-    try {
-      const { state, events } = replay(record.actions);
-      set({ record, state, events, lastEvents: [], seq: get().seq + 1 });
-    } catch {
-      persist(null);
+    const [stored, legacy] = await Promise.all([
+      idbGet<GameRecord[]>(PAUSED_KEY),
+      idbGet<GameRecord>(LEGACY_KEY),
+    ]);
+    let list: GameRecord[] = Array.isArray(stored) ? stored : [];
+    if (legacy) {
+      list = upsertPaused(list, legacy);
+      void idbDel(LEGACY_KEY);
     }
+    const valid: GameRecord[] = [];
+    for (const item of list) {
+      try {
+        replay(item.actions);
+        valid.push(item);
+      } catch {
+        continue;
+      }
+    }
+    valid.sort((a, b) => (b.updatedAt ?? b.startedAt) - (a.updatedAt ?? a.startedAt));
+    const rawCount = Array.isArray(stored) ? stored.length : 0;
+    const capped = valid.slice(0, MAX_PAUSED_GAMES);
+    if (legacy || capped.length !== rawCount) persistPaused(capped);
+    set({ pausedGames: capped, loaded: true });
   },
 
   start(players, table, location) {
@@ -51,17 +86,20 @@ export const useGame = create<GameStore>((set, get) => ({
       { type: 'startRound', starterId: order[randomInt(order.length)]! },
     ];
     const cleanLocation = location?.replace(/\s+/g, ' ').trim().slice(0, 48);
+    const now = Date.now();
     const record: GameRecord = {
       id: uid(),
-      startedAt: Date.now(),
+      startedAt: now,
+      updatedAt: now,
       profileIds: ids,
       table,
       ...(cleanLocation ? { location: cleanLocation } : {}),
       actions,
     };
     const { state, events } = replay(actions);
-    set({ record, state, events, lastEvents: events, seq: get().seq + 1 });
-    persist(record);
+    const pausedGames = upsertPaused(get().pausedGames, record);
+    set({ record, pausedGames, state, events, lastEvents: events, seq: get().seq + 1 });
+    persistPaused(pausedGames);
   },
 
   dispatch(action) {
@@ -69,9 +107,17 @@ export const useGame = create<GameStore>((set, get) => ({
     if (!record || !state) return null;
     try {
       const r = apply(state, action);
-      const next: GameRecord = { ...record, actions: [...record.actions, action] };
-      set({ record: next, state: r.state, events: [...get().events, ...r.events], lastEvents: r.events, seq: get().seq + 1 });
-      persist(next);
+      const next: GameRecord = { ...record, updatedAt: Date.now(), actions: [...record.actions, action] };
+      const pausedGames = upsertPaused(get().pausedGames, next);
+      set({
+        record: next,
+        pausedGames,
+        state: r.state,
+        events: [...get().events, ...r.events],
+        lastEvents: r.events,
+        seq: get().seq + 1,
+      });
+      persistPaused(pausedGames);
       return r.events;
     } catch (e) {
       if (e instanceof EngineError) {
@@ -85,18 +131,84 @@ export const useGame = create<GameStore>((set, get) => ({
   undo() {
     const { record } = get();
     if (!record) return;
-
     const setupLength = record.profileIds.length + 2;
     if (record.actions.length <= setupLength) return;
     const actions = record.actions.slice(0, -1);
     const { state, events } = replay(actions);
-    const next = { ...record, actions };
-    set({ record: next, state, events, lastEvents: [], seq: get().seq + 1 });
-    persist(next);
+    const next: GameRecord = { ...record, updatedAt: Date.now(), actions };
+    const pausedGames = upsertPaused(get().pausedGames, next);
+    set({ record: next, pausedGames, state, events, lastEvents: [], seq: get().seq + 1 });
+    persistPaused(pausedGames);
+  },
+
+  pauseCurrent() {
+    const { record, pausedGames } = get();
+    if (!record) return;
+    const nextList = upsertPaused(pausedGames, { ...record, updatedAt: Date.now() });
+    set({ record: null, pausedGames: nextList, state: null, events: [], lastEvents: [], seq: get().seq + 1 });
+    persistPaused(nextList);
+  },
+
+  resumeGame(id) {
+    const found = get().pausedGames.find((g) => g.id === id);
+    if (!found) return false;
+    try {
+      const { state, events } = replay(found.actions);
+      const touched = { ...found, updatedAt: Date.now() };
+      const pausedGames = upsertPaused(get().pausedGames, touched);
+      set({ record: touched, pausedGames, state, events, lastEvents: [], seq: get().seq + 1 });
+      persistPaused(pausedGames);
+      return true;
+    } catch {
+      const remaining = get().pausedGames.filter((g) => g.id !== id);
+      set({ pausedGames: remaining });
+      persistPaused(remaining);
+      return false;
+    }
+  },
+
+  discardGame(id) {
+    const remaining = get().pausedGames.filter((g) => g.id !== id);
+    const isCurrent = get().record?.id === id;
+    set({
+      pausedGames: remaining,
+      ...(isCurrent ? { record: null, state: null, events: [], lastEvents: [], seq: get().seq + 1 } : {}),
+    });
+    persistPaused(remaining);
+  },
+
+  endAndSaveGame(id, profiles) {
+    const found = get().pausedGames.find((g) => g.id === id) ?? (get().record?.id === id ? get().record : null);
+    if (!found) return null;
+    try {
+      const { state } = replay(found.actions);
+      const looks = playerLooks(state, profiles);
+      const entry = buildEntry(
+        found.id,
+        'local',
+        found.startedAt,
+        Object.values(looks).map((p) => ({ id: p.id, name: p.name, color: p.color, profileId: p.id })),
+        found.actions,
+        found.location,
+      );
+      if (entry) useHistory.getState().add(entry);
+      const remaining = get().pausedGames.filter((g) => g.id !== id);
+      const isCurrent = get().record?.id === id;
+      set({
+        pausedGames: remaining,
+        ...(isCurrent ? { record: null, state: null, events: [], lastEvents: [], seq: get().seq + 1 } : {}),
+      });
+      persistPaused(remaining);
+      return entry?.id ?? null;
+    } catch {
+      return null;
+    }
   },
 
   clear() {
-    set({ record: null, state: null, events: [], lastEvents: [], seq: get().seq + 1 });
-    persist(null);
+    const curId = get().record?.id;
+    const remaining = curId ? get().pausedGames.filter((g) => g.id !== curId) : get().pausedGames;
+    set({ record: null, pausedGames: remaining, state: null, events: [], lastEvents: [], seq: get().seq + 1 });
+    persistPaused(remaining);
   },
 }));

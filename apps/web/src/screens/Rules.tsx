@@ -7,10 +7,14 @@ import { RULES } from '../content/rules.ts';
 export function Rules() {
   const t = useT();
   const back = useApp((s) => s.back);
+  const open = useApp((s) => s.open);
   const lang = useData((s) => s.settings.lang);
   return (
     <main className="screen">
       <TopBar title={t('rules.title')} onBack={back} />
+      <button type="button" className="btn primary block" onClick={() => open('tutorial')}>
+        {t('rules.tryTutorial')}
+      </button>
       <RulesBody lang={lang} />
     </main>
   );

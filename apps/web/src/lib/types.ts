@@ -83,6 +83,7 @@ export interface HistoryEntry {
 export interface GameRecord {
   id: string;
   startedAt: number;
+  updatedAt?: number;
   profileIds: string[];
   table: TableConfig;
   location?: string;

@@ -15,7 +15,8 @@ export type Screen =
   | 'lobby'
   | 'onlineGame'
   | 'play'
-  | 'history';
+  | 'history'
+  | 'tutorial';
 
 export type NavDirection = 'forward' | 'backward' | 'none';
 
@@ -50,6 +51,7 @@ export function screenDepth(screen: Screen, historyId: string | null): number {
       return historyId === null ? 1 : 2;
     case 'setupPlayers':
     case 'online':
+    case 'tutorial':
       return 2;
     case 'setupTable':
     case 'lobby':
@@ -262,7 +264,7 @@ interface AppState {
   historyId: string | null;
   historyFresh: boolean;
   go: (screen: Screen, dir?: NavDirection) => void;
-  open: (screen: 'rules' | 'settings' | 'profiles') => void;
+  open: (screen: 'rules' | 'settings' | 'profiles' | 'tutorial') => void;
   back: () => void;
   setDraftPlayers: (ids: string[]) => void;
   setDraftTable: (t: TableConfig | null) => void;

@@ -19,6 +19,7 @@ import { useLocalSource, useOnlineSource } from './game/source.ts';
 const OnlineHome = lazy(() => import('./screens/OnlineHome.tsx').then((m) => ({ default: m.OnlineHome })));
 const Lobby = lazy(() => import('./screens/Lobby.tsx').then((m) => ({ default: m.Lobby })));
 const History = lazy(() => import('./screens/History.tsx').then((m) => ({ default: m.History })));
+const TutorialScreen = lazy(() => import('./tutorial/TutorialScreen.tsx').then((m) => ({ default: m.TutorialScreen })));
 
 function LocalGame() {
   return <GameScreen src={useLocalSource()} />;
@@ -51,6 +52,7 @@ function readRoomParam(): string | null {
 export function App() {
   const screen = useApp((s) => s.screen);
   const loaded = useData((s) => s.loaded);
+  const gameLoaded = useGame((s) => s.loaded);
   const lang = useData((s) => s.settings.lang);
   const roomPhase = useOnline((s) => (s.joined ? (s.snapshot?.phase ?? null) : null));
 
@@ -90,7 +92,7 @@ export function App() {
     if (screen === 'lobby' && (roomPhase === 'playing' || roomPhase === 'ended')) go('onlineGame');
   }, [screen, roomPhase]);
 
-  if (!loaded) return <ScreenFallback />;
+  if (!loaded || !gameLoaded) return <ScreenFallback />;
 
   return <Suspense fallback={<ScreenFallback />}>{renderScreen(screen)}</Suspense>;
 }
@@ -119,6 +121,8 @@ function renderScreen(screen: Screen): ReactNode {
       return <SettingsScreen />;
     case 'rules':
       return <Rules />;
+    case 'tutorial':
+      return <TutorialScreen />;
     default:
       return <Home />;
   }
