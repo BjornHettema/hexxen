@@ -175,4 +175,4 @@ _Last updated: 21 Dec 2026_
 
 ## Next step
 
-Ready for Bjorn's on-device check on Honor 400 (Chrome PWA) of the M6.5 bottom-sheet menus, Android Back gesture behavior, post-60-round fixes, realtime hand/selection sync, Web Push notifications, and in-app feedback inbox. Verify locally with `npm run typecheck`, `npm test`, `npm run build`, and `npm run test:e2e`.
+All 10 on-device feedback notes from Honor 400 plus the Live Photo Coaster idea have been triaged and planned (21 Dec 2026) into **M6.6** (physics/HUD/UX fixes & build stamp), **M6.7** (3D table relief, 3D center mat, flat outdoor round beer table, custom coaster/decal libraries & live Photo Coaster), and **M6.8** (multi-game paused list with 3 exit actions & opt-in 3D tutorial) in `docs/roadmap.md`. Ready to start building **M6.6 -> M6.7 -> M6.8** in the next session. Verify locally with `npm run typecheck`, `npm test`, `npm run build`, and `npm run test:e2e`.

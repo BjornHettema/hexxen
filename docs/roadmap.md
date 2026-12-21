@@ -87,6 +87,34 @@ Goal: it looks and feels like a tavern.
 - [x] **Beer glasses & crooked dice ("scheef")** (17 Dec 2026): a beer glass at each seat with identical Rapier colliders in `high` and `low` (simplified opaque glass in `low`), `glassClink` / `splash` + foam burst, Witch's seat candle/brass ring, and rule `T7` crooked-die single-die free rethrow preserving `holdUsed`.
 - [x] **Custom coaster & tabletop decal templates** (17 Dec 2026): editable templates in `docs/templates/` for drop-in custom coasters and circular tabletop decals.
 
+## Milestone M6.6: post-M6.5 bug fixes & build stamp
+
+Planned from Bjorn's on-device check (21 Dec 2026).
+
+- [ ] **Small-table realistic swipe throw** (`DiceRig.tsx`): scale flight duration `T` with horizontal travel distance, widen `clampToTable`, relax `carry`, and scale `wildFrom` by table size so small tables (`50–60 cm`) throw low and forward instead of lobbing steeply upward.
+- [ ] **Soft edge-glow without rectangular border** (`styles.css`): remove the `0px`-blur solid `inset` spread lines on `.edge-glow` and `.edge-glow.self` so round-end and drink glows feather smoothly.
+- [ ] **Rolled score contrast outline** (`styles.css`): add dark stroke (`paint-order: stroke fill`) and tight drop shadow to `.result` / `.watch-result .result` so amber numbers stay legible over bright tabletop areas.
+- [ ] **Larger `21` badge** (`styles.css`, `GameScreen.tsx`, `RoundScreen.tsx`): bump `.plaque-badge-21` from `72×72 px` to `132×132 px` (`108×108 px` inside `.turn-done-pop`) with matching `width`/`height` attributes.
+- [ ] **Reload confirmation sheet** (`Settings.tsx`, `GameMenu.tsx`, `i18n/index.ts`): gate both `Reload app` buttons behind `<ConfirmSheet tone="primary" />`.
+- [ ] **Settings build version stamp** (`vite.config.ts`, `vite-env.d.ts`, `Settings.tsx`): inject `__APP_VERSION__` (version, short commit SHA, UTC build timestamp) and show it at the bottom of Settings (and in the in-game Settings sub-view).
+
+## Milestone M6.7: 3D table realism, outdoor round beer table & custom coasters/decals
+
+Planned from Bjorn's on-device check + live Photo Coaster idea (21 Dec 2026).
+
+- [ ] **Deeper carved-oak relief & 3D center mat** (`TableMesh.tsx`): upgrade `oakReliefTexture()` (`bumpScale: 0.068`, distinct `roughnessMap`, outer lip molding) and replace the flat center plane on rectangular oak tables with a `0.028`-thick 3D medallion mat whose top sits flush at `y = 0` over the recessed tabletop (zero collider step, preserving rule `T7` crooked-die physics).
+- [ ] **Flat outdoor round beer table** (`TableMesh.tsx`): render round tables as thin flat weatherproof outdoor standing/bistro beer tables (`TOP_T = 0.14`, rolled steel rim lip, tubular steel X-frame base) while rectangular tables remain carved oak.
+- [ ] **Round-table decal library** (`artCatalog.ts`, `apps/web/public/art/table-decals/`, `SetupTable.tsx`, `RoomTable.tsx`): ship 4 starter circular decals (`hexxen-crest`, `pilsner-crown`, `sunburst-21`, `chalk-ring` + `none`), drop-in ready for custom `.webp` art, synced online via `TableSpec.decalId`.
+- [ ] **Custom player coaster library** (`artCatalog.ts`, `apps/web/public/art/coasters/`, `ProfileDialog.tsx`, `GuestForm.tsx`, `BeerGlasses.tsx`): ship 4 starter coasters (`classic-brass`, `witch-brew`, `golden-21`, `tavern-hops`), drop-in ready for custom `.webp` art, rendered per seat and synced online via `coasterId`.
+- [ ] **Live Photo Coaster** (`CoasterCropSheet.tsx`, `ProfileDialog.tsx`, `GuestForm.tsx`, `BeerGlasses.tsx`, `packages/room`): camera/gallery upload (`<input type="file" accept="image/*" />`) with pan/zoom/`90°` rotate crop sheet, `Circle` vs `Rounded square` toggle, `256×256` WebP export (`<= 28 KB`), local persistence, online sync (`coasterShape`, `coasterPhoto <= 38_000` chars), and matching 3D disc / rounded-square cardboard beer-mat mesh (visual only under the fixed glass collider).
+
+## Milestone M6.8: paused single-phone games & opt-in 3D tutorial
+
+Planned from Bjorn's on-device check (21 Dec 2026).
+
+- [ ] **Multi-game paused list & 3 exit actions** (`types.ts`, `store/game.ts`, `PausedGamesSheet.tsx`, `Home.tsx`, `GameScreen.tsx`): keep up to 5 paused single-phone games in IndexedDB (`pausedGames`, auto-migrating legacy `currentGame`); local exit menu offers **Pause (continue later)**, **End & save to history**, and **Discard**; Home shows direct resume for 1 game or `<PausedGamesSheet />` (`Continue (N)`) for 2–5.
+- [ ] **Opt-in interactive 3D tutorial** (`tutorial/steps.ts`, `tutorial/TutorialScreen.tsx`, `app.ts`, `App.tsx`, `Home.tsx`, `Rules.tsx`): standalone `'tutorial'` screen (never auto-opens) launched from Home and Rules, running an isolated 2-player sandbox on the real `<Scene />` (with `3D off` support) through 8 scripted steps (`Hold 1 die`, `21`, `32`, `11 Witch`, `Witch double`, `31`, `Chicken out`, `Round end`) with zero writes to `pausedGames`, `History`, or KV stats.
+
 ## Milestone M7 (optional): Play Store app
 
 - [ ] Wrap the PWA as an Android app (Trusted Web Activity) with the `pwa2play` skill. Needs a Play developer account from Bjorn.
@@ -139,3 +167,7 @@ Goal: it looks and feels like a tavern.
 - Away-from-app turn and drink alerts use opt-in Web Push with auto-bootstrapped VAPID keys in Cloudflare KV.
 - In-game menu and dialogs use bottom sheets anchored in thumb reach (swipe/tap outside/Esc to close), and all confirmations use `<ConfirmSheet />` instead of `window.confirm()`.
 - Android/browser Back dismisses the topmost open sheet first; during an active game (`game` / `onlineGame`) without an open sheet, Back stays on the game screen so players cannot accidentally exit.
+- Single-phone games keep up to 5 paused games in IndexedDB; leaving a local game offers **Pause (continue later)**, **End & save to history**, and **Discard**.
+- Round tables are styled as flat outdoor standing/bistro beer tables with selectable circular decals; rectangular tables remain carved oak.
+- Coaster & round-table decal libraries ship with 4 starter assets each (ready for drop-in `.webp` art), plus live Photo Coaster (`Circle` or `Rounded square` crop, `256×256` WebP `<= 28 KB`) synced across multi-phone rooms.
+- The interactive 3D tutorial is strictly opt-in (launched from Home or Rules, never auto-opened on first visit) and never writes to paused games, History, or stats.
