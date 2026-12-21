@@ -166,17 +166,17 @@ export function SettingsScreen() {
       <section className="oak-section">
         <button type="button" className="btn block" onClick={reloadApp}>
           <ReloadIcon size={18} />
-          {t('app.reload')}
+          <span>{t('app.reload')}</span>
         </button>
         <button type="button" className="btn block" onClick={() => setFeedbackOpen(true)}>
           <FeedbackIcon size={18} />
-          {t('feedback.button')}
+          <span>{t('feedback.button')}</span>
         </button>
       </section>
       <div className="row" style={{ justifyContent: 'space-between' }}>
         <p className="muted small" style={{ margin: 0 }}>Hexxen v0.2</p>
         <button type="button" className="btn ghost small" onClick={() => setInboxOpen(true)}>
-          {t('feedback.inbox')}
+          <span>{t('feedback.inbox')}</span>
         </button>
       </div>
       <FeedbackDialog open={feedbackOpen} onClose={() => setFeedbackOpen(false)} context={{ screen: 'settings' }} />

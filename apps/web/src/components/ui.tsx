@@ -2,18 +2,21 @@ import type { ReactNode } from 'react';
 import type { DieFace } from '@hexxen/engine';
 import type { DiceStyle, PipStyle } from '../lib/types.ts';
 import { useT } from '../i18n/index.ts';
+import { ArrowBackIcon } from './BrassIcons.tsx';
 
 export function TopBar({ title, onBack, right }: { title: string; onBack?: () => void; right?: ReactNode }) {
   const t = useT();
   return (
     <header className="topbar">
-      {onBack && (
+      {onBack ? (
         <button type="button" className="icon-btn" onClick={onBack} aria-label={t('common.back')}>
-          <span aria-hidden="true">←</span>
+          <ArrowBackIcon size={20} />
         </button>
+      ) : (
+        <span className="topbar-spacer" aria-hidden="true" />
       )}
       <h1>{title}</h1>
-      {right}
+      {right ?? <span className="topbar-spacer" aria-hidden="true" />}
     </header>
   );
 }

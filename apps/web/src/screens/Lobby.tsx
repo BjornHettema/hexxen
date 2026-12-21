@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import { encode } from 'uqr';
-import { useApp } from '../store/app.ts';
+import { setBackGuard, useApp } from '../store/app.ts';
 import { useData } from '../store/data.ts';
 import { onlineHistoryId, roomLink, useOnline } from '../store/online.ts';
 import { useT } from '../i18n/index.ts';
 import { TopBar } from '../components/ui.tsx';
+import { ConfirmSheet } from '../components/ConfirmSheet.tsx';
 import { RoomTableEditor } from '../components/RoomTable.tsx';
 import { ColorPicker, GuestForm } from '../components/GuestForm.tsx';
 import { LocationField } from '../components/LocationField.tsx';
@@ -41,13 +42,41 @@ export function Lobby() {
   const [copied, setCopied] = useState(false);
   const [locDraft, setLocDraft] = useState(snapshot?.location ?? '');
   const [pushNote, setPushNote] = useState<string | null>(null);
+  const [confirmLeave, setConfirmLeave] = useState(false);
+  const [kickTarget, setKickTarget] = useState<{ id: string; name: string } | null>(null);
+
+  const terminal =
+    error?.code === 'NOT_FOUND' ||
+    error?.code === 'KICKED' ||
+    error?.code === 'ROOM_ENDED' ||
+    (status === 'closed' && snapshot?.phase === 'ended');
+
+  const guardActive = !terminal && joined && snapshot?.phase === 'lobby';
 
   useEffect(() => {
     setLocDraft(snapshot?.location ?? '');
   }, [snapshot?.location]);
 
-  const exit = () => {
-    if (joined && !confirm(t('online.leaveConfirm'))) return;
+  useEffect(() => {
+    if (!guardActive) {
+      setBackGuard(null);
+      return;
+    }
+    setBackGuard(() => {
+      setConfirmLeave(true);
+      return true;
+    });
+    return () => setBackGuard(null);
+  }, [guardActive]);
+
+  useEffect(() => {
+    if (!guardActive) {
+      setConfirmLeave(false);
+      setKickTarget(null);
+    }
+  }, [guardActive]);
+
+  const performLeave = () => {
     if (joined) send({ t: 'quit' });
     setTimeout(() => {
       leave();
@@ -55,11 +84,14 @@ export function Lobby() {
     }, joined ? 150 : 0);
   };
 
-  const terminal =
-    error?.code === 'NOT_FOUND' ||
-    error?.code === 'KICKED' ||
-    error?.code === 'ROOM_ENDED' ||
-    (status === 'closed' && snapshot?.phase === 'ended');
+  const exit = () => {
+    if (joined) {
+      setConfirmLeave(true);
+      return;
+    }
+    leave();
+    go('online');
+  };
 
   if (terminal) {
     const endedSnap = snapshot?.phase === 'ended' && snapshot.actions.length > 0 ? snapshot : null;
@@ -199,9 +231,7 @@ export function Lobby() {
                     type="button"
                     className="icon-btn small"
                     aria-label={t('online.kick', { name: p.name })}
-                    onClick={() => {
-                      if (confirm(t('online.kickConfirm', { name: p.name }))) send({ t: 'removePlayer', playerId: p.id });
-                    }}
+                    onClick={() => setKickTarget({ id: p.id, name: p.name })}
                   >
                     <CloseIcon size={16} />
                   </button>
@@ -270,7 +300,8 @@ export function Lobby() {
         </section>
       )}
 
-      <div className="bottom-actions">
+      <div className="grow" />
+      <div className="bottom-actions" style={{ flexDirection: 'column' }}>
         {isHost ? (
           <>
             {active.length < 2 && <p className="muted small" style={{ margin: 0, textAlign: 'center' }}>{t('online.needTwo')}</p>}
@@ -279,11 +310,37 @@ export function Lobby() {
             </button>
           </>
         ) : (
-          <p className="muted" style={{ textAlign: 'center' }}>
+          <p className="muted" style={{ margin: 0, textAlign: 'center', width: '100%' }}>
             {t('online.waitHost')}
           </p>
         )}
       </div>
+
+      <ConfirmSheet
+        open={confirmLeave}
+        title={t('online.leaveTitle')}
+        body={t('online.leaveConfirm')}
+        confirmLabel={t('online.leave')}
+        cancelLabel={t('common.cancel')}
+        onConfirm={() => {
+          setConfirmLeave(false);
+          performLeave();
+        }}
+        onCancel={() => setConfirmLeave(false)}
+      />
+
+      <ConfirmSheet
+        open={kickTarget !== null}
+        title={t('online.kickTitle')}
+        body={t('online.kickConfirm', { name: kickTarget?.name ?? '' })}
+        confirmLabel={t('online.kickAction')}
+        cancelLabel={t('common.cancel')}
+        onConfirm={() => {
+          if (kickTarget) send({ t: 'removePlayer', playerId: kickTarget.id });
+          setKickTarget(null);
+        }}
+        onCancel={() => setKickTarget(null)}
+      />
     </main>
   );
 }

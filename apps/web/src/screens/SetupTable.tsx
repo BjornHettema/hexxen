@@ -5,35 +5,44 @@ import { useData } from '../store/data.ts';
 import { useGame } from '../store/game.ts';
 import { useT } from '../i18n/index.ts';
 import { DirectionSwitch, Segmented, TopBar } from '../components/ui.tsx';
+import { Sheet } from '../components/Sheet.tsx';
 import { TableEditor } from '../components/TableEditor.tsx';
 import { LocationField } from '../components/LocationField.tsx';
 import { CheckIcon, PlusIcon } from '../components/BrassIcons.tsx';
 import { LIMITS, fillSeats } from '../lib/table.ts';
 import { uid } from '../lib/random.ts';
 
-function SaveTableDialog({ initial, onSave, onClose }: { initial: string; onSave: (name: string) => void; onClose: () => void }) {
+function SaveTableDialog({
+  open,
+  initial,
+  onSave,
+  onClose,
+}: {
+  open: boolean;
+  initial: string;
+  onSave: (name: string) => void;
+  onClose: () => void;
+}) {
   const t = useT();
-  const ref = useRef<HTMLDialogElement>(null);
   const [name, setName] = useState(initial);
+  const wasOpenRef = useRef(open);
 
   useEffect(() => {
-    const d = ref.current;
-    if (d && !d.open) d.showModal();
-  }, []);
+    if (open && !wasOpenRef.current) {
+      setName(initial);
+    }
+    wasOpenRef.current = open;
+  }, [open, initial]);
 
   return (
-    <dialog ref={ref} aria-labelledby="save-table-title" onClose={onClose}>
+    <Sheet open={open} onClose={onClose} title={t('setup.table.saveTitle')}>
       <form
         className="stack"
-        method="dialog"
         onSubmit={(e) => {
           e.preventDefault();
           if (name.trim()) onSave(name.trim());
         }}
       >
-        <h1 id="save-table-title" style={{ fontSize: '1.4rem' }}>
-          {t('setup.table.saveTitle')}
-        </h1>
         <label className="field">
           {t('setup.table.name')}
           <input
@@ -55,7 +64,7 @@ function SaveTableDialog({ initial, onSave, onClose }: { initial: string; onSave
           </button>
         </div>
       </form>
-    </dialog>
+    </Sheet>
   );
 }
 
@@ -168,7 +177,7 @@ export function SetupTable() {
           </button>
         }
       />
-      {saving && <SaveTableDialog initial={table.name} onSave={saveAs} onClose={() => setSaving(false)} />}
+      <SaveTableDialog open={saving} initial={table.name} onSave={saveAs} onClose={() => setSaving(false)} />
       <span className="sr-only" role="status">
         {justSaved ? t('setup.table.savedOk') : ''}
       </span>
@@ -192,7 +201,13 @@ export function SetupTable() {
                 {x.name}
               </button>
             ))}
-            <button type="button" className="btn small" aria-pressed={!isSaved} onClick={pickNew}>
+            <button
+              type="button"
+              className="btn small"
+              aria-pressed={!isSaved}
+              style={!isSaved ? { borderColor: 'var(--enamel-amber)' } : undefined}
+              onClick={pickNew}
+            >
               <PlusIcon size={16} />
               {t('setup.table.new')}
             </button>
@@ -227,8 +242,11 @@ export function SetupTable() {
         />
       </div>
 
-      <LocationField value={location} onChange={(next) => setLocation(next)} id="setup-location" />
+      <section className="oak-section">
+        <LocationField value={location} onChange={(next) => setLocation(next)} id="setup-location" />
+      </section>
 
+      <div className="grow" />
       <div className="bottom-actions">
         <button type="button" className="btn primary big block" onClick={start}>
           {t('setup.table.start')}

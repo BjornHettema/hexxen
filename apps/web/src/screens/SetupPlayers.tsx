@@ -14,7 +14,7 @@ export function SetupPlayers() {
   const { go, draftPlayers, setDraftPlayers, setDraftTable } = useApp();
   const { profiles, tables, lastSetup, settings, setLastSetup } = useData();
   const startGame = useGame((s) => s.start);
-  const [editing, setEditing] = useState<Profile | null | undefined>(undefined);
+  const [dialogOpen, setDialogOpen] = useState(false);
 
   const selected = draftPlayers.filter((id) => profiles.some((p) => p.id === id));
   const selectedProfiles = profiles.filter((p) => selected.includes(p.id));
@@ -91,7 +91,7 @@ export function SetupPlayers() {
         })}
       </ul>
 
-      <button type="button" className="btn block" onClick={() => setEditing(null)}>
+      <button type="button" className="btn block" onClick={() => setDialogOpen(true)}>
         <PlusIcon size={18} />
         {t('profiles.new')}
       </button>
@@ -120,15 +120,14 @@ export function SetupPlayers() {
         </button>
       </div>
 
-      {editing !== undefined && (
-        <ProfileDialog
-          profile={editing}
-          onClose={(saved) => {
-            setEditing(undefined);
-            if (saved && !selected.includes(saved.id)) setDraftPlayers([...selected, saved.id]);
-          }}
-        />
-      )}
+      <ProfileDialog
+        open={dialogOpen}
+        profile={null}
+        onClose={(saved) => {
+          setDialogOpen(false);
+          if (saved && !selected.includes(saved.id)) setDraftPlayers([...selected, saved.id]);
+        }}
+      />
     </main>
   );
 }

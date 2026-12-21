@@ -297,3 +297,29 @@ export function BellIcon(props: BrassIconProps) {
     </Svg>
   );
 }
+
+export function UndoIcon(props: BrassIconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M9 14L4 9l5-5" />
+      <path d="M20 20v-7a4 4 0 0 0-4-4H4" />
+    </Svg>
+  );
+}
+
+export function SkipIcon(props: BrassIconProps) {
+  return (
+    <Svg {...props}>
+      <polygon points="5 5 15 12 5 19 5 5" fill="var(--brass)" fillOpacity="0.16" />
+      <line x1="19" y1="5" x2="19" y2="19" />
+    </Svg>
+  );
+}
+
+export function ChevronRightIcon(props: BrassIconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M9 6l6 6-6 6" />
+    </Svg>
+  );
+}

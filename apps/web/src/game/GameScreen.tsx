@@ -18,10 +18,21 @@ import { GameMenu } from './GameMenu.tsx';
 import { RoundScreen } from './RoundScreen.tsx';
 import { useSwipe } from './useSwipe.ts';
 import type { GameSource } from './source.ts';
-import { OnlineHud, OnlineMenuItems } from './OnlineHud.tsx';
+import { OnlineHud, useOnlineMenu } from './OnlineHud.tsx';
 import { ConfirmSheet } from '../components/ConfirmSheet.tsx';
+import { useOnline } from '../store/online.ts';
 
 const Scene = lazy(() => import('../three/Scene.tsx'));
+
+function SceneFallback() {
+  const t = useT();
+  return (
+    <div className="scene-fallback" aria-busy="true">
+      <div className="brass-spinner" aria-hidden="true" />
+      <span className="sr-only">{t('common.loading')}</span>
+    </div>
+  );
+}
 
 type Phase = 'pass' | 'hand' | 'rolling' | 'settled' | 'turnDone' | 'roundDone' | 'watch';
 type RoundEnded = Extract<GameEvent, { type: 'roundEnded' }>;
@@ -70,6 +81,15 @@ export function GameScreen({ src }: { src: GameSource }) {
   const [streamOwner, setStreamOwner] = useState<string | null>(null);
   const [watchSelected, setWatchSelected] = useState<[boolean, boolean]>([false, false]);
   const [bigReady, setBigReady] = useState(true);
+  const onlineTerminal = useOnline(
+    (s) =>
+      src.online &&
+      (s.error?.code === 'KICKED' ||
+        s.error?.code === 'NOT_FOUND' ||
+        s.error?.code === 'ROOM_ENDED' ||
+        s.snapshot?.phase === 'ended'),
+  );
+  const onlineMenu = useOnlineMenu(src, () => setMenuOpen(false));
   const finger = useRef<Finger>({ active: false, x: 0, y: 0 });
   const pendingHold = useRef<DieFace | null>(null);
   const throwStreamRef = useRef<StreamPlayer | null>(null);
@@ -80,10 +100,18 @@ export function GameScreen({ src }: { src: GameSource }) {
   const seenResync = useRef(src.resync);
   const holder = useRef<string | null>(src.me);
   const firstTurn = useRef(true);
+  const endedRef = useRef(false);
 
   useEffect(() => {
-    if (!src.online && !state) go('home');
+    if (!src.online && !state && !endedRef.current) go('home');
   }, [src.online, state, go]);
+
+  useEffect(() => {
+    if (onlineTerminal) {
+      setMenuOpen(false);
+      setConfirm(null);
+    }
+  }, [onlineTerminal]);
 
   const sips = useMemo(() => sipsByPlayer(events), [events]);
   const current = state?.round?.turn.playerId ?? null;
@@ -483,7 +511,25 @@ export function GameScreen({ src }: { src: GameSource }) {
   };
 
   if (!state || !table) {
-    return src.online ? <OnlineHud src={src} onMenu={() => setMenuOpen(true)} loading /> : null;
+    return src.online ? (
+      <>
+        <OnlineHud src={src} onMenu={() => setMenuOpen(true)} loading />
+        <GameMenu
+          open={menuOpen}
+          onClose={() => setMenuOpen(false)}
+          canUndo={src.canUndo}
+          showUndo={src.isHost}
+          onUndo={onUndo}
+          feedbackContext={{
+            screen: 'game',
+            mode: 'online',
+            ...(src.roomCode ? { roomCode: src.roomCode } : {}),
+          }}
+          online={onlineMenu}
+          quit={null}
+        />
+      </>
+    ) : null;
   }
 
   const turn = state.round?.turn;
@@ -525,7 +571,7 @@ export function GameScreen({ src }: { src: GameSource }) {
     <div className="game">
       {quality !== 'off' ? (
         <div style={{ position: 'absolute', inset: 0 }} {...swipe}>
-          <Suspense fallback={null}>
+          <Suspense fallback={<SceneFallback />}>
             <Scene
               table={table}
               seats={seats}
@@ -736,36 +782,35 @@ export function GameScreen({ src }: { src: GameSource }) {
         />
       )}
 
-      {confirm === 'keep' && myScore !== null && (
-        <ConfirmSheet
-          icon={<AlertMark size={30} />}
-          title={t('game.keepLowestTitle')}
-          body={t('game.keepLowestBody', { score: myScore })}
-          confirmLabel={t('game.keepAnyway')}
-          cancelLabel={t('game.back')}
-          onConfirm={() => {
-            setConfirm(null);
-            stop();
-          }}
-          onCancel={() => setConfirm(null)}
-        />
-      )}
+      <ConfirmSheet
+        open={confirm === 'keep' && myScore !== null}
+        icon={<AlertMark size={30} />}
+        title={t('game.keepLowestTitle')}
+        body={t('game.keepLowestBody', { score: myScore ?? 0 })}
+        confirmLabel={t('game.keepAnyway')}
+        cancelLabel={t('game.back')}
+        onConfirm={() => {
+          setConfirm(null);
+          stop();
+        }}
+        onCancel={() => setConfirm(null)}
+      />
 
-      {confirm === 'end' && (
-        <ConfirmSheet
-          icon={<TrophyRecord size={30} />}
-          title={t('game.endGameTitle')}
-          body={src.online ? t('game.endGameBodyOnline') : t('game.endGameBody')}
-          confirmLabel={t('game.endGame')}
-          cancelLabel={t('common.cancel')}
-          onConfirm={() => {
-            setConfirm(null);
-            const id = src.endGame();
-            if (!src.online) showHistory(id, true);
-          }}
-          onCancel={() => setConfirm(null)}
-        />
-      )}
+      <ConfirmSheet
+        open={confirm === 'end'}
+        icon={<TrophyRecord size={30} />}
+        title={t('game.endGameTitle')}
+        body={src.online ? t('game.endGameBodyOnline') : t('game.endGameBody')}
+        confirmLabel={t('game.endGame')}
+        cancelLabel={t('common.cancel')}
+        onConfirm={() => {
+          setConfirm(null);
+          if (!src.online) endedRef.current = true;
+          const id = src.endGame();
+          if (!src.online) showHistory(id, true);
+        }}
+        onCancel={() => setConfirm(null)}
+      />
 
       {bigs[0] && bigReady && <BigMoment key={bigs[0].id} big={bigs[0]} ctx={ctx} onDone={() => closeBig(bigs[0]!)} />}
 
@@ -787,11 +832,12 @@ export function GameScreen({ src }: { src: GameSource }) {
           players: state.seatOrder.length,
           ...(src.roomCode ? { roomCode: src.roomCode } : {}),
         }}
-        extra={src.online ? <OnlineMenuItems src={src} onDone={() => setMenuOpen(false)} /> : null}
+        online={onlineMenu}
         quit={
           src.online
             ? null
             : {
+                title: t('game.quitTitle'),
                 label: t('game.quit'),
                 confirm: t('game.quitConfirm'),
                 run: () => {

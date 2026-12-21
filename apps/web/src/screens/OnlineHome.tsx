@@ -172,15 +172,14 @@ export function OnlineHome() {
         </p>
       )}
 
-      {dialogOpen && (
-        <ProfileDialog
-          profile={null}
-          onClose={(saved) => {
-            setDialogOpen(false);
-            if (saved) setProfileId(saved.id);
-          }}
-        />
-      )}
+      <ProfileDialog
+        open={dialogOpen}
+        profile={null}
+        onClose={(saved) => {
+          setDialogOpen(false);
+          if (saved) setProfileId(saved.id);
+        }}
+      />
     </main>
   );
 }

@@ -43,7 +43,7 @@ export function PlayChoice() {
   return (
     <main className="screen">
       <TopBar title={t('play.title')} onBack={() => go('home')} />
-      <div className="stack">
+      <div className="stack play-options">
         <button type="button" className="btn block play-option" onClick={single}>
           <span className="play-icon" aria-hidden="true">
             <SinglePhoneIcon />

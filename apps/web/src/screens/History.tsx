@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ComponentType } from 'react';
+import { useEffect, useMemo, useRef, useState, type ComponentType } from 'react';
 import { useApp } from '../store/app.ts';
 import { useData } from '../store/data.ts';
 import { useHistory } from '../store/history.ts';
@@ -14,6 +14,7 @@ import { formatEveningExport, formatOverallExport } from '../lib/exportText.ts';
 import { joinNames, useT, type Key } from '../i18n/index.ts';
 import { TopBar } from '../components/ui.tsx';
 import { ConfirmSheet } from '../components/ConfirmSheet.tsx';
+import { Sheet } from '../components/Sheet.tsx';
 import {
   CheckIcon,
   CowardMark,
@@ -317,66 +318,75 @@ function Detail({ entry, fresh, onDelete }: { entry: HistoryEntry; fresh: boolea
         <TrashIcon size={18} />
         {t('history.delete')}
       </button>
-      {confirming && (
-        <ConfirmSheet
-          title={t('history.deleteTitle')}
-          body={t('history.deleteBody')}
-          confirmLabel={t('history.delete')}
-          cancelLabel={t('common.cancel')}
-          onConfirm={() => {
-            setConfirming(false);
-            onDelete();
-          }}
-          onCancel={() => setConfirming(false)}
-        />
-      )}
+      <ConfirmSheet
+        open={confirming}
+        title={t('history.deleteTitle')}
+        body={t('history.deleteBody')}
+        confirmLabel={t('history.delete')}
+        cancelLabel={t('common.cancel')}
+        onConfirm={() => {
+          setConfirming(false);
+          onDelete();
+        }}
+        onCancel={() => setConfirming(false)}
+      />
     </>
   );
 }
 
 function LinkPlayerSheet({
+  open,
   player,
   allPlayers,
   onClose,
 }: {
-  player: PlayerAggregate;
+  open: boolean;
+  player: PlayerAggregate | null;
   allPlayers: PlayerAggregate[];
   onClose: () => void;
 }) {
   const t = useT();
   const { playerAliases, setAlias, removeAlias } = useHistory();
-  const targets = allPlayers.filter((p) => p.key !== player.key);
-  const incomingAliases = Object.entries(playerAliases).filter(([, target]) => target === player.key);
+  const playerSnapRef = useRef<PlayerAggregate | null>(player);
+  if (open && player) {
+    playerSnapRef.current = player;
+  }
+  const shownPlayer = playerSnapRef.current;
+
+  const targets = shownPlayer ? allPlayers.filter((p) => p.key !== shownPlayer.key) : [];
+  const incomingAliases = shownPlayer
+    ? Object.entries(playerAliases).filter(([, target]) => target === shownPlayer.key)
+    : [];
 
   const linkTo = (targetKey: string) => {
-    const keys = player.sourceKeys.length > 0 ? player.sourceKeys : [player.key];
+    if (!shownPlayer) return;
+    const keys = shownPlayer.sourceKeys.length > 0 ? shownPlayer.sourceKeys : [shownPlayer.key];
     for (const sk of keys) setAlias(sk, targetKey);
-    if (!keys.includes(player.key)) setAlias(player.key, targetKey);
+    if (!keys.includes(shownPlayer.key)) setAlias(shownPlayer.key, targetKey);
     onClose();
   };
 
   return (
-    <div
-      className="sheet-backdrop"
-      role="dialog"
-      aria-modal="true"
-      aria-label={t('history.link.title')}
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
+    <Sheet
+      open={open}
+      onClose={onClose}
+      title={t('history.link.title')}
+      footer={
+        <button type="button" className="btn block" onClick={onClose}>
+          {t('common.close')}
+        </button>
+      }
     >
-      <div className="sheet-drawer stack">
-        <div className="sheet-handle" aria-hidden="true" />
-        <h2 style={{ margin: 0 }}>{t('history.link.title')}</h2>
+      <div className="stack">
         <p className="muted small" style={{ margin: 0 }}>
           {t('history.link.hint')}
         </p>
-        {targets.length > 0 && (
+        {shownPlayer && targets.length > 0 && (
           <>
             <p className="small" style={{ margin: 0 }}>
-              {t('history.link.select', { name: player.name })}
+              {t('history.link.select', { name: shownPlayer.name })}
             </p>
-            <ul className="list" style={{ maxHeight: '40dvh', overflowY: 'auto' }}>
+            <ul className="list">
               {targets.map((target) => (
                 <li key={target.key}>
                   <button
@@ -416,11 +426,8 @@ function LinkPlayerSheet({
             ))}
           </div>
         )}
-        <button type="button" className="btn block" onClick={onClose}>
-          {t('common.close')}
-        </button>
       </div>
-    </div>
+    </Sheet>
   );
 }
 
@@ -529,13 +536,12 @@ function PlayersTab({
           </p>
         </>
       )}
-      {linking && (
-        <LinkPlayerSheet
-          player={linking}
-          allPlayers={players}
-          onClose={() => setLinking(null)}
-        />
-      )}
+      <LinkPlayerSheet
+        open={linking !== null}
+        player={linking}
+        allPlayers={players}
+        onClose={() => setLinking(null)}
+      />
     </section>
   );
 }

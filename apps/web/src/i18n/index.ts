@@ -346,6 +346,17 @@ const nl = {
   'feedback.adminKey': 'Beheersleutel',
   'feedback.load': 'Laden',
   'feedback.delete': 'Verwijderen',
+  'game.undoShort': 'Ongedaan',
+  'game.quitTitle': 'Stoppen met spel?',
+  'menu.managePlayers': 'Spelers beheren',
+  'menu.roomGroup': 'Kamer {code}',
+  'menu.appGroup': 'App',
+  'profiles.deleteTitle': 'Speler verwijderen?',
+  'online.kickTitle': 'Speler verwijderen?',
+  'online.kickAction': 'Verwijderen',
+  'online.leaveTitle': 'Spel verlaten?',
+  'online.endTitle': 'Spel beëindigen?',
+  'common.loading': 'Laden…',
 } as const;
 
 export type Key = keyof typeof nl;
@@ -694,6 +705,17 @@ const en: Record<Key, string> = {
   'feedback.adminKey': 'Admin key',
   'feedback.load': 'Load',
   'feedback.delete': 'Delete',
+  'game.undoShort': 'Undo',
+  'game.quitTitle': 'Quit game?',
+  'menu.managePlayers': 'Manage players',
+  'menu.roomGroup': 'Room {code}',
+  'menu.appGroup': 'App',
+  'profiles.deleteTitle': 'Delete player?',
+  'online.kickTitle': 'Remove player?',
+  'online.kickAction': 'Remove',
+  'online.leaveTitle': 'Leave game?',
+  'online.endTitle': 'End game?',
+  'common.loading': 'Loading…',
 };
 
 const dicts: Record<Lang, Record<Key, string>> = { nl, en };

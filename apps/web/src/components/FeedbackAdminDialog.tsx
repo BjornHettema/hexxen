@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useT } from '../i18n/index.ts';
-import { CheckIcon, CloseIcon, CopyIcon, TrashIcon } from './BrassIcons.tsx';
+import { CheckIcon, CopyIcon, TrashIcon } from './BrassIcons.tsx';
+import { Sheet } from './Sheet.tsx';
 
 interface FeedbackRecord {
   id: string;
@@ -27,13 +28,13 @@ function formatMarkdown(items: FeedbackRecord[]): string {
 
 export function FeedbackAdminDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const t = useT();
-  const ref = useRef<HTMLDialogElement>(null);
   const [adminKey, setAdminKey] = useState('');
   const [needsKey, setNeedsKey] = useState(false);
   const [items, setItems] = useState<FeedbackRecord[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(false);
   const [copied, setCopied] = useState(false);
+  const wasOpenRef = useRef(false);
 
   const load = async (keyOverride?: string) => {
     setLoading(true);
@@ -60,13 +61,10 @@ export function FeedbackAdminDialog({ open, onClose }: { open: boolean; onClose:
   };
 
   useEffect(() => {
-    const d = ref.current;
-    if (!d) return;
-    if (open && !d.open) {
-      d.showModal();
+    if (open && !wasOpenRef.current) {
       void load('');
     }
-    if (!open && d.open) d.close();
+    wasOpenRef.current = open;
   }, [open]);
 
   const remove = async (id: string) => {
@@ -93,15 +91,7 @@ export function FeedbackAdminDialog({ open, onClose }: { open: boolean; onClose:
   };
 
   return (
-    <dialog ref={ref} aria-labelledby="feedback-inbox-title" onClose={onClose} style={{ maxHeight: '88dvh' }}>
-      <div className="row" style={{ marginBottom: 12 }}>
-        <h1 id="feedback-inbox-title" style={{ fontSize: '1.4rem', margin: 0, flex: 1 }}>
-          {t('feedback.inboxTitle')}
-        </h1>
-        <button type="button" className="icon-btn" aria-label={t('common.close')} onClick={onClose}>
-          <CloseIcon size={18} />
-        </button>
-      </div>
+    <Sheet open={open} onClose={onClose} title={t('feedback.inboxTitle')} maxHeight="88dvh">
       {needsKey ? (
         <form
           className="stack"
@@ -156,6 +146,6 @@ export function FeedbackAdminDialog({ open, onClose }: { open: boolean; onClose:
           </div>
         </div>
       )}
-    </dialog>
+    </Sheet>
   );
 }

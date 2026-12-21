@@ -33,23 +33,23 @@ export function Home() {
         <p className="muted">{t('app.tagline')}</p>
       </div>
       <div className="stack grow">
-        <button type="button" className={`btn big block ${hasGame || roomCode ? '' : 'primary'}`} onClick={() => go('play')}>
-          {t('home.play')}
-        </button>
         {roomCode && (
           <button
             type="button"
             className="btn primary big block"
             onClick={() => go(roomPhase === 'playing' || roomPhase === 'ended' ? 'onlineGame' : 'lobby')}
           >
-            {t('online.rejoin', { code: roomCode })}
+            <span>{t('online.rejoin', { code: roomCode })}</span>
           </button>
         )}
         {hasGame && (
           <button type="button" className={`btn big block ${roomCode ? '' : 'primary'}`} onClick={() => go('game')}>
-            {t('home.continue')}
+            <span>{t('home.continue')}</span>
           </button>
         )}
+        <button type="button" className={`btn big block ${hasGame || roomCode ? '' : 'primary'}`} onClick={() => go('play')}>
+          <span>{t('home.play')}</span>
+        </button>
         {!roomCode && (
           <section className="well stack home-join">
             <label htmlFor="home-code" className="kicker">
@@ -72,7 +72,7 @@ export function Home() {
                 }}
               />
               <button type="button" className="btn primary" disabled={!codeOk} onClick={joinCode}>
-                {t('online.join')}
+                <span>{t('online.join')}</span>
               </button>
             </div>
           </section>
@@ -81,24 +81,24 @@ export function Home() {
         <div className="home-minor">
           <button type="button" className="btn block" onClick={() => showHistory(null)}>
             <TrophyRecord size={18} />
-            {t('home.history')}
+            <span>{t('home.history')}</span>
           </button>
           <button type="button" className="btn block" onClick={() => open('profiles')}>
             <UsersGroup size={18} />
-            {t('home.players')}
+            <span>{t('home.players')}</span>
           </button>
           <button type="button" className="btn block" onClick={() => open('rules')}>
             <RulesBook size={18} />
-            {t('home.rules')}
+            <span>{t('home.rules')}</span>
           </button>
           <button type="button" className="btn block" onClick={() => open('settings')}>
             <SettingsGear size={18} />
-            {t('home.settings')}
+            <span>{t('home.settings')}</span>
           </button>
         </div>
         <button type="button" className="btn ghost small block" onClick={() => setFeedbackOpen(true)}>
           <FeedbackIcon size={16} />
-          {t('feedback.button')}
+          <span>{t('feedback.button')}</span>
         </button>
       </div>
       <FeedbackDialog open={feedbackOpen} onClose={() => setFeedbackOpen(false)} context={{ screen: 'home' }} />

@@ -1,23 +1,40 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import type { Profile } from '../lib/types.ts';
 import { PLAYER_COLORS, useData } from '../store/data.ts';
 import { uid } from '../lib/random.ts';
 import { colorKey, useT } from '../i18n/index.ts';
 import { DieSvg, Segmented } from './ui.tsx';
+import { Sheet } from './Sheet.tsx';
 
-export function ProfileDialog({ profile, onClose }: { profile: Profile | null; onClose: (saved?: Profile) => void }) {
+export function ProfileDialog({
+  open = true,
+  profile,
+  onClose,
+}: {
+  open?: boolean | undefined;
+  profile: Profile | null;
+  onClose: (saved?: Profile) => void;
+}) {
   const t = useT();
-  const ref = useRef<HTMLDialogElement>(null);
   const profiles = useData((s) => s.profiles);
   const saveProfile = useData((s) => s.saveProfile);
   const [draft, setDraft] = useState<Profile>(() => profile ?? blank(profiles));
+  const [prevOpen, setPrevOpen] = useState(open);
+  const editSnapRef = useRef(Boolean(profile));
+
+  if (open !== prevOpen) {
+    setPrevOpen(open);
+    if (open) {
+      editSnapRef.current = Boolean(profile);
+      setDraft(profile ?? blank(profiles));
+    }
+  } else if (open) {
+    editSnapRef.current = Boolean(profile);
+  }
+  const shownEdit = editSnapRef.current;
+
   const taken = new Set(profiles.filter((p) => p.id !== draft.id).map((p) => p.color));
   const allTaken = PLAYER_COLORS.every((c) => taken.has(c));
-
-  useEffect(() => {
-    const d = ref.current;
-    if (d && !d.open) d.showModal();
-  }, []);
 
   const save = () => {
     const name = draft.name.trim();
@@ -28,18 +45,14 @@ export function ProfileDialog({ profile, onClose }: { profile: Profile | null; o
   };
 
   return (
-    <dialog ref={ref} aria-labelledby="profile-title" onClose={() => onClose()}>
+    <Sheet open={open} onClose={() => onClose()} title={shownEdit ? t('profiles.edit') : t('profiles.new')}>
       <form
         className="stack"
-        method="dialog"
         onSubmit={(e) => {
           e.preventDefault();
           save();
         }}
       >
-        <h1 id="profile-title" style={{ fontSize: '1.4rem' }}>
-          {profile ? t('profiles.edit') : t('profiles.new')}
-        </h1>
         <label className="field">
           {t('profiles.name')}
           <input
@@ -109,7 +122,7 @@ export function ProfileDialog({ profile, onClose }: { profile: Profile | null; o
           </button>
         </div>
       </form>
-    </dialog>
+    </Sheet>
   );
 }
 

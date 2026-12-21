@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useT } from '../i18n/index.ts';
 import { useData } from '../store/data.ts';
 import { Segmented } from './ui.tsx';
-import { CloseIcon } from './BrassIcons.tsx';
+import { Sheet } from './Sheet.tsx';
 
 export type FeedbackCategory = 'bug' | 'idea' | 'text';
 
@@ -27,23 +27,20 @@ export function FeedbackDialog({
   const t = useT();
   const settings = useData((s) => s.settings);
   const firstProfileName = useData((s) => s.profiles[0]?.name ?? '');
-  const ref = useRef<HTMLDialogElement>(null);
   const [category, setCategory] = useState<FeedbackCategory>('idea');
   const [message, setMessage] = useState('');
   const [author, setAuthor] = useState(firstProfileName);
   const [state, setState] = useState<'idle' | 'sending' | 'sent' | 'error'>('idle');
+  const wasOpenRef = useRef(open);
 
   useEffect(() => {
-    const d = ref.current;
-    if (!d) return;
-    if (open && !d.open) {
+    if (open && !wasOpenRef.current) {
       setState('idle');
       setMessage('');
       if (!author && firstProfileName) setAuthor(firstProfileName);
-      d.showModal();
     }
-    if (!open && d.open) d.close();
-  }, [open]);
+    wasOpenRef.current = open;
+  }, [open, author, firstProfileName]);
 
   const summaryParts = [
     context.mode ?? context.screen,
@@ -90,15 +87,7 @@ export function FeedbackDialog({
   };
 
   return (
-    <dialog ref={ref} aria-labelledby="feedback-title" onClose={onClose} style={{ maxHeight: '88dvh' }}>
-      <div className="row" style={{ marginBottom: 12 }}>
-        <h1 id="feedback-title" style={{ fontSize: '1.4rem', margin: 0, flex: 1 }}>
-          {t('feedback.title')}
-        </h1>
-        <button type="button" className="icon-btn" aria-label={t('common.close')} onClick={onClose}>
-          <CloseIcon size={18} />
-        </button>
-      </div>
+    <Sheet open={open} onClose={onClose} title={t('feedback.title')} maxHeight="88dvh">
       {state === 'sent' ? (
         <div className="stack">
           <p className="ok-text" role="status">
@@ -161,6 +150,6 @@ export function FeedbackDialog({
           </div>
         </form>
       )}
-    </dialog>
+    </Sheet>
   );
 }
