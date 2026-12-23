@@ -4,27 +4,15 @@ _Last updated: 23 Dec 2026_
 
 ## Status
 
-- **M0 + M1 done:** engine complete (`packages/engine`), 92 tests green.
-- **M2 mostly done:** `apps/web` is playable on 1 phone, in 3D and with 3D off.
-  - Screens: home, players (profiles), setup step 1 (players) and step 2 (table + drag seats + save), game, settings, rules (NL/EN).
-  - 3D: react-three-fiber + Rapier. Round/rectangular table, 3 dice styles (standard, casino, stone), pips/numbers, hand throw (hold → dice to finger, swipe up), camera to the dice, tap = highlight, Again/Stop, seat and top views.
-  - Quality high/low/3D off. Scoreboard with toggleable parts, sip counter, notifications (toasts, big animation for Witch and end of round, screen-edge glow in the drinker's colour), sound (WebAudio) and vibration.
-  - PWA: manifest + service worker (offline).
-  - Tested end-to-end in headless Chrome (setup → full round → round 2 → menu), also with 3D off.
-- Code conventions tightened (see `CLAUDE.md`): no comments, everything in English, Dutch only in UI translations. "Heks" is `witch` in code.
-
-- **Online:** https://hexxen.bjornhettema.workers.dev — Cloudflare Worker `hexxen` (static assets, config in `wrangler.jsonc`). Workers Builds builds and deploys automatically on every push to `main` (build: `npm run build`, deploy: `npx wrangler deploy`).
-
-## Still open in M2
-
-1. First test on a real phone: swipe feel, camera height, size of the dice in the hand.
-2. Adding/removing players during the game (engine can do it, UI not yet).
-
-## Known issues
-
-- The 3D bundle is large (~1.9 MB gzip), mainly Rapier (wasm in the JS). After the first load everything is cached. To be reduced later.
-- In headless Chrome the swipe is too slow to measure; there we test with the "Throw" button.
-- Crooked dice ("scheef", rule `T7`) are now a real event: 0 sips, silent minor toast, immediate single-die return to hand without consuming Hold.
+- **Shipped and live (M0–M6.9 + Review Waves 1–4):** https://hexxen.bjornhettema.workers.dev (Cloudflare Worker `hexxen` with static assets and Durable Object rooms; Workers Builds auto-deploys on push to `main`).
+- **Workspace structure:** `packages/engine` (pure deterministic rules engine), `packages/room` (multiplayer protocol + `RoomCore`), `apps/worker` (Worker API, Durable Object `Room`, KV feedback/identity/push), `apps/web` (Vite 8 + React 19 + react-three-fiber + Rapier, NL/EN PWA).
+- **Features live:** single-phone (with up to 5 paused games) and multi-phone online rooms (live ~30 Hz throw streaming, presence, delta sync, private session tokens, offline Poke, opt-in Web Push), Carved Oak & Tarnished Brass 2D/3D UI, round outdoor beer table + decals, custom Photo Coasters, opt-in 8-step 3D tutorial, cross-evening History/Stats with ASCII WhatsApp export, in-app Feedback dialog & fail-closed admin inbox, and `"What's new"` release sheet (`v0.8`).
+- **Quality & CI:** `npm run lint` (`scripts/check-conventions.mjs`: zero comments, NL/EN i18n parity, engine purity, Dutch-leak check), `npm run typecheck`, `npm test`, `npm run build:vite` + `wrangler deploy --dry-run`, and 11 Playwright E2E suites (incl. `english-smoke.mjs`) wired in `.github/workflows/ci.yml`.
+- **Open items / notes:**
+  - Bjorn must set `FEEDBACK_ADMIN_KEY` in Cloudflare Worker secrets for the production Feedback Inbox (`P1-01`).
+  - `P2-01` (`T7` crooked-die wording contradiction between `docs/rules-engine.md` and `apps/web/src/content/rules.ts`) is parked until Bjorn decides.
+  - Vibration across Android devices with system haptics on remains a separate low-priority investigation track.
+  - The Rapier wasm bundle is still inlined inside `vendor-rapier` (~762 KB gzip); `vendor-three` and `vendor-rapier` are split into dedicated chunks with `CacheFirst` runtime caching for art/icons.
 
 ## M3 multi-device: status
 
@@ -231,6 +219,21 @@ _Last updated: 23 Dec 2026_
 - Frontend (`i18n/index.ts`, `store/stats.ts`, `lib/exportText.ts`, `screens/History.tsx`, `game/Notifications.tsx`, `styles.css`, `store/online.ts`, `screens/Lobby.tsx`, `screens/Settings.tsx`, `FeedbackAdminDialog.tsx`, `store/history.ts`, `test/history.test.ts`, `store/game.ts`, `TableEditor.tsx`, `OnlineHud.tsx`, `GameScreen.tsx`): `P4-04`/`P4-11` localized `formatDuration`, `emptyLabel`, and all export strings via `translate()` and removed unused `game.cocked`; `P4-06`/`P4-10` top-layer native `<dialog>` `BigMoment` with guarded `onCancel` and `onDoneRef`; `P4-07` `bufferedAmount` flush polling on quit + ref-managed timeout cleanup across `GameScreen`, `Lobby`, `History`, `FeedbackAdminDialog`, and `Settings`; `P4-08` batched `setAliases` (+ Vitest) and debounced local paused-game IDB writes (`350ms`) with immediate flush on lifecycle transitions, `visibilitychange` (hidden), and `pagehide`; `P4-09` `useId()` `TableEditor` gradient and single consolidated host `<TableDialog>`.
 - Verification: zero real comments in changed code/tests, `npm run typecheck` (4/4 workspaces clean), `npm test` (121 engine + 43 room + 84 web + 7 worker = 255 Vitest tests), `npm run build` (39 precache entries, `version.json` excluded, `hexxen-art`/`hexxen-icons` present, zero warnings), `npx wrangler deploy --dry-run` (75.60 KiB / 18.78 KiB gzip), and all 10 Playwright E2E suites green (`CHROMIUM_PATH=/usr/bin/google-chrome`).
 
+## Review Wave 4 (23 Dec 2026)
+
+- `P1-22` (`apps/worker/src/helpers.ts`, `apps/worker/src/index.ts`, `apps/worker/test/worker.test.ts`): unbiased rejection-sampling `randomCode()` for room and recovery codes with unit tests.
+- `P5-01` (`.github/workflows/ci.yml`): GitHub Actions CI running `npm ci`, `npm run lint`, `npm run typecheck`, `npm test`, `npm run build:vite`, `npx wrangler deploy --dry-run`, plus Chromium E2E job uploading failure screenshots.
+- `P5-02` (`scripts/check-conventions.mjs`, `package.json`): `npm run lint` enforcing zero comments across `apps/`, `packages/`, `tests/`, and `scripts/`, NL/EN i18n key parity, `@hexxen/engine` purity, and Dutch-leak checks.
+- `P5-03` (`tests/e2e/english-smoke.mjs`): English (`en-GB`) end-to-end smoke test covering setup, Location, turns, popup draining, History detail, and English ASCII WhatsApp export.
+- `P5-05` (`tests/e2e/helpers.mjs`): capped Wrangler dev log buffer at 200 chunks, replaced fixed `waitForTimeout(80)` in `maybeConfirmKeepLowest` with `confirmBtn.waitFor`, and added `saveFailureScreenshot`.
+- `P5-06` (`package.json`, `apps/web/package.json`, `package-lock.json`): added `build:vite` to avoid double `tsc` in E2E/CI and aligned `"@hexxen/room": "*"` (synced lockfile cleanly so `npm ci` passes).
+- `P5-08` (`README.md`, `tests/e2e/README.md`, `handoff.md`): refreshed repo docs, E2E suite list (11 suites), and top status header.
+- Lightweight `tests/e2e/run.mjs` upgrade (skipped `P5-04`/`P5-07` rewrite/renames): runs all 11 suites without aborting on first failure, prints timed PASS/FAIL summary, sets `E2E_ARTIFACTS_DIR`, and builds via `build:vite`.
+- Verification: `npm run lint` PASS, `npm run typecheck` (4/4 workspaces clean), `npm test` (121 engine + 43 room + 84 web + 9 worker = 257 Vitest tests), `npm run build` (39 precache entries, 6233.69 KiB, zero warnings), `npx wrangler deploy --dry-run` (75.69 KiB / 18.85 KiB gzip), and all 11 Playwright E2E suites green (`CHROMIUM_PATH=/usr/bin/google-chrome`).
+
 ## Next step
 
-Proceeding to **Review Wave 4** (CI guardrails, Worker tests/`randomCode`, English E2E, sleep/log cleanup, lightweight `run.mjs` upgrade, doc refresh).
+- **Action needed from Bjorn:**
+  1. Set `FEEDBACK_ADMIN_KEY` in Cloudflare Worker secrets so the fail-closed Feedback Inbox works in production (`P1-01`).
+  2. Decide `P2-01` (`T7` crooked-die wording contradiction between `docs/rules-engine.md` and `apps/web/src/content/rules.ts`).
+- When Bjorn approves next features: begin **Forward Advisory Stage 1** (Screen Wake Lock, WebAudio compressor + 8-sound preview board, haptic diagnostic, 18–20 Hz interpolated `throwFrame` streaming) in `docs/roadmap.md`.

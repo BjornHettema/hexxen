@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
+    "build:vite": "vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
@@ -22,7 +23,7 @@
   },
   "dependencies": {
     "@hexxen/engine": "*",
-    "@hexxen/room": "^0.0.0",
+    "@hexxen/room": "*",
     "@react-three/fiber": "^9.8.2",
     "@react-three/rapier": "^2.2.0",
     "idb-keyval": "^6.3.0",

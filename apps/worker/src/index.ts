@@ -18,6 +18,7 @@ import {
   consumeRateToken,
   createRateBucket,
   hydrateRoomFromStorage,
+  randomCode,
   splitRoomForStorage,
   type RateBucket,
 } from './helpers.ts';
@@ -88,16 +89,8 @@ async function loadBuildId(requestUrl: string, env: Env): Promise<string | undef
   }
 }
 
-function randomCode(): string {
-  const bytes = new Uint8Array(4);
-  crypto.getRandomValues(bytes);
-  return [...bytes].map((b) => CODE_ALPHABET[b % CODE_ALPHABET.length]).join('');
-}
-
 function randomRecoveryCode(): string {
-  const bytes = new Uint8Array(4);
-  crypto.getRandomValues(bytes);
-  const suffix = [...bytes].map((b) => RECOVERY_ALPHABET[b % RECOVERY_ALPHABET.length]).join('');
+  const suffix = randomCode(RECOVERY_ALPHABET, 4);
   return `HEX-${suffix}`;
 }
 
@@ -274,7 +267,7 @@ export default {
 
     if (url.pathname === '/api/rooms' && request.method === 'POST') {
       for (let attempt = 0; attempt < 8; attempt++) {
-        const code = randomCode();
+        const code = randomCode(CODE_ALPHABET, 4);
         if (await env.ROOMS.getByName(code).init(code)) return Response.json({ code });
       }
       return Response.json({ error: 'No free room code' }, { status: 503 });

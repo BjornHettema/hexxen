@@ -6,6 +6,7 @@ import {
   consumeRateToken,
   createRateBucket,
   hydrateRoomFromStorage,
+  randomCode,
   splitRoomForStorage,
 } from '../src/helpers.ts';
 import { generateVapidConfig, getVapidConfig, resetVapidCache, type KvStore } from '../src/push.ts';
@@ -147,6 +148,24 @@ describe('getVapidConfig caching', () => {
     expect(kvA).toBe(kvB);
     expect(kv.get).toHaveBeenCalledTimes(1);
     resetVapidCache();
+  });
+});
+
+describe('randomCode', () => {
+  it('uses rejection sampling so values >= floor(256/alphabet.length)*alphabet.length are skipped', () => {
+    const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+    const queue = [240, 241, 255, 0, 23, 24, 25];
+    let i = 0;
+    const code = randomCode(alphabet, 4, () => queue[i++]!);
+    expect(code).toBe('AZAB');
+    expect(i).toBe(7);
+  });
+
+  it('produces valid 4-character codes using Web Crypto by default', () => {
+    const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+    const code = randomCode(alphabet, 4);
+    expect(code).toHaveLength(4);
+    for (const ch of code) expect(alphabet.includes(ch)).toBe(true);
   });
 });
 

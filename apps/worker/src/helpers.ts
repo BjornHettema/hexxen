@@ -135,3 +135,22 @@ export function buildPushPayload(
   return null;
 }
 
+export function randomCode(
+  alphabet: string,
+  length = 4,
+  nextByte: () => number = () => {
+    const arr = new Uint8Array(1);
+    crypto.getRandomValues(arr);
+    return arr[0]!;
+  },
+): string {
+  const size = alphabet.length;
+  const limit = Math.floor(256 / size) * size;
+  let out = '';
+  while (out.length < length) {
+    const b = nextByte();
+    if (b < limit) out += alphabet[b % size];
+  }
+  return out;
+}
+

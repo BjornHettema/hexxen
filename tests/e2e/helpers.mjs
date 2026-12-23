@@ -52,6 +52,11 @@ export async function startWrangler(url = BASE_URL) {
   const persistDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hexxen-e2e-'));
   const wranglerBin = path.join(REPO_ROOT, 'node_modules', 'wrangler', 'bin', 'wrangler.js');
   const logs = [];
+  const MAX_LOG_CHUNKS = 200;
+  const pushLog = (chunk) => {
+    logs.push(chunk.toString());
+    if (logs.length > MAX_LOG_CHUNKS) logs.shift();
+  };
   const child = spawn(
     process.execPath,
     [wranglerBin, 'dev', '--port', port, '--ip', host, '--persist-to', persistDir, '--var', `FEEDBACK_ADMIN_KEY:${E2E_ADMIN_KEY}`],
@@ -61,8 +66,8 @@ export async function startWrangler(url = BASE_URL) {
       windowsHide: true,
     },
   );
-  child.stdout.on('data', (chunk) => logs.push(chunk.toString()));
-  child.stderr.on('data', (chunk) => logs.push(chunk.toString()));
+  child.stdout.on('data', pushLog);
+  child.stderr.on('data', pushLog);
 
   let exited = false;
   let exitCode = null;
@@ -185,12 +190,23 @@ export async function dismissBig(page, buttonPattern, headingPattern) {
 }
 
 export async function maybeConfirmKeepLowest(page) {
-  await page.waitForTimeout(80);
   const confirmBtn = page.locator('.confirm-sheet button', { hasText: 'Beurt toch beëindigen' });
-  const visible = await confirmBtn.isVisible().catch(() => false);
+  const visible = await confirmBtn
+    .waitFor({ state: 'visible', timeout: 250 })
+    .then(() => true)
+    .catch(() => false);
   if (visible) {
     await confirmBtn.click();
     return true;
   }
   return false;
+}
+
+export async function saveFailureScreenshot(page, label) {
+  const dir = process.env.E2E_ARTIFACTS_DIR ?? path.join(REPO_ROOT, 'tests', 'e2e', 'artifacts');
+  fs.mkdirSync(dir, { recursive: true });
+  const safe = label.replace(/[^a-z0-9_-]/gi, '-').toLowerCase();
+  const outPath = path.join(dir, `${safe}-${Date.now()}.png`);
+  await page.screenshot({ path: outPath, fullPage: true }).catch(() => {});
+  return outPath;
 }

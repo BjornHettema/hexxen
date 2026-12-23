@@ -8,3 +8,4 @@ coverage/
 !.env.example
 .DS_Store
 *.log
+tests/e2e/artifacts/

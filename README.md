@@ -1,10 +1,10 @@
-# Hexxen 🎲🧙
+# Hexxen
 
 A local, cosy but dangerous variant of Mexxen, now on your phone.
 
-Forgot the dice at the bar? Throw realistic 3D dice on a shared virtual tavern table, everyone from their own phone and their own seat. Brought real dice? Tracker mode keeps scores, sips, the Witch and all the stats.
+Forgot the dice at the bar? Throw realistic 3D dice on a shared virtual tavern table, everyone from their own phone and their own seat. Brought real dice? Tracker mode is planned on the roadmap.
 
-> Status: under construction. See [`docs/plan.md`](docs/plan.md).
+Live app: https://hexxen.bjornhettema.workers.dev (auto-deployed from `main` via Cloudflare Workers Builds).
 
 ## Rules
 
@@ -13,11 +13,14 @@ Forgot the dice at the bar? Throw realistic 3D dice on a shared virtual tavern t
 
 ## Structure
 
-```
-packages/engine   game rules in pure TypeScript (with tests)
-apps/web          PWA with 3D table
-apps/rooms        Cloudflare Worker for multi-device rooms (coming in M5)
-docs/             rules, plan, decisions
+```text
+packages/engine   game rules in pure TypeScript (with Vitest tests)
+packages/room     shared multiplayer protocol & RoomCore (with Vitest tests)
+apps/worker       Cloudflare Worker + Durable Object Room + KV (with Vitest tests)
+apps/web          React + Vite + R3F + Rapier PWA (NL/EN, with Vitest tests)
+scripts/          automated convention checks (lint)
+tests/e2e/        Playwright end-to-end suites against wrangler dev
+docs/             rules, roadmap, templates
 ```
 
 ## Development
@@ -25,10 +28,12 @@ docs/             rules, plan, decisions
 ```bash
 nvm use            # Node 22
 npm install
-npm test           # all tests
-npm run typecheck
-npm run dev        # app locally
-npm run build      # production build in apps/web/dist
+npm run lint       # zero-comment, i18n parity, engine purity, Dutch-leak checks
+npm run typecheck  # strict TypeScript across all workspaces
+npm test           # Vitest across engine, room, web, and worker
+npm run build      # typecheck + production build in apps/web/dist
+npm run test:e2e   # Playwright E2E suite (set CHROMIUM_PATH to use system Chrome)
+npm run dev        # local Vite dev server
 ```
 
 Play responsibly. Water is fine too.

@@ -11,9 +11,11 @@
     "node": ">=22"
   },
   "scripts": {
+    "lint": "node scripts/check-conventions.mjs",
     "test": "npm run test --workspaces --if-present",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "build": "npm run build -w @hexxen/web",
+    "build:vite": "npm run build:vite -w @hexxen/web",
     "dev": "npm run dev -w @hexxen/web",
     "test:e2e": "node tests/e2e/run.mjs"
   },
