@@ -1,4 +1,4 @@
-import { EngineError, apply, replay, type Action, type DieFace, type GameEvent, type GameState } from '@hexxen/engine';
+import { EngineError, apply, nextRoundStarter, replay, type Action, type DieFace, type GameEvent, type GameState } from '@hexxen/engine';
 import {
   MAX_PLAYERS,
   ROOM_PROTOCOL_VERSION,
@@ -529,10 +529,10 @@ export class RoomCore {
 
     if (actionType === 'startRound') {
       if (this.engine.round) return fail('WRONG_PHASE', 'A round is already running');
-      const starter = this.engine.lastRoundFinalPlayer;
+      const desired = seatOrderOf(this.data.table, this.engine.seatOrder);
+      const starter = nextRoundStarter(this.engine, desired);
       const starterOwner = starter ? this.data.players.find((p) => p.id === starter && !p.left)?.ownerId : undefined;
       if (!isHost && starterOwner !== clientId) return fail('NOT_YOUR_TURN', 'The next starter starts the round');
-      const desired = seatOrderOf(this.data.table, this.engine.seatOrder);
       const actions: Action[] = [];
       if (desired.join('|') !== this.engine.seatOrder.join('|')) actions.push({ type: 'setSeatOrder', seatOrder: desired });
       actions.push({ type: 'startRound' });

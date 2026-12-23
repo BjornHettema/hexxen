@@ -160,7 +160,7 @@ class Ctx {
     } else if (this.s.completedRounds === 0 || this.s.lastRoundFinalPlayer === null) {
       throw new EngineError('STARTER_REQUIRED', 'Round 1: provide a (random) starter');
     } else {
-      starter = this.nextStarter(participants, this.s.lastRoundFinalPlayer);
+      starter = pickNextStarter(this.s.seatOrder, participants, this.s.lastRoundFinalPlayer);
     }
 
     const at = participants.indexOf(starter);
@@ -169,17 +169,6 @@ class Ctx {
     this.s.round = { number, order, results: [], skipped: [], turn: newTurn(order[0]!) };
     this.events.push({ type: 'roundStarted', round: number, order: [...order] });
     this.events.push({ type: 'turnStarted', round: number, playerId: order[0]! });
-  }
-
-  private nextStarter(participants: PlayerId[], last: PlayerId): PlayerId {
-    if (participants.includes(last)) return last;
-    const seats = this.s.seatOrder;
-    const from = seats.indexOf(last);
-    for (let i = 1; i <= seats.length; i++) {
-      const id = seats[(from + i) % seats.length]!;
-      if (participants.includes(id)) return id;
-    }
-    return participants[0]!;
   }
 
   throwDice(dice: Dice, heldValue?: number): void {
@@ -220,22 +209,27 @@ class Ctx {
       throwNumber: turn.validThrows,
     });
 
+    const present = this.presentInRound(round);
     if (score === 32) {
       this.events.push({ type: 'freeThrow', round: round.number, playerId: thrower });
     } else if (score === 31) {
-      const others = round.order.filter((id) => id !== thrower);
+      const others = present.filter((id) => id !== thrower);
       this.drink(others, 'everyoneElse', thrower);
     } else if (score === 11) {
       const previous = this.s.witch?.playerId ?? null;
       if (previous !== thrower) this.s.witch = { playerId: thrower, appointedInRound: round.number };
       this.events.push({ type: 'witchAppointed', round: round.number, playerId: thrower, previous });
-      this.drink(round.order, 'witchToast', thrower);
+      this.drink(present, 'witchToast', thrower);
     } else if (isDouble(score)) {
       const witch = this.s.witch?.playerId;
-      if (witch !== undefined && round.order.includes(witch)) this.drink([witch], 'witchDouble', thrower);
+      if (witch !== undefined && present.includes(witch)) this.drink([witch], 'witchDouble', thrower);
     }
 
     if (turn.countedThrows >= MAX_COUNTED_THROWS) this.endTurn('maxThrows', false);
+  }
+
+  private presentInRound(round: RoundState): PlayerId[] {
+    return round.order.filter((id) => this.player(id).status !== 'absent');
   }
 
   invalidThrow(): void {
@@ -322,7 +316,10 @@ class Ctx {
       return;
     }
 
-    const lowest = lowestScorers(new Map(round.results.map((r) => [r.playerId, r.score])));
+    const lowest =
+      round.results.length >= 2
+        ? lowestScorers(new Map(round.results.map((r) => [r.playerId, r.score])))
+        : [];
     this.drink(lowest, 'lowest', null);
     this.events.push({
       type: 'roundEnded',
@@ -387,6 +384,29 @@ function newTurn(playerId: PlayerId): TurnState {
 
 function clone<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T;
+}
+
+function pickNextStarter(seats: readonly PlayerId[], participants: readonly PlayerId[], last: PlayerId): PlayerId {
+  if (participants.includes(last)) return last;
+  const from = seats.indexOf(last);
+  if (from === -1) return participants[0]!;
+  for (let i = 1; i <= seats.length; i++) {
+    const id = seats[(from + i) % seats.length]!;
+    if (participants.includes(id)) return id;
+  }
+  return participants[0]!;
+}
+
+export function nextRoundStarter(state: GameState, seatOrder?: readonly PlayerId[]): PlayerId | null {
+  if (state.round) return null;
+  const seats = seatOrder ?? state.seatOrder;
+  const participants = seats.filter((id) => {
+    const p = state.players[id];
+    return !!p && (p.status === 'active' || p.status === 'joining');
+  });
+  if (participants.length === 0) return null;
+  if (state.lastRoundFinalPlayer === null) return participants[0]!;
+  return pickNextStarter(seats, participants, state.lastRoundFinalPlayer);
 }
 
 function clamp(n: number, min: number, max: number): number {

@@ -182,7 +182,7 @@ export function TutorialScreen() {
   };
 
   const toggleDie = (i: 0 | 1) => {
-    if (phase !== 'settled' || stepIndex !== 0) return;
+    if (phase !== 'settled' || stepIndex !== 0 || i !== 1) return;
     setSelected((cur) => {
       const next: [boolean, boolean] = [cur[0], cur[1]];
       next[i] = !next[i];

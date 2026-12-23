@@ -619,4 +619,24 @@ describe('turn action sanitization and storage caps', () => {
     const res = core.handle(HOST, { t: 'action', action: { type: 'throw', dice: [5, 4] } });
     expect(res.error?.code).toBe('ENGINE');
   });
+
+  it('R8: authorizes the next active clockwise starter to startRound when lastRoundFinalPlayer quit', () => {
+    const core = room();
+    core.handle(null, { t: 'hello', clientId: CAS, profile: profile('Cas', '#5bb37a') });
+    core.handle(HOST, {
+      t: 'setTable',
+      table: { shape: 'round', diameter: 100, length: 160, width: 90, direction: 'cw', seats: { [HOST]: 0, [BAS]: 0.33, [CAS]: 0.66 } },
+    });
+    core.handle(HOST, { t: 'start' });
+    core.handle(HOST, { t: 'skip' });
+    core.handle(HOST, { t: 'skip' });
+    core.handle(HOST, { t: 'skip' });
+    expect(core.game.lastRoundFinalPlayer).toBe(CAS);
+    core.handle(CAS, { t: 'quit' });
+    const denied = core.handle(BAS, { t: 'action', action: { type: 'startRound' } });
+    expect(denied.error?.code).toBe('NOT_YOUR_TURN');
+    const ok = core.handle(HOST, { t: 'action', action: { type: 'startRound' } });
+    expect(ok.changed).toBe(true);
+    expect(core.game.round?.order[0]).toBe(HOST);
+  });
 });

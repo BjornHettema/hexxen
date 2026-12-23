@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { del as idbDel, get as idbGet, set as idbSet } from 'idb-keyval';
-import { EngineError, apply, type Action, type GameEvent, type GameState } from '@hexxen/engine';
+import { EngineError, apply, nextRoundStarter, type Action, type GameEvent, type GameState } from '@hexxen/engine';
 import {
   ROOM_PROTOCOL_VERSION,
   seatOrderOf,
@@ -305,22 +305,26 @@ export const useOnline = create<OnlineStore>((set, get) => {
   };
 
   const checkMissedOnWelcome = (code: string, totalEvents: number, prevCount: number) => {
+    const isHidden = typeof document !== 'undefined' && document.visibilityState !== 'visible';
     if (get().lastEvents.length > 0) {
+      if (isHidden) return;
       if (seenLoadedFor === code) persistedSeenCount = totalEvents;
       void idbSet(`seenEvents:${code}`, totalEvents);
       return;
     }
     if (seenLoadedFor === code && persistedSeenCount > 0 && totalEvents > persistedSeenCount) {
       const missed = get().events.slice(persistedSeenCount);
-      persistedSeenCount = totalEvents;
       if (missed.length > 0) set({ missedEvents: [...get().missedEvents, ...missed] });
-      void idbSet(`seenEvents:${code}`, totalEvents);
+      if (!isHidden) {
+        persistedSeenCount = totalEvents;
+        void idbSet(`seenEvents:${code}`, totalEvents);
+      }
       return;
     }
     if (prevCount > 0 && totalEvents > prevCount) {
       const missed = get().events.slice(prevCount);
       if (missed.length > 0) set({ missedEvents: [...get().missedEvents, ...missed] });
-      void idbSet(`seenEvents:${code}`, totalEvents);
+      if (!isHidden) void idbSet(`seenEvents:${code}`, totalEvents);
       return;
     }
     if (seenLoadedFor !== code) {
@@ -332,8 +336,10 @@ export const useOnline = create<OnlineStore>((set, get) => {
           const missed = get().events.slice(stored);
           if (missed.length > 0) set({ missedEvents: [...get().missedEvents, ...missed] });
         }
-        persistedSeenCount = latestTotal;
-        void idbSet(`seenEvents:${code}`, latestTotal);
+        if (!isHidden) {
+          persistedSeenCount = latestTotal;
+          void idbSet(`seenEvents:${code}`, latestTotal);
+        }
       });
     }
   };
@@ -628,6 +634,10 @@ export const useOnline = create<OnlineStore>((set, get) => {
       const batch: Action[] = [];
       if (action.type === 'startRound') {
         const desired = seatOrderOf(snapshot.table, state.seatOrder);
+        const isHost = snapshot.hostId === clientId;
+        const starter = nextRoundStarter(state, desired);
+        const starterOwner = starter ? snapshot.players.find((p) => p.id === starter && !p.left)?.ownerId : undefined;
+        if (!isHost && starterOwner !== clientId) return null;
         if (!sameValue(desired, state.seatOrder)) batch.push({ type: 'setSeatOrder', seatOrder: desired });
       }
       batch.push(action);
@@ -664,7 +674,11 @@ export const useOnline = create<OnlineStore>((set, get) => {
     },
 
     poke() {
-      const cur = get().state?.round?.turn.playerId ?? get().state?.lastRoundFinalPlayer;
+      const st = get().state;
+      const snap = get().snapshot;
+      const cur =
+        st?.round?.turn.playerId ??
+        (st && snap ? nextRoundStarter(st, seatOrderOf(snap.table, st.seatOrder)) : null);
       if (!cur) return;
       rawSend({ t: 'poke' });
     },

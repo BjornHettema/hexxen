@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { rankValue, scoreOf, sipsByPlayer, type Action, type DieFace, type GameEvent, type GameState } from '@hexxen/engine';
+import { nextRoundStarter, rankValue, scoreOf, sipsByPlayer, type Action, type DieFace, type GameEvent, type GameState } from '@hexxen/engine';
 import { useApp } from '../store/app.ts';
 import { PLAYER_COLORS, useData } from '../store/data.ts';
 import { useT } from '../i18n/index.ts';
@@ -133,11 +133,12 @@ export function GameScreen({ src }: { src: GameSource }) {
   currentRef.current = current;
   const ownTurn = !!current && src.controls(current) && OWN_PHASES.has(phase);
   const meSeated = !!src.me && !!state?.players[src.me] && state.players[src.me]!.status !== 'absent';
+  const nextStarter = state ? (nextRoundStarter(state) ?? state.lastRoundFinalPlayer) : null;
   const viewerId = src.online
     ? ((phase === 'turnDone' ? lastTurn?.playerId : ownTurn ? current : meSeated ? src.me : current) ?? state?.seatOrder[0] ?? '')
-    : ((phase === 'turnDone' ? lastTurn?.playerId : phase === 'roundDone' ? state?.lastRoundFinalPlayer : current) ??
+    : ((phase === 'turnDone' ? lastTurn?.playerId : phase === 'roundDone' ? nextStarter : current) ??
       current ??
-      state?.lastRoundFinalPlayer ??
+      nextStarter ??
       state?.seatOrder[0] ??
       '');
   const viewer = players[viewerId];
@@ -526,7 +527,7 @@ export function GameScreen({ src }: { src: GameSource }) {
   }, [phase, showingBig]);
 
   const startNextRound = () => {
-    const holderId = state?.lastRoundFinalPlayer ?? null;
+    const holderId = nextStarter;
     const ev = dispatch({ type: 'startRound' });
     if (!ev) return;
     firstTurn.current = false;
@@ -748,9 +749,9 @@ export function GameScreen({ src }: { src: GameSource }) {
           </>
         )}
 
-        {phase === 'settled' && values && (
+        {phase === 'settled' && values && myScore !== null && (
           <>
-            {scoreOf(values[0], values[1]) === 21 && (
+            {myScore === 21 && (
               <img
                 className="plaque-badge-21"
                 src="/art/plaque-07-twentyone.webp"
@@ -761,11 +762,11 @@ export function GameScreen({ src }: { src: GameSource }) {
                 decoding="async"
               />
             )}
-            <div className={`result ${scoreOf(values[0], values[1]) === 21 ? 'mex-result' : ''}`} aria-live="polite">
-              {scoreOf(values[0], values[1])}
+            <div className={`result ${myScore === 21 ? 'mex-result' : ''}`} aria-live="polite">
+              {myScore}
             </div>
             {showChips && <DiceChips values={values} look={look} selected={selected} onToggle={toggleDie} />}
-            {scoreOf(values[0], values[1]) === 32 && (
+            {myScore === 32 && (
               <p className="free-badge" role="status">
                 <TrophyRecord size={16} /> {t('game.freeThrowExplain')}
               </p>

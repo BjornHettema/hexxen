@@ -67,50 +67,126 @@ export function buildEntry(
   }
 }
 
+let loadPromise: Promise<void> | null = null;
+const pendingRemovedIds = new Set<string>();
+const pendingUpdatedPatches = new Map<string, Partial<Pick<HistoryEntry, 'location'>>>();
+const pendingAddedEntries: HistoryEntry[] = [];
+const pendingRemovedAliases = new Set<string>();
+const pendingSetAliases = new Map<string, string>();
+
+export function resetHistoryPendingForTest(): void {
+  loadPromise = null;
+  pendingRemovedIds.clear();
+  pendingUpdatedPatches.clear();
+  pendingAddedEntries.length = 0;
+  pendingRemovedAliases.clear();
+  pendingSetAliases.clear();
+}
+
 export const useHistory = create<HistoryStore>((set, get) => ({
   entries: [],
   playerAliases: {},
   loaded: false,
 
-  async load() {
-    const [entries, playerAliases] = await Promise.all([
+  load() {
+    if (loadPromise) return loadPromise;
+    loadPromise = Promise.all([
       idbGet<HistoryEntry[]>(KEY),
       idbGet<PlayerAliases>(ALIASES_KEY),
-    ]);
-    set({ entries: entries ?? [], playerAliases: playerAliases ?? {}, loaded: true });
+    ])
+      .then(([storedEntries, storedAliases]) => {
+        const hadEntryMutations =
+          pendingAddedEntries.length > 0 ||
+          pendingRemovedIds.size > 0 ||
+          pendingUpdatedPatches.size > 0;
+        const hadAliasMutations =
+          pendingSetAliases.size > 0 ||
+          pendingRemovedAliases.size > 0;
+
+        const baseEntries = Array.isArray(storedEntries) ? storedEntries : [];
+        const seen = new Set<string>();
+        const mergedEntries: HistoryEntry[] = [];
+        for (const candidate of [...pendingAddedEntries, ...baseEntries]) {
+          if (pendingRemovedIds.has(candidate.id) || seen.has(candidate.id)) continue;
+          seen.add(candidate.id);
+          const patch = pendingUpdatedPatches.get(candidate.id);
+          mergedEntries.push(patch ? { ...candidate, ...patch } : candidate);
+          if (mergedEntries.length >= MAX_ENTRIES) break;
+        }
+
+        const mergedAliases: PlayerAliases = { ...(storedAliases ?? {}) };
+        for (const removed of pendingRemovedAliases) delete mergedAliases[removed];
+        for (const [k, v] of pendingSetAliases.entries()) mergedAliases[k] = v;
+
+        pendingAddedEntries.length = 0;
+        pendingRemovedIds.clear();
+        pendingUpdatedPatches.clear();
+        pendingRemovedAliases.clear();
+        pendingSetAliases.clear();
+
+        set({ entries: mergedEntries, playerAliases: mergedAliases, loaded: true });
+        if (hadEntryMutations) void idbSet(KEY, mergedEntries);
+        if (hadAliasMutations) void idbSet(ALIASES_KEY, mergedAliases);
+      })
+      .finally(() => {
+        loadPromise = null;
+      });
+    return loadPromise;
   },
 
   add(entry) {
     if (get().entries.some((e) => e.id === entry.id)) return;
     const entries = [entry, ...get().entries].slice(0, MAX_ENTRIES);
+    if (!get().loaded) {
+      pendingRemovedIds.delete(entry.id);
+      pendingAddedEntries.unshift(entry);
+    }
     set({ entries });
-    void idbSet(KEY, entries);
+    if (get().loaded) void idbSet(KEY, entries);
   },
 
   update(id, patch) {
     const entries = get().entries.map((e) => (e.id === id ? { ...e, ...patch } : e));
+    if (!get().loaded) {
+      pendingUpdatedPatches.set(id, { ...pendingUpdatedPatches.get(id), ...patch });
+    }
     set({ entries });
-    void idbSet(KEY, entries);
+    if (get().loaded) void idbSet(KEY, entries);
   },
 
   remove(id) {
     const entries = get().entries.filter((e) => e.id !== id);
+    if (!get().loaded) {
+      pendingRemovedIds.add(id);
+      const idx = pendingAddedEntries.findIndex((e) => e.id === id);
+      if (idx >= 0) pendingAddedEntries.splice(idx, 1);
+      pendingUpdatedPatches.delete(id);
+    }
     set({ entries });
-    void idbSet(KEY, entries);
+    if (get().loaded) void idbSet(KEY, entries);
   },
 
   setAlias(sourceKey, targetKey) {
     if (!sourceKey || !targetKey || sourceKey === targetKey) return;
     const playerAliases = { ...get().playerAliases, [sourceKey]: targetKey };
+    if (!get().loaded) {
+      pendingRemovedAliases.delete(sourceKey);
+      pendingSetAliases.set(sourceKey, targetKey);
+    }
     set({ playerAliases });
-    void idbSet(ALIASES_KEY, playerAliases);
+    if (get().loaded) void idbSet(ALIASES_KEY, playerAliases);
   },
 
   removeAlias(sourceKey) {
-    if (!(sourceKey in get().playerAliases)) return;
+    const hadLoaded = sourceKey in get().playerAliases;
+    if (!hadLoaded && get().loaded) return;
     const playerAliases = { ...get().playerAliases };
     delete playerAliases[sourceKey];
+    if (!get().loaded) {
+      pendingSetAliases.delete(sourceKey);
+      pendingRemovedAliases.add(sourceKey);
+    }
     set({ playerAliases });
-    void idbSet(ALIASES_KEY, playerAliases);
+    if (get().loaded) void idbSet(ALIASES_KEY, playerAliases);
   },
 }));

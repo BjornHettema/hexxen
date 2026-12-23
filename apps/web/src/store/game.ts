@@ -10,6 +10,7 @@ import { buildEntry, useHistory } from './history.ts';
 export const MAX_PAUSED_GAMES = 5;
 const PAUSED_KEY = 'pausedGames';
 const LEGACY_KEY = 'currentGame';
+const UNDOABLE = new Set<Action['type']>(['throw', 'invalidThrow', 'cockedThrow', 'stop', 'skipTurn', 'startRound']);
 
 interface GameStore {
   record: GameRecord | null;
@@ -131,11 +132,15 @@ export const useGame = create<GameStore>((set, get) => ({
   undo() {
     const { record } = get();
     if (!record) return;
-    const setupLength = record.profileIds.length + 2;
-    if (record.actions.length <= setupLength) return;
-    const actions = record.actions.slice(0, -1);
-    const { state, events } = replay(actions);
-    const next: GameRecord = { ...record, updatedAt: Date.now(), actions };
+    const actions = record.actions;
+    const last = actions[actions.length - 1];
+    const firstStart = actions.findIndex((a) => a.type === 'startRound');
+    if (!last || firstStart < 0 || !UNDOABLE.has(last.type) || actions.length - 1 <= firstStart) return;
+    let cut = actions.length - 1;
+    if (last.type === 'startRound' && actions[cut - 1]?.type === 'setSeatOrder') cut -= 1;
+    const nextActions = actions.slice(0, cut);
+    const { state, events } = replay(nextActions);
+    const next: GameRecord = { ...record, updatedAt: Date.now(), actions: nextActions };
     const pausedGames = upsertPaused(get().pausedGames, next);
     set({ record: next, pausedGames, state, events, lastEvents: [], seq: get().seq + 1 });
     persistPaused(pausedGames);

@@ -1,12 +1,32 @@
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Action } from '@hexxen/engine';
-import { buildEntry } from '../src/store/history.ts';
+
+const mockDb = new Map<string, unknown>();
+const deferredResolvers: Array<() => void> = [];
+
+vi.mock('idb-keyval', () => ({
+  get: vi.fn((key: string) => new Promise((resolve) => {
+    deferredResolvers.push(() => resolve(mockDb.get(key)));
+  })),
+  set: vi.fn(async (key: string, value: unknown) => {
+    mockDb.set(key, value);
+  }),
+}));
+
+import { buildEntry, resetHistoryPendingForTest, useHistory } from '../src/store/history.ts';
 
 const players = [
   { id: 'a', name: 'Anna', color: '#e05a47' },
   { id: 'b', name: 'Bas', color: '#4fa3e0' },
   { id: 'c', name: 'Cas', color: '#6cc07a' },
 ];
+
+beforeEach(() => {
+  mockDb.clear();
+  deferredResolvers.length = 0;
+  resetHistoryPendingForTest();
+  useHistory.setState({ entries: [], playerAliases: {}, loaded: false });
+});
 
 describe('buildEntry', () => {
   it('keeps a player who left the game in the results', () => {
@@ -24,5 +44,45 @@ describe('buildEntry', () => {
     ];
     const entry = buildEntry('g1', 'online', 0, players, actions);
     expect(entry?.players.map((p) => p.id).sort()).toEqual(['a', 'b', 'c']);
+  });
+});
+
+describe('useHistory startup load race', () => {
+  it('merges pre-load add, update, remove, and setAlias mutations when load resolves', async () => {
+    const baseActions: Action[] = [
+      { type: 'addPlayer', id: 'a', name: 'Anna' },
+      { type: 'addPlayer', id: 'b', name: 'Bas' },
+      { type: 'setSeatOrder', seatOrder: ['a', 'b'] },
+      { type: 'startRound', starterId: 'a' },
+      { type: 'throw', dice: [4, 2] },
+      { type: 'stop' },
+    ];
+    const existingKeep = buildEntry('old-keep', 'local', 1, players.slice(0, 2), baseActions, 'Old Pub')!;
+    const existingDel = buildEntry('old-del', 'local', 2, players.slice(0, 2), baseActions)!;
+    const earlyAdd = buildEntry('new-early', 'local', 3, players.slice(0, 2), baseActions, 'Bar Now')!;
+    mockDb.set('history', [existingKeep, existingDel]);
+    mockDb.set('playerAliases', { oldA: 'canonA' });
+
+    const p1 = useHistory.getState().load();
+    const p2 = useHistory.getState().load();
+    expect(p1).toBe(p2);
+
+    useHistory.getState().add(earlyAdd);
+    useHistory.getState().update('old-keep', { location: 'Updated Pub' });
+    useHistory.getState().remove('old-del');
+    useHistory.getState().setAlias('aliasX', 'canonX');
+
+    while (deferredResolvers.length > 0) {
+      deferredResolvers.shift()?.();
+    }
+    await p1;
+
+    const st = useHistory.getState();
+    expect(st.loaded).toBe(true);
+    expect(st.entries.map((e) => e.id)).toEqual(['new-early', 'old-keep']);
+    expect(st.entries.find((e) => e.id === 'old-keep')?.location).toBe('Updated Pub');
+    expect(st.playerAliases).toEqual({ oldA: 'canonA', aliasX: 'canonX' });
+    expect((mockDb.get('history') as { id: string }[]).map((e) => e.id)).toEqual(['new-early', 'old-keep']);
+    expect(mockDb.get('playerAliases')).toEqual({ oldA: 'canonA', aliasX: 'canonX' });
   });
 });

@@ -29,7 +29,7 @@ We use the codes (S1, T2, D3 ...) in code comments and tests.
 
 ## Sips
 
-- **D1** **Lowest score** at the end of the round: 1 sip. Tie: all lowest players drink.
+- **D1** **Lowest score** at the end of the round: 1 sip. Tie: all lowest players drink. If fewer than 2 players finished the round with a score (because everyone else was skipped or quit), nobody drinks for lowest score.
 - **D2** **Cowardice:** stopping before completing 2 throws on anything other than 21 = 1 sip (leading `32`s do not count toward the 2-throw minimum, so `[32, stop]`, `[32, 32, stop]`, and `[32, X, stop]` with `X !== 21` are all cowardice; `[41, 32, stop]` stays free). If it also turns out to be the lowest score: 2 in total (cowardice + the normal lowest-score sip), not 3.
 - **D3** **31** (on any valid throw, including intermediate throws): all other active players drink 1 sip.
 - **D4** **11 = Witch** (on any valid throw):
@@ -56,8 +56,8 @@ We use the codes (S1, T2, D3 ...) in code comments and tests.
 - **R6** **Joining:** a new player joins from the next round, at the place of their dot.
 - **R7** **Leaving:** signing off takes effect from the next round; someone who signs off in the middle of a round still plays out that round.
 - **R8** If the last player of the previous round is no longer playing, the next player in seating order starts.
-- **R9** **Skip turn** (host, when a phone drops out): that player gets no score this round and does not count toward the lowest score. If everyone is skipped, nobody drinks.
-- **R10** **Quit playing** (by yourself, or kicked by the host): gone immediately, also from following rounds. During your own turn, that turn is skipped; not yet had your turn = no turn this round; already had it = your score still counts. A departing Witch gets the fair-play check (H3).
+- **R9** **Skip turn** (host, when a phone drops out): that player gets no score this round and does not count toward the lowest score. If fewer than 2 players finish with a score, nobody drinks for lowest score.
+- **R10** **Quit playing** (by yourself, or kicked by the host): gone immediately, also from following rounds. During your own turn, that turn is skipped; not yet had your turn = no turn this round; already had it = your score still counts for lowest score (**D1**), but you do not receive mid-round drinks (**D3** 31, **D4** Witch toast, **D5** Witch double). A departing Witch gets the fair-play check (H3).
 
 ## Open questions
 

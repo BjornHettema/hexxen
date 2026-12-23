@@ -4,12 +4,13 @@ import {
   CODE_PATTERN,
   ROOM_PROTOCOL_VERSION,
   RoomCore,
+  seatOrderOf,
   type PushSubData,
   type RoomData,
   type RoomInfo,
   type ServerMessage,
 } from '@hexxen/room';
-import type { GameEvent } from '@hexxen/engine';
+import { nextRoundStarter, type GameEvent } from '@hexxen/engine';
 import { getVapidConfig, isValidPushSub, sendWebPush, type PushPayload } from './push.ts';
 import { checkAdminKey, hydrateRoomFromStorage, splitRoomForStorage } from './helpers.ts';
 
@@ -438,7 +439,9 @@ export class Room extends DurableObject<Env> {
       const poker = this.core.data.players.find((p) => p.id === attachment.clientId && !p.left);
       if (!poker) return;
       const round = this.core.game.round;
-      const targetId = round ? round.turn.playerId : this.core.game.lastRoundFinalPlayer;
+      const targetId = round
+        ? round.turn.playerId
+        : nextRoundStarter(this.core.game, seatOrderOf(this.core.data.table, this.core.game.seatOrder));
       if (!targetId) return;
       const target = this.core.data.players.find((p) => p.id === targetId && !p.left);
       if (!target || target.ownerId === attachment.clientId) return;

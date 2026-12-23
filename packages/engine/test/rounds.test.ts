@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { apply, replay, type Action } from '../src/index.ts';
+import { apply, nextRoundStarter, replay, type Action } from '../src/index.ts';
 import { errorCode, fullRound, leave, ofType, players, rejoin, scoreTurn, start, stop, t } from './helpers.ts';
 
 const ABCD = players('A', 'B', 'C', 'D');
@@ -135,6 +135,16 @@ describe('R8: last player gone → next one starts', () => {
   it('C was last and leaves → A starts', () => {
     const { state } = replay([...players('A', 'B', 'C'), start('A'), ...fullRound([6, 5], [6, 4], [6, 3]), leave('C'), start()]);
     expect(state.round?.order).toEqual(['A', 'B']);
+  });
+
+  it('R8: nextRoundStarter advances clockwise when lastRoundFinalPlayer left', () => {
+    const { state } = replay([...players('A', 'B', 'C'), start('A'), ...fullRound([6, 5], [6, 4], [6, 3])]);
+    expect(nextRoundStarter(state)).toBe('C');
+    const afterLeave = replay([...players('A', 'B', 'C'), start('A'), ...fullRound([6, 5], [6, 4], [6, 3]), leave('C')]).state;
+    expect(nextRoundStarter(afterLeave)).toBe('A');
+    expect(nextRoundStarter(afterLeave, ['C', 'B', 'A'])).toBe('B');
+    const during = replay([...players('A', 'B'), start('A')]).state;
+    expect(nextRoundStarter(during)).toBeNull();
   });
 });
 

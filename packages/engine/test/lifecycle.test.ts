@@ -63,4 +63,33 @@ describe('R10: a player quits', () => {
     const { state } = replay([...ABC, ...fullRound([6, 5], [6, 4], [6, 3]), quit('B'), start()]);
     expect(state.round?.order).toEqual(['C', 'A']);
   });
+
+  it('R10/D3/D4/D5: players who already quit do not drink on 31, 11 toast, or witchDouble', () => {
+    const { events } = replay([
+      ...ABC,
+      t(1, 1),
+      t(5, 4),
+      { type: 'stop' },
+      quit('A'),
+      t(3, 1),
+      t(4, 4),
+      { type: 'stop' },
+      t(1, 1),
+      t(6, 5),
+      { type: 'stop' },
+    ]);
+    const drinks = ofType(events, 'drink');
+    expect(drinks.find((d) => d.reason === 'everyoneElse')?.playerIds).toEqual(['C']);
+    expect(drinks.some((d) => d.reason === 'witchDouble')).toBe(false);
+    const toasts = drinks.filter((d) => d.reason === 'witchToast');
+    expect(toasts[1]?.playerIds).toEqual(['B', 'C']);
+  });
+
+  it('D1/R9/R10: solo remaining scorer does not drink for lowest score (even on 21)', () => {
+    const { events } = replay([...players('A', 'B'), start('A'), quit('B'), t(2, 1), { type: 'stop' }]);
+    const end = ofType(events, 'roundEnded')[0];
+    expect(end?.results.map((r) => ({ id: r.playerId, score: r.score }))).toEqual([{ id: 'A', score: 21 }]);
+    expect(end?.lowest).toEqual([]);
+    expect(ofType(events, 'drink').some((d) => d.reason === 'lowest')).toBe(false);
+  });
 });

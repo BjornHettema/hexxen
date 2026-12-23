@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
-import type { Action, GameEvent, GameState } from '@hexxen/engine';
-import type { RoomPlayer, RoomSnapshot, TableLive, TableSpec, ThrowFrame } from '@hexxen/room';
+import { nextRoundStarter, type Action, type GameEvent, type GameState } from '@hexxen/engine';
+import { seatOrderOf, type RoomPlayer, type RoomSnapshot, type TableLive, type TableSpec, type ThrowFrame } from '@hexxen/room';
 import { useData } from '../store/data.ts';
 import { useGame } from '../store/game.ts';
 import { sendTableLive, sendThrowFrame, subscribeTableLive, subscribeThrowFrames, useOnline } from '../store/online.ts';
@@ -70,12 +70,15 @@ export function looksFromRoom(players: RoomPlayer[]): Record<string, PlayerLook>
   return out;
 }
 
-export function onlineCanUndo(snapshot: RoomSnapshot | null): boolean {
-  if (!snapshot || snapshot.phase !== 'playing') return false;
-  const actions = snapshot.actions;
+export function canUndoActions(actions: readonly Action[]): boolean {
   const last = actions[actions.length - 1];
   const firstStart = actions.findIndex((a) => a.type === 'startRound');
-  return !!last && UNDOABLE.has(last.type) && actions.length - 1 > firstStart;
+  return !!last && firstStart >= 0 && UNDOABLE.has(last.type) && actions.length - 1 > firstStart;
+}
+
+export function onlineCanUndo(snapshot: RoomSnapshot | null): boolean {
+  if (!snapshot || snapshot.phase !== 'playing') return false;
+  return canUndoActions(snapshot.actions);
 }
 
 export function useLocalSource(): GameSource {
@@ -96,7 +99,7 @@ export function useLocalSource(): GameSource {
     players,
     me: null,
     isHost: true,
-    canUndo: !!record && record.actions.length > record.profileIds.length + 2,
+    canUndo: !!record && canUndoActions(record.actions),
     latest: () => useGame.getState().state,
     dispatch,
     undo,
@@ -154,7 +157,7 @@ export function useOnlineSource(): GameSource {
     return map;
   }, [snapshot?.players]);
   const isHost = !!clientId && snapshot?.hostId === clientId;
-  const starter = state?.lastRoundFinalPlayer ?? null;
+  const starter = state ? nextRoundStarter(state, snapshot ? seatOrderOf(snapshot.table, state.seatOrder) : undefined) : null;
   const starterOwner = starter ? owners.get(starter) : undefined;
   const startRole = starterOwner && !starterOwner.left && starterOwner.ownerId === clientId ? 'starter' : isHost ? 'host' : 'none';
 

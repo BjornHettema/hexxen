@@ -207,6 +207,17 @@ _Last updated: 23 Dec 2026_
 - E2E harness (`tests/e2e/helpers.mjs`, `post-60-fixes.mjs`, `ui-polish.mjs`): passes `FEEDBACK_ADMIN_KEY` to `wrangler dev`, asserts `401` without auth or with `?key=`, asserts `protocol === 3` and `v0.8` stamp, and verifies `WhatsNewSheet` end-to-end.
 - Verification: `npm run typecheck`, `npm test` (111 engine + 40 room + 80 web + 4 worker = 235 Vitest tests), `npm run build` (53 precache entries), `npx wrangler deploy --dry-run` (70.38 KiB / 17.38 KiB gzip), and all 10 Playwright E2E suites green (`CHROMIUM_PATH=/usr/bin/google-chrome`).
 
+**Review Wave 2 (23 Dec 2026):**
+- `P2-02` & `P2-03` (`docs/rules-engine.md`, `packages/engine/src/game.ts`, `packages/engine/test/lifecycle.test.ts`): `presentInRound()` excludes `'absent'` players from `31`, `11` (`witchToast`), and `witchDouble` mid-round drinks while keeping completed scores for `D1`; `advance()` skips the `lowest` drink when `round.results.length < 2`.
+- `P2-05` & `P1-14` (`packages/engine/src/game.ts`, `rounds.test.ts`, `packages/room/src/core.ts`, `core.test.ts`, `apps/worker/src/index.ts`, `apps/web/src/game/source.ts`, `RoundScreen.tsx`, `GameScreen.tsx`, `store/online.ts`): exported `nextRoundStarter(state, seatOrder?)` and wired it with desired `seatOrderOf(...)` across room `startRound` authorization, between-round `poke`, `startRole`, `RoundScreen`, and `GameScreen` (`viewerId` / `holderId` fallback).
+- `P1-15` (`apps/web/src/store/online.ts`): `checkMissedOnWelcome` skips persisting `seenEvents:${code}` and advancing `persistedSeenCount` while `document.visibilityState !== 'visible'`; `dispatch()` gates optimistic `startRound` with `nextRoundStarter` + `isHost`.
+- `P4-01` & bonus `21` copy fix (`apps/web/src/tutorial/TutorialScreen.tsx`, `apps/web/src/i18n/index.ts`): locked Tutorial Step 0 die selection to index `1` (the `4` die) and updated NL/EN `tutorial.s2.body` and `tutorial.s8.body` to remove the Mexxen 2-sip claim.
+- `P4-02` (`apps/web/src/store/game.ts`, `apps/web/src/game/source.ts`): unified local undo boundary with `canUndoActions` (`firstStart = actions.findIndex(a => a.type === 'startRound')`, `UNDOABLE`, paired `setSeatOrder` pop).
+- `P4-03` (`apps/web/src/store/history.ts`, `apps/web/test/history.test.ts`): deduplicated concurrent `load()` calls and merged pre-load `add`/`update`/`remove`/`setAlias`/`removeAlias` mutations cleanly on resolution (persisting back if dirty).
+- `P4-05` (`apps/web/src/game/GameScreen.tsx`): reused `myScore` instead of 4 redundant `scoreOf(values[0], values[1])` calls (`lastToGo` left untouched).
+- `P2-01` (`content/rules.ts` / `docs/rules-source-nl.md`) left untouched (parked per Bjorn).
+- Verification: zero comments across `apps packages tests`, `npm run typecheck`, `npm test` (114 engine + 41 room + 81 web + 4 worker = 240 Vitest tests), `npm run build` (53 precache entries), `npx wrangler deploy --dry-run` (71.18 KiB / 17.56 KiB gzip), and all 10 Playwright E2E suites green (`CHROMIUM_PATH=/usr/bin/google-chrome`).
+
 ## Next step
 
-Proceeding to **Review Wave 2** (engine & sync hardening, tutorial fix, dynamic local undo, history load merge, `GameScreen` score dedup). `P2-01` (`T7` wording in `content/rules.ts`) remains parked per Bjorn.
+Proceeding to **Review Wave 3** (backend/push hardening, engine `replay()` perf & edge cases, 3D/audio/haptics/PWA optimizations, frontend polish) and **Wave 4** (CI guardrails, E2E improvements, doc refresh).

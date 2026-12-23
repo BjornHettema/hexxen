@@ -1,4 +1,4 @@
-import { sipsByPlayer, type GameEvent, type GameState } from '@hexxen/engine';
+import { nextRoundStarter, sipsByPlayer, type GameEvent, type GameState } from '@hexxen/engine';
 import { useT } from '../i18n/index.ts';
 import { CowardMark, SipsTankard } from '../components/BrassIcons.tsx';
 import type { PlayerLook } from './players.ts';
@@ -30,7 +30,7 @@ export function RoundScreen({
 }) {
   const t = useT();
   const nextNo = state.completedRounds + 1;
-  const starter = state.lastRoundFinalPlayer;
+  const starter = nextRoundStarter(state) ?? state.lastRoundFinalPlayer;
   const starterName = starter ? (players[starter]?.name ?? '') : '';
   const starterState = starter ? presence?.[starter] : undefined;
   const shownRound = lastRound ?? (state.round ? null : ([...events].reverse().find((e): e is RoundEnded => e.type === 'roundEnded') ?? null));
