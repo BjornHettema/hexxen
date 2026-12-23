@@ -73,7 +73,7 @@ async function testSheetMechanicsAndProfiles(page, baseUrl) {
   await page.locator('h1', { hasText: 'Instellingen' }).waitFor({ state: 'visible', timeout: 5000 });
   await assertLayoutInvariants(page, 'Settings');
   const buildText = (await page.locator('.build-version').textContent())?.trim() ?? '';
-  assert(/^Hexxen v0\.7 · [0-9a-z]{5,}/.test(buildText), `Expected build version stamp, got ${buildText}`);
+  assert(/^Hexxen v0\.8 · [0-9a-z]{5,}/.test(buildText), `Expected build version stamp, got ${buildText}`);
   await page.getByRole('button', { name: 'App herladen' }).click();
   const reloadSheet = await waitForSheetSettled(page, 'dialog.sheet-dialog.confirm-sheet[open] .sheet-drawer');
   assert((await reloadSheet.textContent())?.includes('App herladen?'), 'Expected reload confirm sheet in Settings');
@@ -306,7 +306,7 @@ async function testOnlineLobbyAndGameConfirmSheets(browser, baseUrl) {
     assert(verRes.ok && infoRes.ok, 'Expected /version.json and /api/rooms/:code to respond 200');
     const verJson = await verRes.json();
     const infoJson = await infoRes.json();
-    assert(infoJson.protocol === 2, `Expected room protocol 2, got ${infoJson.protocol}`);
+    assert(infoJson.protocol === 3, `Expected room protocol 3, got ${infoJson.protocol}`);
     assert(infoJson.buildId === verJson.buildId, `Expected matching buildId ${verJson.buildId}, got ${infoJson.buildId}`);
     assert(infoJson.hostName === 'Anna', `Expected hostName Anna, got ${infoJson.hostName}`);
 
@@ -458,6 +458,82 @@ async function testOfflinePoke(browser, baseUrl) {
   }
 }
 
+async function seedSettings(page, patch) {
+  await page.evaluate(async (p) => {
+    await new Promise((resolve, reject) => {
+      const req = indexedDB.open('keyval-store');
+      req.onsuccess = () => {
+        const db = req.result;
+        const tx = db.transaction('keyval', 'readwrite');
+        const store = tx.objectStore('keyval');
+        const getReq = store.get('settings');
+        getReq.onsuccess = () => {
+          const cur = getReq.result && typeof getReq.result === 'object' ? getReq.result : {};
+          store.put({ ...cur, ...p }, 'settings');
+        };
+        tx.oncomplete = () => {
+          db.close();
+          resolve(true);
+        };
+        tx.onerror = () => reject(tx.error);
+      };
+      req.onerror = () => reject(req.error);
+    });
+  }, patch);
+}
+
+async function testWhatsNewSheet(browser, baseUrl) {
+  const ctx = await createMobileContext(browser);
+  const page = await newMobilePage(ctx);
+  guardNativeDialogs(page, 'whatsNewPage');
+  try {
+    await page.goto(baseUrl);
+    await page.getByRole('button', { name: 'Instellingen' }).waitFor({ state: 'visible', timeout: 10000 });
+    await page.waitForTimeout(200);
+    assert((await page.getByRole('dialog', { name: 'Wat is er nieuw' }).count()) === 0, 'Fresh install must not auto-open WhatsNewSheet');
+
+    await page.getByRole('button', { name: 'Instellingen' }).click();
+    await page.getByRole('button', { name: 'Wat is er nieuw' }).click();
+    const manualDrawer = await waitForSheetSettled(page, 'dialog.sheet-dialog[open] .sheet-drawer');
+    const manualText = (await manualDrawer.textContent()) ?? '';
+    assert(manualText.includes('Versie 0.8'), `Expected Versie 0.8 in WhatsNewSheet, got ${manualText}`);
+    await manualDrawer.getByRole('button', { name: 'Begrepen' }).click();
+    await manualDrawer.waitFor({ state: 'detached', timeout: 5000 });
+
+    await seedSettings(page, { seenWhatsNewVersion: '0.7', hideWhatsNew: false });
+    await page.goto(`${baseUrl}/?room=ZZZZ`);
+    await waitForSheetSettled(page, 'dialog.sheet-dialog.invite-sheet[open] .sheet-drawer');
+    assert((await page.getByRole('dialog', { name: 'Wat is er nieuw' }).count()) === 0, 'Invite link must suppress WhatsNewSheet');
+    await page.locator('dialog.sheet-dialog.invite-sheet[open]').getByRole('button', { name: 'Sluiten' }).click();
+    const afterInvite = await waitForSheetSettled(page, 'dialog.sheet-dialog[open] .sheet-drawer');
+    assert(((await afterInvite.textContent()) ?? '').includes('Versie 0.8'), 'Expected WhatsNewSheet on Home after dismissing invite');
+    await afterInvite.getByRole('button', { name: 'Begrepen' }).click();
+    await afterInvite.waitFor({ state: 'detached', timeout: 5000 });
+
+    await page.reload();
+    await page.getByRole('button', { name: 'Spelen', exact: true }).waitFor({ state: 'visible', timeout: 10000 });
+    await page.waitForTimeout(200);
+    assert((await page.getByRole('dialog', { name: 'Wat is er nieuw' }).count()) === 0, 'Closing WhatsNewSheet must mark current version as seen');
+
+    await seedSettings(page, { seenWhatsNewVersion: '0.7', hideWhatsNew: false });
+    await page.reload();
+    const muteDrawer = await waitForSheetSettled(page, 'dialog.sheet-dialog[open] .sheet-drawer');
+    await muteDrawer.locator('input[type="checkbox"]').check();
+    await muteDrawer.getByRole('button', { name: 'Begrepen' }).click();
+    await muteDrawer.waitFor({ state: 'detached', timeout: 5000 });
+
+    await seedSettings(page, { seenWhatsNewVersion: '0.7' });
+    await page.reload();
+    await page.getByRole('button', { name: 'Spelen', exact: true }).waitFor({ state: 'visible', timeout: 10000 });
+    await page.waitForTimeout(200);
+    assert((await page.getByRole('dialog', { name: 'Wat is er nieuw' }).count()) === 0, 'hideWhatsNew must suppress future versions');
+
+    assertNoPageErrors(page);
+  } finally {
+    await ctx.close();
+  }
+}
+
 async function runUiPolish(baseUrl) {
   const browser = await launchBrowser();
   try {
@@ -472,6 +548,7 @@ async function runUiPolish(baseUrl) {
 
     await testOnlineLobbyAndGameConfirmSheets(browser, baseUrl);
     await testOfflinePoke(browser, baseUrl);
+    await testWhatsNewSheet(browser, baseUrl);
     console.log('[ui-polish] PASS');
   } finally {
     await browser.close();

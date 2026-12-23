@@ -5,6 +5,7 @@ import {
   buildVapidJwt,
   encryptWebPushPayload,
   generateVapidConfig,
+  isAllowedPushEndpoint,
   isValidPushSub,
 } from '../../worker/src/push.ts';
 
@@ -67,13 +68,21 @@ describe('web push crypto', () => {
   });
 
   it('validates push subscription payloads strictly', () => {
-    expect(
-      isValidPushSub({
-        endpoint: 'https://push.example/abc',
-        keys: { p256dh: 'A'.repeat(40), auth: 'B'.repeat(16) },
-      }),
-    ).toBe(true);
-    expect(isValidPushSub({ endpoint: 'http://insecure/abc', keys: { p256dh: 'A'.repeat(40), auth: 'B'.repeat(16) } })).toBe(false);
-    expect(isValidPushSub({ endpoint: 'https://push.example/abc', keys: { p256dh: 'short', auth: 'short' } })).toBe(false);
+    const validKeys = { p256dh: 'A'.repeat(40), auth: 'B'.repeat(16) };
+    expect(isValidPushSub({ endpoint: 'https://fcm.googleapis.com/fcm/send/abc', keys: validKeys })).toBe(true);
+    expect(isValidPushSub({ endpoint: 'https://web.push.apple.com/abc', keys: validKeys })).toBe(true);
+    expect(isValidPushSub({ endpoint: 'https://updates.push.services.mozilla.com/wpush/v2/abc', keys: validKeys })).toBe(true);
+    expect(isValidPushSub({ endpoint: 'https://wns2-db3p.notify.windows.com/abc', keys: validKeys })).toBe(true);
+    expect(isValidPushSub({ endpoint: 'https://push.example/abc', keys: validKeys })).toBe(false);
+    expect(isValidPushSub({ endpoint: 'http://fcm.googleapis.com/fcm/send/abc', keys: validKeys })).toBe(false);
+    expect(isValidPushSub({ endpoint: 'https://fcm.googleapis.com/fcm/send/abc', keys: { p256dh: 'short', auth: 'short' } })).toBe(false);
+
+    expect(isAllowedPushEndpoint('https://sub.push.apple.com/abc')).toBe(true);
+    expect(isAllowedPushEndpoint('https://evilpush.apple.com/abc')).toBe(false);
+    expect(isAllowedPushEndpoint('https://fcm.googleapis.com:8443/abc')).toBe(false);
+    expect(isAllowedPushEndpoint('https://user:pass@fcm.googleapis.com/abc')).toBe(false);
+    expect(isAllowedPushEndpoint('https://127.0.0.1/hook')).toBe(false);
+    expect(isAllowedPushEndpoint('https://[::1]/hook')).toBe(false);
+    expect(isAllowedPushEndpoint('https://localhost/hook')).toBe(false);
   });
 });

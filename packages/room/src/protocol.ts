@@ -48,9 +48,10 @@ export interface RoomData {
   undos: number;
   createdAt: number;
   updatedAt: number;
+  tokens?: Record<string, string>;
 }
 
-export interface RoomSnapshot extends Omit<RoomData, 'updatedAt'> {
+export interface RoomSnapshot extends Omit<RoomData, 'updatedAt' | 'tokens'> {
   connected: string[];
 }
 
@@ -96,7 +97,7 @@ export interface RoomInfo {
 }
 
 export type ClientMessage =
-  | { t: 'hello'; clientId: string; profile: ProfileSpec; protocol?: number }
+  | { t: 'hello'; clientId: string; profile: ProfileSpec; protocol?: number; token?: string }
   | { t: 'addGuest'; profile: ProfileSpec }
   | { t: 'setTable'; table: TableSpec }
   | { t: 'setLocation'; location: string }
@@ -129,10 +130,11 @@ export type RoomErrorCode =
   | 'WRONG_PHASE'
   | 'NOT_ENOUGH_PLAYERS'
   | 'VERSION_MISMATCH'
+  | 'AUTH_FAILED'
   | 'ENGINE';
 
 export type ServerMessage =
-  | { t: 'welcome'; you: string; snapshot: RoomSnapshot }
+  | { t: 'welcome'; you: string; token?: string; snapshot: RoomSnapshot }
   | { t: 'snapshot'; snapshot: RoomSnapshot; events: GameEvent[] }
   | {
       t: 'delta';
@@ -150,7 +152,7 @@ export type ServerMessage =
   | { t: 'tableLive'; playerId: string; live: TableLive }
   | { t: 'error'; code: RoomErrorCode; message: string; takenColors?: string[] };
 
-export const ROOM_PROTOCOL_VERSION = 2;
+export const ROOM_PROTOCOL_VERSION = 3;
 export const MAX_PLAYERS = 12;
 export const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
 export const CODE_PATTERN = /^[A-HJ-NP-Z]{4}$/;

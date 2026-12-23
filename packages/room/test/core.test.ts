@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { RoomCore, freeSeat, parseProfile, seatOrderOf, type DiePose, type ProfileSpec, type ThrowFrame } from '../src/index.ts';
+import {
+  MAX_ROOM_ACTIONS,
+  MAX_ROOM_PLAYERS,
+  RoomCore,
+  freeSeat,
+  parseProfile,
+  parseTurnAction,
+  seatOrderOf,
+  type DiePose,
+  type ProfileSpec,
+  type ThrowFrame,
+} from '../src/index.ts';
 
 const profile = (name: string, color: string): ProfileSpec => ({ name, color, diceStyle: 'standard', pipStyle: 'pips' });
 const HOST = 'host-client-1';
@@ -8,7 +19,13 @@ const CAS = 'cas-client-333';
 
 function room() {
   let id = 0;
-  const core = new RoomCore(RoomCore.create('HXKB', 0), { now: () => 1, random: () => 0, newId: () => `g${++id}` });
+  let tok = 0;
+  const core = new RoomCore(RoomCore.create('HXKB', 0), {
+    now: () => 1,
+    random: () => 0,
+    newId: () => `g${++id}`,
+    newToken: () => `tok-${++tok}`,
+  });
   core.handle(null, { t: 'hello', clientId: HOST, profile: profile('Anna', '#d9a441') });
   core.handle(null, { t: 'hello', clientId: BAS, profile: profile('Bas', '#c4473a') });
   return core;
@@ -35,11 +52,22 @@ describe('joining', () => {
     expect(core.data.players).toHaveLength(2);
   });
 
-  it('reconnecting with the same client id keeps the player', () => {
+  it('reconnecting with the same client id and valid token keeps the player', () => {
     const core = room();
-    const r = core.handle(null, { t: 'hello', clientId: BAS, profile: profile('Bas', '#c4473a') });
+    const basToken = core.data.tokens?.[BAS];
+    expect(typeof basToken).toBe('string');
+    const r = core.handle(null, { t: 'hello', clientId: BAS, token: basToken, profile: profile('Bas', '#c4473a') });
     expect(r.welcome).toBe(true);
+    expect(r.token).toBe(basToken);
     expect(core.data.players).toHaveLength(2);
+  });
+
+  it('rejects host hijacking or reconnect without valid session token and strips tokens from snapshots', () => {
+    const core = room();
+    expect(core.handle(null, { t: 'hello', clientId: HOST, profile: profile('Anna', '#d9a441') }).error?.code).toBe('AUTH_FAILED');
+    expect(core.handle(null, { t: 'hello', clientId: HOST, token: 'wrong', profile: profile('Anna', '#d9a441') }).error?.code).toBe('AUTH_FAILED');
+    const snap = core.snapshot([HOST, BAS]) as unknown as Record<string, unknown>;
+    expect('tokens' in snap).toBe(false);
   });
 
   it('rejects messages from strangers', () => {
@@ -324,8 +352,8 @@ describe('resync and deltas', () => {
     expect(rThrow.delta).toEqual({ prevVersion: v0, actions: [{ type: 'throw', dice: [5, 4] }] });
     expect(core.data.version).toBe(v0 + 1);
 
-    const rInvalid = core.handle(HOST, { t: 'action', action: { type: 'invalidThrow', dice: [3, 2] } });
-    expect(rInvalid.delta).toEqual({ prevVersion: v0 + 1, actions: [{ type: 'invalidThrow', dice: [3, 2] }] });
+    const rInvalid = core.handle(HOST, { t: 'action', action: { type: 'invalidThrow' } });
+    expect(rInvalid.delta).toEqual({ prevVersion: v0 + 1, actions: [{ type: 'invalidThrow' }] });
 
     const rStop = core.handle(HOST, { t: 'action', action: { type: 'stop' } });
     expect(rStop.delta).toEqual({ prevVersion: v0 + 2, actions: [{ type: 'stop' }] });
@@ -526,5 +554,69 @@ describe('setLocation and tableLive', () => {
     });
     expect(updated.changed).toBe(true);
     expect(core.data.table.decalId).toBe('pilsner-crown');
+  });
+});
+
+describe('turn action sanitization and storage caps', () => {
+  it('strips unexpected properties from turn actions before persisting', () => {
+    expect(parseTurnAction({ type: 'stop', junk: 'x'.repeat(100) })).toEqual({ type: 'stop' });
+    expect(parseTurnAction({ type: 'throw', dice: [2, 1], heldValue: 2, extra: true })).toEqual({
+      type: 'throw',
+      dice: [2, 1],
+      heldValue: 2,
+    });
+    expect(parseTurnAction({ type: 'throw', dice: [7, 1] })).toBeNull();
+    expect(parseTurnAction({ type: 'cockedThrow', cocked: [true, false], evil: 1 })).toEqual({
+      type: 'cockedThrow',
+      cocked: [true, false],
+    });
+
+    const core = started();
+    const res = core.handle(HOST, {
+      t: 'action',
+      action: { type: 'throw', dice: [5, 4], smuggled: 'big-payload' } as unknown as { type: 'throw'; dice: [5, 4] },
+    });
+    expect(res.changed).toBe(true);
+    const saved = core.data.actions.at(-1) as unknown as Record<string, unknown>;
+    expect(saved).toEqual({ type: 'throw', dice: [5, 4] });
+    expect('smuggled' in saved).toBe(false);
+    expect(res.delta?.actions[0]).toEqual({ type: 'throw', dice: [5, 4] });
+  });
+
+  it('strips coasterPhoto when a player leaves during play and enforces MAX_ROOM_PLAYERS', () => {
+    const photo = 'data:image/webp;base64,UklGRh4AAABXRUJQVlA4TBEAAAAvAAAAAAfQ//73v/+BiOh/AAA=';
+    const core = started();
+    core.handle(HOST, {
+      t: 'addGuest',
+      profile: { ...profile('GuestCoaster', '#4f8fd6'), coasterPhoto: photo },
+    });
+    const guestId = core.data.players.find((p) => p.name === 'GuestCoaster')!.id;
+    expect(core.data.players.find((p) => p.id === guestId)?.coasterPhoto).toBe(photo);
+    core.handle(HOST, { t: 'removePlayer', playerId: guestId });
+    expect(core.data.players.find((p) => p.id === guestId)?.left).toBe(true);
+    expect(core.data.players.find((p) => p.id === guestId)?.coasterPhoto).toBeUndefined();
+
+    for (let i = core.data.players.length; i < MAX_ROOM_PLAYERS; i++) {
+      core.data.players.push({
+        id: `old-${i}`,
+        ownerId: HOST,
+        guest: true,
+        left: true,
+        name: `Old${i}`,
+        color: '#4f8fd6',
+        diceStyle: 'standard',
+        pipStyle: 'pips',
+      });
+    }
+    const added = core.handle(HOST, { t: 'addGuest', profile: profile('NewG', '#5bb37a') });
+    expect(added.changed).toBe(true);
+    expect(core.data.players.length).toBeLessThanOrEqual(MAX_ROOM_PLAYERS);
+  });
+
+  it('rejects new actions when MAX_ROOM_ACTIONS is reached', () => {
+    const core = started();
+    core.data.actions = Array.from({ length: MAX_ROOM_ACTIONS }, () => ({ type: 'stop' as const }));
+    const res = core.handle(HOST, { t: 'action', action: { type: 'throw', dice: [5, 4] } });
+    expect(res.error?.code).toBe('ENGINE');
   });
 });

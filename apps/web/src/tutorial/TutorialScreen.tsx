@@ -62,6 +62,7 @@ export function TutorialScreen() {
   const [inHand, setInHand] = useState<[boolean, boolean]>([true, true]);
   const [rerolled, setRerolled] = useState(false);
   const [throwCmd, setThrowCmd] = useState<ThrowCommand | null>(null);
+  const [sceneKey, setSceneKey] = useState(0);
   const throwSeq = useRef(0);
   const rollTimer = useRef<number | null>(null);
   const finger = useRef<Finger>({ active: false, x: 0, y: 0 });
@@ -212,6 +213,7 @@ export function TutorialScreen() {
         <div style={{ position: 'absolute', inset: 0 }}>
           <Suspense fallback={null}>
             <Scene
+              key={sceneKey}
               table={TUTORIAL_TABLE}
               seats={seats}
               viewerId={TUTORIAL_YOU}
@@ -228,6 +230,7 @@ export function TutorialScreen() {
               sound={false}
               onRolled={onRolled}
               onDieTap={toggleDie}
+              onContextRestored={() => setSceneKey((k) => k + 1)}
             />
           </Suspense>
         </div>

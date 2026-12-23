@@ -1,4 +1,4 @@
-import { Suspense, useMemo, useRef, type MutableRefObject } from 'react';
+import { Suspense, useEffect, useMemo, useRef, type MutableRefObject } from 'react';
 import * as THREE from 'three';
 import { Canvas } from '@react-three/fiber';
 import { Physics } from '@react-three/rapier';
@@ -36,13 +36,24 @@ export interface SceneProps {
   watchLive?: MutableRefObject<{ playerId: string; live: TableLive; at: number } | null> | undefined;
   watchSelected?: [boolean, boolean] | undefined;
   paused?: boolean | undefined;
+  onContextLost?: (() => void) | undefined;
+  onContextRestored?: (() => void) | undefined;
 }
 
 export default function Scene(props: SceneProps) {
-  const { table, seats, viewerId, quality, paused = false } = props;
+  const { table, seats, viewerId, quality, paused = false, onContextLost, onContextRestored } = props;
   const high = quality === 'high';
   const focus = useRef<Focus>({ point: new THREE.Vector3(), valid: false, spread: 0, streaming: false });
   const splashRef = useRef<((x: number, y: number, z: number) => void) | null>(null);
+  const glCleanupRef = useRef<(() => void) | null>(null);
+  const lostRef = useRef(onContextLost);
+  const restoredRef = useRef(onContextRestored);
+  lostRef.current = onContextLost;
+  restoredRef.current = onContextRestored;
+  useEffect(() => () => {
+    glCleanupRef.current?.();
+    glCleanupRef.current = null;
+  }, []);
   const viewerT = seats.find((s) => s.id === viewerId)?.t ?? 0;
   const viewer = useMemo(() => seatWorld(table, viewerT), [table, viewerT]);
   const watchT = props.watch ? (seats.find((s) => s.id === props.watch!.seatId)?.t ?? 0) : null;
@@ -74,6 +85,21 @@ export default function Scene(props: SceneProps) {
       onCreated={({ gl }) => {
         gl.toneMapping = THREE.ACESFilmicToneMapping;
         gl.toneMappingExposure = 1.05;
+        glCleanupRef.current?.();
+        const canvas = gl.domElement;
+        const onLost = (e: Event) => {
+          e.preventDefault();
+          lostRef.current?.();
+        };
+        const onRestored = () => {
+          restoredRef.current?.();
+        };
+        canvas.addEventListener('webglcontextlost', onLost);
+        canvas.addEventListener('webglcontextrestored', onRestored);
+        glCleanupRef.current = () => {
+          canvas.removeEventListener('webglcontextlost', onLost);
+          canvas.removeEventListener('webglcontextrestored', onRestored);
+        };
       }}
     >
       <color attach="background" args={[high ? '#120d0a' : '#0d0906']} />

@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { get as idbGet, set as idbSet } from 'idb-keyval';
 import type { LastSetup, Profile, Settings, TableConfig } from '../lib/types.ts';
+import { WHATS_NEW_VERSION } from '../content/whatsNew.ts';
 
 function browserLang(): Settings['lang'] {
   return typeof navigator !== 'undefined' && navigator.language.toLowerCase().startsWith('nl') ? 'nl' : 'en';
@@ -62,11 +63,23 @@ export const useData = create<DataState>((set, get) => ({
       idbGet<Settings>('settings'),
       idbGet<LastSetup>('lastSetup'),
     ]);
+    const isFresh =
+      profiles === undefined &&
+      tables === undefined &&
+      settings === undefined &&
+      lastSetup === undefined;
+    const mergedSettings: Settings = {
+      ...DEFAULT_SETTINGS,
+      ...settings,
+      scoreboard: { ...DEFAULT_SETTINGS.scoreboard, ...settings?.scoreboard },
+      ...(isFresh ? { seenWhatsNewVersion: WHATS_NEW_VERSION } : {}),
+    };
+    if (isFresh) void idbSet('settings', mergedSettings);
     set({
       loaded: true,
       profiles: profiles ?? [],
       tables: tables ?? [],
-      settings: { ...DEFAULT_SETTINGS, ...settings, scoreboard: { ...DEFAULT_SETTINGS.scoreboard, ...settings?.scoreboard } },
+      settings: mergedSettings,
       lastSetup: lastSetup ?? null,
     });
   },

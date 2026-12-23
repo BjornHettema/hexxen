@@ -1,4 +1,5 @@
 import {
+  E2E_ADMIN_KEY,
   assert,
   assertNoPageErrors,
   createMobileContext,
@@ -150,12 +151,23 @@ async function runPost60Fixes(baseUrl) {
     const { id: fbId } = await fbPost.json();
     assert(typeof fbId === 'string' && fbId.length > 0, 'Expected feedback id');
 
-    const fbList = await fetch(`${baseUrl}/api/feedback`);
+    const fbListNoAuth = await fetch(`${baseUrl}/api/feedback`);
+    assert(fbListNoAuth.status === 401, `Expected unauthenticated GET /api/feedback 401, got ${fbListNoAuth.status}`);
+
+    const fbListQuery = await fetch(`${baseUrl}/api/feedback?key=${encodeURIComponent(E2E_ADMIN_KEY)}`);
+    assert(fbListQuery.status === 401, `Expected query-key GET /api/feedback 401, got ${fbListQuery.status}`);
+
+    const fbList = await fetch(`${baseUrl}/api/feedback`, {
+      headers: { 'X-Admin-Key': E2E_ADMIN_KEY },
+    });
     assert(fbList.ok, `Expected GET /api/feedback 200, got ${fbList.status}`);
     const { items } = await fbList.json();
     assert(items.some((x) => x.id === fbId && x.message === 'Test feedback from E2E suite'), 'Expected feedback item in list');
 
-    const fbDel = await fetch(`${baseUrl}/api/feedback/${fbId}`, { method: 'DELETE' });
+    const fbDel = await fetch(`${baseUrl}/api/feedback/${fbId}`, {
+      method: 'DELETE',
+      headers: { 'X-Admin-Key': E2E_ADMIN_KEY },
+    });
     assert(fbDel.ok, `Expected DELETE /api/feedback/${fbId} 200, got ${fbDel.status}`);
 
     const vapidRes = await fetch(`${baseUrl}/api/push/vapid-key`);

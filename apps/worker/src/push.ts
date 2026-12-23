@@ -182,10 +182,44 @@ export async function sendWebPush(
   }
 }
 
+const ALLOWED_PUSH_HOSTS = new Set([
+  'fcm.googleapis.com',
+  'android.googleapis.com',
+  'jmt17.google.com',
+  'updates.push.services.mozilla.com',
+  'web.push.apple.com',
+]);
+
+const ALLOWED_PUSH_SUFFIXES = [
+  '.push.apple.com',
+  '.notify.windows.com',
+  '.push.services.mozilla.com',
+  '.push.samsungosp.com',
+];
+
+export function isAllowedPushEndpoint(endpoint: string): boolean {
+  if (endpoint.length === 0 || endpoint.length > 2048) return false;
+  let url: URL;
+  try {
+    url = new URL(endpoint);
+  } catch {
+    return false;
+  }
+  if (url.protocol !== 'https:' || url.port !== '' || url.username !== '' || url.password !== '') {
+    return false;
+  }
+  const host = url.hostname.toLowerCase();
+  if (!host || host === 'localhost' || host.includes(':') || /^\d+(\.\d+){3}$/.test(host)) {
+    return false;
+  }
+  if (ALLOWED_PUSH_HOSTS.has(host)) return true;
+  return ALLOWED_PUSH_SUFFIXES.some((suffix) => host.endsWith(suffix) && host.length > suffix.length);
+}
+
 export function isValidPushSub(raw: unknown): raw is PushSubData {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return false;
   const s = raw as Record<string, unknown>;
-  if (typeof s.endpoint !== 'string' || !s.endpoint.startsWith('https://') || s.endpoint.length > 2048) return false;
+  if (typeof s.endpoint !== 'string' || !isAllowedPushEndpoint(s.endpoint)) return false;
   if (!s.keys || typeof s.keys !== 'object' || Array.isArray(s.keys)) return false;
   const k = s.keys as Record<string, unknown>;
   return (

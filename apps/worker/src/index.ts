@@ -11,6 +11,7 @@ import {
 } from '@hexxen/room';
 import type { GameEvent } from '@hexxen/engine';
 import { getVapidConfig, isValidPushSub, sendWebPush, type PushPayload } from './push.ts';
+import { checkAdminKey, hydrateRoomFromStorage, splitRoomForStorage } from './helpers.ts';
 
 export interface Env {
   ASSETS: Fetcher;
@@ -149,13 +150,6 @@ async function handleClaimPlayer(request: Request, env: Env): Promise<Response> 
   return Response.json({ playerId, displayName: '', recoveryCode: code, createdAt: 0, updatedAt: 0 });
 }
 
-function checkAdminKey(request: Request, url: URL, env: Env): boolean {
-  if (!env.FEEDBACK_ADMIN_KEY) return true;
-  const headerKey = request.headers.get('X-Admin-Key');
-  const queryKey = url.searchParams.get('key');
-  return headerKey === env.FEEDBACK_ADMIN_KEY || queryKey === env.FEEDBACK_ADMIN_KEY;
-}
-
 function sanitizeContext(raw: unknown): Record<string, string | number | boolean> {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
   const out: Record<string, string | number | boolean> = {};
@@ -196,9 +190,9 @@ async function handleCreateFeedback(request: Request, env: Env): Promise<Respons
   return Response.json({ ok: true, id });
 }
 
-async function handleListFeedback(request: Request, url: URL, env: Env): Promise<Response> {
+async function handleListFeedback(request: Request, env: Env): Promise<Response> {
   if (!env.PLAYERS) return Response.json({ error: 'Feedback storage unavailable' }, { status: 503 });
-  if (!checkAdminKey(request, url, env)) return Response.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!(await checkAdminKey(request, env))) return Response.json({ error: 'Unauthorized' }, { status: 401 });
   const listed = await env.PLAYERS.list({ prefix: FEEDBACK_PREFIX, limit: MAX_FEEDBACK_LIST });
   const values = await Promise.all(listed.keys.map((k) => env.PLAYERS.get(k.name)));
   const items: FeedbackItem[] = [];
@@ -213,9 +207,9 @@ async function handleListFeedback(request: Request, url: URL, env: Env): Promise
   return Response.json({ items });
 }
 
-async function handleDeleteFeedback(id: string, request: Request, url: URL, env: Env): Promise<Response> {
+async function handleDeleteFeedback(id: string, request: Request, env: Env): Promise<Response> {
   if (!env.PLAYERS) return Response.json({ error: 'Feedback storage unavailable' }, { status: 503 });
-  if (!checkAdminKey(request, url, env)) return Response.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!(await checkAdminKey(request, env))) return Response.json({ error: 'Unauthorized' }, { status: 401 });
   if (!/^\d{13}-[0-9a-f]{8}$/.test(id)) return Response.json({ error: 'Invalid id' }, { status: 400 });
   await env.PLAYERS.delete(`${FEEDBACK_PREFIX}${id}`);
   return Response.json({ ok: true });
@@ -303,12 +297,12 @@ export default {
     }
 
     if (url.pathname === '/api/feedback' && request.method === 'GET') {
-      return handleListFeedback(request, url, env);
+      return handleListFeedback(request, env);
     }
 
     const fbMatch = url.pathname.match(/^\/api\/feedback\/(\d{13}-[0-9a-f]{8})$/);
     if (fbMatch && request.method === 'DELETE') {
-      return handleDeleteFeedback(fbMatch[1]!, request, url, env);
+      return handleDeleteFeedback(fbMatch[1]!, request, env);
     }
 
     if (url.pathname === '/api/version' && request.method === 'GET') {
@@ -356,16 +350,19 @@ export class Room extends DurableObject<Env> {
   private core: RoomCore | null = null;
   private pushSubs: Record<string, StoredPushSub> = {};
   private pokeMap = new Map<string, number>();
+  private lastCoastersJson = '';
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
     ctx.blockConcurrencyWhile(async () => {
-      const [data, subs] = await Promise.all([
+      const [data, coasters, subs] = await Promise.all([
         ctx.storage.get<RoomData>('room'),
+        ctx.storage.get<Record<string, string>>('coasters'),
         ctx.storage.get<Record<string, StoredPushSub>>('pushSubs'),
       ]);
-      if (data) this.core = new RoomCore(data);
+      if (data) this.core = new RoomCore(hydrateRoomFromStorage(data, coasters));
+      this.lastCoastersJson = JSON.stringify(coasters ?? {});
       if (subs) this.pushSubs = subs;
     });
   }
@@ -375,6 +372,9 @@ export class Room extends DurableObject<Env> {
     const data = RoomCore.create(code);
     await this.ctx.storage.put('room', data);
     this.core = new RoomCore(data);
+    this.pushSubs = {};
+    this.pokeMap.clear();
+    this.lastCoastersJson = '{}';
     await this.ctx.storage.setAlarm(Date.now() + ROOM_TTL_MS);
     return true;
   }
@@ -482,8 +482,17 @@ export class Room extends DurableObject<Env> {
       return;
     }
     if (result.changed) {
-      await this.ctx.storage.put('room', this.core.data);
-      await this.ctx.storage.setAlarm(Date.now() + ROOM_TTL_MS);
+      const { room, coasters } = splitRoomForStorage(this.core.data);
+      const coastersJson = JSON.stringify(coasters);
+      const writes: Promise<void>[] = [
+        this.ctx.storage.put('room', room),
+        this.ctx.storage.setAlarm(Date.now() + ROOM_TTL_MS),
+      ];
+      if (coastersJson !== this.lastCoastersJson) {
+        this.lastCoastersJson = coastersJson;
+        writes.push(this.ctx.storage.put('coasters', coasters));
+      }
+      await Promise.all(writes);
     }
     if (result.kick?.length) {
       for (const socket of this.ctx.getWebSockets()) {
@@ -496,7 +505,12 @@ export class Room extends DurableObject<Env> {
     }
     if (isHello && result.welcome) {
       const snapshot = this.core.snapshot(this.connectedIds());
-      this.send(ws, { t: 'welcome', you: (parsed as { clientId: string }).clientId, snapshot });
+      this.send(ws, {
+        t: 'welcome',
+        you: (parsed as { clientId: string }).clientId,
+        ...(result.token ? { token: result.token } : {}),
+        snapshot,
+      });
       if (result.changed) this.broadcast({ t: 'snapshot', snapshot, events: result.events ?? [] }, ws);
       return;
     }
@@ -625,6 +639,9 @@ export class Room extends DurableObject<Env> {
     for (const socket of this.ctx.getWebSockets()) socket.close(4000, 'room expired');
     await this.ctx.storage.deleteAll();
     this.core = null;
+    this.pushSubs = {};
+    this.pokeMap.clear();
+    this.lastCoastersJson = '';
   }
 
   private connectedIds(exclude?: WebSocket): string[] {

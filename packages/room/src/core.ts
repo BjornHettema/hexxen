@@ -1,4 +1,4 @@
-import { EngineError, apply, replay, type Action, type GameEvent, type GameState } from '@hexxen/engine';
+import { EngineError, apply, replay, type Action, type DieFace, type GameEvent, type GameState } from '@hexxen/engine';
 import {
   MAX_PLAYERS,
   ROOM_PROTOCOL_VERSION,
@@ -16,9 +16,13 @@ import {
   type ThrowFrame,
 } from './protocol.ts';
 
+export const MAX_ROOM_PLAYERS = 32;
+export const MAX_ROOM_ACTIONS = 4000;
+
 export interface HandleResult {
   changed: boolean;
   welcome?: boolean;
+  token?: string;
   resync?: boolean;
   delta?: { prevVersion: number; actions: Action[]; pendingSeats?: string[] };
   error?: { code: RoomErrorCode; message: string; takenColors?: string[] };
@@ -34,6 +38,7 @@ export interface RoomDeps {
   now: () => number;
   random: (maxExclusive: number) => number;
   newId: () => string;
+  newToken: () => string;
 }
 
 const DICE_STYLES = new Set(['standard', 'casino', 'stone']);
@@ -41,10 +46,21 @@ const PIP_STYLES = new Set(['pips', 'numbers']);
 const TURN_ACTIONS = new Set<Action['type']>(['throw', 'invalidThrow', 'cockedThrow', 'stop']);
 const UNDOABLE = new Set<Action['type']>(['throw', 'invalidThrow', 'cockedThrow', 'stop', 'skipTurn', 'startRound']);
 
+function generateToken(): string {
+  const bytes = new Uint8Array(32);
+  const c = (globalThis as { crypto?: { getRandomValues?: (arr: Uint8Array) => Uint8Array } }).crypto;
+  if (c && typeof c.getRandomValues === 'function') {
+    c.getRandomValues(bytes);
+    return [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('');
+  }
+  return Array.from({ length: 64 }, () => Math.floor(Math.random() * 16).toString(16)).join('');
+}
+
 const defaultDeps: RoomDeps = {
   now: () => Date.now(),
   random: (n) => Math.floor(Math.random() * n),
   newId: () => Math.random().toString(36).slice(2, 10),
+  newToken: generateToken,
 };
 
 function fail(code: RoomErrorCode, message: string, takenColors?: string[]): HandleResult {
@@ -54,6 +70,32 @@ function fail(code: RoomErrorCode, message: string, takenColors?: string[]): Han
 function clamp(v: unknown, min: number, max: number, fallback: number): number {
   const n = typeof v === 'number' && Number.isFinite(v) ? v : fallback;
   return Math.min(max, Math.max(min, n));
+}
+
+function isDieInt(v: unknown): v is DieFace {
+  return typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= 6;
+}
+
+export function parseTurnAction(raw: unknown): Action | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const a = raw as Record<string, unknown>;
+  if (a.type === 'stop') return { type: 'stop' };
+  if (a.type === 'invalidThrow') return { type: 'invalidThrow' };
+  if (a.type === 'cockedThrow') {
+    if (!Array.isArray(a.cocked) || a.cocked.length !== 2) return null;
+    if (typeof a.cocked[0] !== 'boolean' || typeof a.cocked[1] !== 'boolean') return null;
+    return { type: 'cockedThrow', cocked: [a.cocked[0], a.cocked[1]] };
+  }
+  if (a.type === 'throw') {
+    if (!Array.isArray(a.dice) || a.dice.length !== 2) return null;
+    if (!isDieInt(a.dice[0]) || !isDieInt(a.dice[1])) return null;
+    if (a.heldValue !== undefined) {
+      if (!isDieInt(a.heldValue)) return null;
+      return { type: 'throw', dice: [a.dice[0], a.dice[1]], heldValue: a.heldValue };
+    }
+    return { type: 'throw', dice: [a.dice[0], a.dice[1]] };
+  }
+  return null;
 }
 
 export function parseProfile(raw: unknown): ProfileSpec | null {
@@ -213,6 +255,7 @@ export class RoomCore {
   constructor(data: RoomData, deps: Partial<RoomDeps> = {}) {
     this.data = data;
     this.data.undos ??= 0;
+    this.data.tokens ??= {};
     this.deps = { ...defaultDeps, ...deps };
     this.engine = replay(data.actions).state;
   }
@@ -231,6 +274,7 @@ export class RoomCore {
       undos: 0,
       createdAt: now,
       updatedAt: now,
+      tokens: {},
     };
   }
 
@@ -239,8 +283,8 @@ export class RoomCore {
   }
 
   snapshot(connected: string[]): RoomSnapshot {
-    const { updatedAt: _u, ...rest } = this.data;
-    return { ...(JSON.parse(JSON.stringify(rest)) as Omit<RoomData, 'updatedAt'>), connected };
+    const { updatedAt: _u, tokens: _t, ...rest } = this.data;
+    return { ...(JSON.parse(JSON.stringify(rest)) as Omit<RoomData, 'updatedAt' | 'tokens'>), connected };
   }
 
   handle(clientId: string | null, raw: unknown): HandleResult {
@@ -252,7 +296,7 @@ export class RoomCore {
       if (typeof msg.protocol === 'number' && msg.protocol !== ROOM_PROTOCOL_VERSION) {
         return fail('VERSION_MISMATCH', 'App version mismatch');
       }
-      return this.hello(msg.clientId, msg.profile);
+      return this.hello(msg.clientId, msg.profile, msg.token);
     }
     if (!clientId) return fail('NOT_JOINED', 'Say hello first');
     const me = this.activePlayer(clientId);
@@ -313,7 +357,16 @@ export class RoomCore {
     return { changed: true, events };
   }
 
+  private ensureRoomPlayerCapacity(): boolean {
+    if (this.data.players.length < MAX_ROOM_PLAYERS) return true;
+    this.data.players = this.data.players.filter((p) => !p.left || !!this.engine.players[p.id]);
+    return this.data.players.length < MAX_ROOM_PLAYERS;
+  }
+
   private runEngine(actions: Action[]): GameEvent[] | HandleResult {
+    if (this.data.actions.length + actions.length > MAX_ROOM_ACTIONS) {
+      return fail('ENGINE', 'Room action limit reached');
+    }
     let state = this.engine;
     const events: GameEvent[] = [];
     try {
@@ -336,7 +389,7 @@ export class RoomCore {
     if (this.data.table.seats[id] === undefined) this.data.table.seats[id] = freeSeat(this.data.table.seats, ids);
   }
 
-  private hello(clientId: unknown, rawProfile: unknown): HandleResult {
+  private hello(clientId: unknown, rawProfile: unknown, rawToken?: unknown): HandleResult {
     if (typeof clientId !== 'string' || clientId.length < 8 || clientId.length > 64) {
       return fail('BAD_MESSAGE', 'Invalid client id');
     }
@@ -345,13 +398,25 @@ export class RoomCore {
     if (!profile.name) return fail('NAME_REQUIRED', 'Name is required');
     if (this.data.kicked.includes(clientId)) return fail('KICKED', 'You were removed from this room');
 
+    this.data.tokens ??= {};
     const existing = this.data.players.find((p) => p.id === clientId && !p.guest);
+    const expectedToken = this.data.tokens[clientId];
+    if (existing && expectedToken) {
+      if (typeof rawToken !== 'string' || rawToken !== expectedToken) {
+        return fail('AUTH_FAILED', 'Invalid session token');
+      }
+    }
+
     const taken = this.takenColors(clientId);
     if (existing && !existing.left) {
       const colorFree = !taken.includes(profile.color);
+      if (profile.coasterPhoto === undefined) delete existing.coasterPhoto;
+      if (profile.coasterId === undefined) delete existing.coasterId;
+      if (profile.coasterShape === undefined) delete existing.coasterShape;
       Object.assign(existing, { ...profile, color: colorFree ? profile.color : existing.color });
+      if (!this.data.tokens[clientId]) this.data.tokens[clientId] = this.deps.newToken();
       const result = this.touch();
-      return { ...result, welcome: true };
+      return { ...result, welcome: true, token: this.data.tokens[clientId] };
     }
     if (this.data.phase === 'ended') return fail('ROOM_ENDED', 'This game has ended');
     if (taken.includes(profile.color)) return fail('COLOR_TAKEN', 'That colour is already taken', taken);
@@ -359,6 +424,9 @@ export class RoomCore {
 
     let events: GameEvent[] = [];
     if (existing) {
+      if (profile.coasterPhoto === undefined) delete existing.coasterPhoto;
+      if (profile.coasterId === undefined) delete existing.coasterId;
+      if (profile.coasterShape === undefined) delete existing.coasterShape;
       Object.assign(existing, profile, { left: false });
       if (this.data.phase === 'playing' && this.engine.players[clientId]) {
         const r = this.runEngine([{ type: 'rejoin', playerId: clientId }]);
@@ -366,6 +434,7 @@ export class RoomCore {
         events = r;
       }
     } else {
+      if (!this.ensureRoomPlayerCapacity()) return fail('ROOM_FULL', 'The room is full');
       this.data.players.push({ ...profile, id: clientId, ownerId: clientId, guest: false, left: false });
       this.data.hostId ??= clientId;
       if (this.data.phase === 'playing') {
@@ -374,9 +443,10 @@ export class RoomCore {
         events = r;
       }
     }
+    if (!this.data.tokens[clientId]) this.data.tokens[clientId] = this.deps.newToken();
     this.seatNewPlayer(clientId);
     if (this.data.phase === 'playing' && !this.data.pendingSeats.includes(clientId)) this.data.pendingSeats.push(clientId);
-    return { ...this.touch(events), welcome: true };
+    return { ...this.touch(events), welcome: true, token: this.data.tokens[clientId] };
   }
 
   private addGuest(ownerId: string, rawProfile: unknown): HandleResult {
@@ -387,6 +457,7 @@ export class RoomCore {
     const taken = this.takenColors();
     if (taken.includes(profile.color)) return fail('COLOR_TAKEN', 'That colour is already taken', taken);
     if (this.data.players.filter((p) => !p.left).length >= MAX_PLAYERS) return fail('ROOM_FULL', 'The room is full');
+    if (!this.ensureRoomPlayerCapacity()) return fail('ROOM_FULL', 'The room is full');
     const id = `guest-${this.deps.newId()}`;
     this.data.players.push({ ...profile, id, ownerId, guest: true, left: false });
     let events: GameEvent[] = [];
@@ -438,20 +509,25 @@ export class RoomCore {
     return this.touch(r);
   }
 
-  private action(clientId: string, isHost: boolean, action: Action): HandleResult {
+  private action(clientId: string, isHost: boolean, rawAction: unknown): HandleResult {
     if (this.data.phase !== 'playing') return fail('WRONG_PHASE', 'The game is not running');
-    if (!action || typeof action !== 'object' || typeof action.type !== 'string') return fail('BAD_MESSAGE', 'Invalid action');
+    if (!rawAction || typeof rawAction !== 'object' || typeof (rawAction as { type?: unknown }).type !== 'string') {
+      return fail('BAD_MESSAGE', 'Invalid action');
+    }
+    const actionType = (rawAction as { type: string }).type as Action['type'];
 
-    if (TURN_ACTIONS.has(action.type)) {
+    if (TURN_ACTIONS.has(actionType)) {
+      const clean = parseTurnAction(rawAction);
+      if (!clean) return fail('BAD_MESSAGE', 'Invalid action');
       const current = this.engine.round?.turn.playerId;
       const owner = current ? this.data.players.find((p) => p.id === current)?.ownerId : undefined;
       if (!current || owner !== clientId) return fail('NOT_YOUR_TURN', 'It is not your turn');
       const prevVersion = this.data.version;
-      const r = this.runEngine([action]);
-      return Array.isArray(r) ? { ...this.touch(r), delta: { prevVersion, actions: [action] } } : r;
+      const r = this.runEngine([clean]);
+      return Array.isArray(r) ? { ...this.touch(r), delta: { prevVersion, actions: [clean] } } : r;
     }
 
-    if (action.type === 'startRound') {
+    if (actionType === 'startRound') {
       if (this.engine.round) return fail('WRONG_PHASE', 'A round is already running');
       const starter = this.engine.lastRoundFinalPlayer;
       const starterOwner = starter ? this.data.players.find((p) => p.id === starter && !p.left)?.ownerId : undefined;
@@ -467,7 +543,7 @@ export class RoomCore {
       return { ...this.touch(r), delta: { prevVersion, actions, pendingSeats: [] } };
     }
 
-    return fail('BAD_MESSAGE', `Action ${action.type} is not allowed here`);
+    return fail('BAD_MESSAGE', `Action ${actionType} is not allowed here`);
   }
 
   private skip(): HandleResult {
@@ -537,10 +613,14 @@ export class RoomCore {
     if (this.data.phase === 'lobby') {
       this.data.players = this.data.players.filter((p) => p.id !== id);
       delete this.data.table.seats[id];
+      delete this.data.tokens?.[id];
       return [];
     }
     const player = this.activePlayer(id);
-    if (player) player.left = true;
+    if (player) {
+      player.left = true;
+      delete player.coasterPhoto;
+    }
     if (this.engine.players[id] && this.engine.players[id]!.status !== 'absent') return this.runEngine([{ type: 'quit', playerId: id }]);
     return [];
   }

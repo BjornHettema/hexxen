@@ -37,6 +37,7 @@ export interface PokeState {
 interface SavedRoom {
   code: string;
   profile: ProfileSpec;
+  token?: string;
 }
 
 interface OnlineStore {
@@ -62,7 +63,7 @@ interface OnlineStore {
   error: OnlineError | null;
   init: () => Promise<SavedRoom | null>;
   createRoom: () => Promise<string | null>;
-  join: (code: string, profile: ProfileSpec) => void;
+  join: (code: string, profile: ProfileSpec, token?: string) => void;
   retryColor: (color: string) => void;
   send: (msg: ClientMessage) => void;
   dispatch: (action: Action) => GameEvent[] | null;
@@ -87,6 +88,7 @@ let visibleAt = 0;
 let resyncPending = false;
 let seenLoadedFor: string | null = null;
 let persistedSeenCount = 0;
+let sessionToken: string | null = null;
 const throwListeners = new Set<(playerId: string, frame: ThrowFrame) => void>();
 const tableLiveListeners = new Set<(playerId: string, live: TableLive) => void>();
 
@@ -176,7 +178,15 @@ export const useOnline = create<OnlineStore>((set, get) => {
 
   const hello = () => {
     const { clientId, profile } = get();
-    if (clientId && profile) rawSend({ t: 'hello', clientId, profile, protocol: ROOM_PROTOCOL_VERSION });
+    if (clientId && profile) {
+      rawSend({
+        t: 'hello',
+        clientId,
+        profile,
+        protocol: ROOM_PROTOCOL_VERSION,
+        ...(sessionToken ? { token: sessionToken } : {}),
+      });
+    }
   };
 
   const hardSync = (snapshot: RoomSnapshot) => {
@@ -333,8 +343,11 @@ export const useOnline = create<OnlineStore>((set, get) => {
       resyncPending = false;
       const { code, profile } = get();
       const prevCount = get().events.length;
+      if (msg.token) sessionToken = msg.token;
       set({ joined: true, error: null, snapshot: msg.snapshot });
-      if (code && profile) persist({ code, profile });
+      if (code && profile) {
+        persist({ code, profile, ...(sessionToken ? { token: sessionToken } : {}) });
+      }
       try {
         reconcile(msg.snapshot, true);
       } catch {
@@ -405,7 +418,8 @@ export const useOnline = create<OnlineStore>((set, get) => {
       return;
     }
     set({ error });
-    if (msg.code === 'KICKED' || (msg.code === 'ROOM_ENDED' && !get().joined)) {
+    if (msg.code === 'KICKED' || msg.code === 'AUTH_FAILED' || (msg.code === 'ROOM_ENDED' && !get().joined)) {
+      sessionToken = null;
       stopSocket();
       persist(null);
       set({ status: 'closed' });
@@ -558,9 +572,10 @@ export const useOnline = create<OnlineStore>((set, get) => {
       }
     },
 
-    join(code, profile) {
+    join(code, profile, token) {
       stopSocket();
       retries = 0;
+      sessionToken = token ?? null;
       const upper = code.toUpperCase();
       seenLoadedFor = null;
       persistedSeenCount = 0;
@@ -672,6 +687,7 @@ export const useOnline = create<OnlineStore>((set, get) => {
       if (code) void idbDel(`seenEvents:${code}`);
       seenLoadedFor = null;
       persistedSeenCount = 0;
+      sessionToken = null;
       stopSocket(shouldQuit);
       persist(null);
       set({

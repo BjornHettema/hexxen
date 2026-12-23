@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
 import { CODE_PATTERN } from '@hexxen/room';
 import { initNavigation, useApp, type Screen } from './store/app.ts';
 import { useData } from './store/data.ts';
@@ -14,6 +14,8 @@ import { Rules } from './screens/Rules.tsx';
 import { PlayChoice } from './screens/PlayChoice.tsx';
 import { checkBuildFreshness } from './lib/reload.ts';
 import { InviteJoinSheet } from './components/InviteJoinSheet.tsx';
+import { WhatsNewSheet } from './components/WhatsNewSheet.tsx';
+import { WHATS_NEW_VERSION } from './content/whatsNew.ts';
 import { useHistory } from './store/history.ts';
 import { GameScreen } from './game/GameScreen.tsx';
 import { useLocalSource, useOnlineSource } from './game/source.ts';
@@ -53,11 +55,16 @@ function readRoomParam(): string | null {
 
 export function App() {
   const screen = useApp((s) => s.screen);
+  const inviteCode = useApp((s) => s.inviteCode);
   const loaded = useData((s) => s.loaded);
   const gameLoaded = useGame((s) => s.loaded);
   const lang = useData((s) => s.settings.lang);
+  const hideWhatsNew = useData((s) => !!s.settings.hideWhatsNew);
+  const seenWhatsNewVersion = useData((s) => s.settings.seenWhatsNewVersion);
+  const roomCode = useOnline((s) => (s.code && s.status !== 'closed' ? s.code : null));
   const roomPhase = useOnline((s) => (s.joined ? (s.snapshot?.phase ?? null) : null));
   const onlineIdle = useOnline((s) => s.status === 'idle' && !s.code && !s.snapshot && !s.error);
+  const [onlineReady, setOnlineReady] = useState(false);
 
   useEffect(() => {
     const linked = readRoomParam();
@@ -73,7 +80,7 @@ export function App() {
         const app = useApp.getState();
         if (linked) {
           if (saved && saved.code === linked) {
-            useOnline.getState().join(saved.code, saved.profile);
+            useOnline.getState().join(saved.code, saved.profile, saved.token);
             app.go('lobby', 'none');
             return;
           }
@@ -81,9 +88,12 @@ export function App() {
           return;
         }
         if (saved) {
-          useOnline.getState().join(saved.code, saved.profile);
+          useOnline.getState().join(saved.code, saved.profile, saved.token);
           app.go('lobby', 'none');
         }
+      })
+      .finally(() => {
+        setOnlineReady(true);
       });
   }, []);
 
@@ -120,10 +130,19 @@ export function App() {
 
   if (!loaded || !gameLoaded) return <ScreenFallback />;
 
+  const showWhatsNew =
+    onlineReady &&
+    screen === 'home' &&
+    inviteCode === null &&
+    !roomCode &&
+    !hideWhatsNew &&
+    seenWhatsNewVersion !== WHATS_NEW_VERSION;
+
   return (
     <>
       <Suspense fallback={<ScreenFallback />}>{renderScreen(screen)}</Suspense>
       <InviteJoinSheet />
+      <WhatsNewSheet open={showWhatsNew} onClose={() => undefined} />
     </>
   );
 }

@@ -658,10 +658,11 @@ export function DiceRig(props: DiceRigProps) {
             const idx = i as 0 | 1;
             const pos = finalSample?.dice[idx]?.p ?? hands.current[idx].p;
             const quat = finalSample?.dice[idx]?.q ?? hands.current[idx].q;
+            const face = w.values ? w.values[idx] : readTop(quat).value;
             return {
               x: pos.x,
               z: pos.z,
-              yaw: yawOf(w.values![idx], quat),
+              yaw: yawOf(face, quat),
               onTable: pos.y >= -0.6 && overTable(p.current.table, pos.x, pos.z),
             };
           }) as [StreamRest, StreamRest];

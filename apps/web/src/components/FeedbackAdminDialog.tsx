@@ -102,7 +102,7 @@ export function FeedbackAdminDialog({ open, onClose }: { open: boolean; onClose:
         >
           <label className="field">
             {t('feedback.adminKey')}
-            <input type="text" autoComplete="off" value={adminKey} onChange={(e) => setAdminKey(e.target.value)} />
+            <input type="password" autoComplete="off" value={adminKey} onChange={(e) => setAdminKey(e.target.value)} />
           </label>
           <button type="submit" className="btn primary block" disabled={!adminKey.trim()}>
             {t('feedback.load')}

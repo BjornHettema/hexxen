@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 
 export const BASE_URL = process.env.BASE_URL ?? 'http://127.0.0.1:8787';
+export const E2E_ADMIN_KEY = process.env.FEEDBACK_ADMIN_KEY ?? 'e2e-admin-key';
 export const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 export const NPM_CMD = process.platform === 'win32' ? 'npm.cmd' : 'npm';
 
@@ -53,7 +54,7 @@ export async function startWrangler(url = BASE_URL) {
   const logs = [];
   const child = spawn(
     process.execPath,
-    [wranglerBin, 'dev', '--port', port, '--ip', host, '--persist-to', persistDir],
+    [wranglerBin, 'dev', '--port', port, '--ip', host, '--persist-to', persistDir, '--var', `FEEDBACK_ADMIN_KEY:${E2E_ADMIN_KEY}`],
     {
       cwd: REPO_ROOT,
       stdio: ['ignore', 'pipe', 'pipe'],

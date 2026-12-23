@@ -84,6 +84,17 @@ export function GameScreen({ src }: { src: GameSource }) {
   const [streamOwner, setStreamOwner] = useState<string | null>(null);
   const [watchSelected, setWatchSelected] = useState<[boolean, boolean]>([false, false]);
   const [bigReady, setBigReady] = useState(true);
+  const [glLost, setGlLost] = useState(false);
+  const [force2d, setForce2d] = useState(false);
+  const [sceneKey, setSceneKey] = useState(0);
+  const prevQualityRef = useRef(settings.quality);
+  useEffect(() => {
+    if (prevQualityRef.current !== settings.quality) {
+      prevQualityRef.current = settings.quality;
+      setForce2d(false);
+      setGlLost(false);
+    }
+  }, [settings.quality]);
   const onlineTerminal = useOnline(
     (s) =>
       src.online &&
@@ -433,7 +444,7 @@ export function GameScreen({ src }: { src: GameSource }) {
     afterEvents(ev);
   };
 
-  const quality = settings.quality;
+  const quality = force2d ? 'off' : settings.quality;
   const throwDice = (strength: number, aimX: number, swipe: { vx: number; vy: number } | null) => {
     if (phase !== 'hand') return;
     unlockAudio();
@@ -607,6 +618,7 @@ export function GameScreen({ src }: { src: GameSource }) {
         <div style={{ position: 'absolute', inset: 0 }} {...swipe}>
           <Suspense fallback={<SceneFallback />}>
             <Scene
+              key={sceneKey}
               table={table}
               seats={seats}
               viewerId={viewerId}
@@ -628,8 +640,57 @@ export function GameScreen({ src }: { src: GameSource }) {
               {...(src.sendTableLive ? { onTableLive: src.sendTableLive } : {})}
               {...(src.subscribeTableLive ? { watchLive: watchLiveRef, watchSelected } : {})}
               paused={(menuOpen || exitOpen || confirm !== null || phase === 'pass' || phase === 'roundDone') && phase !== 'rolling'}
+              onContextLost={() => setGlLost(true)}
+              onContextRestored={() => {
+                setGlLost(false);
+                setSceneKey((k) => k + 1);
+              }}
             />
           </Suspense>
+          {glLost && (
+            <div
+              className="well stack"
+              role="alert"
+              style={{
+                position: 'fixed',
+                left: 16,
+                right: 16,
+                top: '50%',
+                transform: 'translateY(-50%)',
+                zIndex: 45,
+                maxWidth: 420,
+                margin: '0 auto',
+                textAlign: 'center',
+              }}
+            >
+              <strong style={{ fontFamily: 'var(--serif)', color: 'var(--enamel-amber-hi)' }}>
+                {t('game.glLostTitle')}
+              </strong>
+              <p className="muted small" style={{ margin: 0 }}>{t('game.glLostBody')}</p>
+              <div className="row" style={{ gap: 8 }}>
+                <button
+                  type="button"
+                  className="btn primary grow"
+                  onClick={() => {
+                    setGlLost(false);
+                    setSceneKey((k) => k + 1);
+                  }}
+                >
+                  {t('game.glRetry')}
+                </button>
+                <button
+                  type="button"
+                  className="btn grow"
+                  onClick={() => {
+                    setGlLost(false);
+                    setForce2d(true);
+                  }}
+                >
+                  {t('game.glFallback2d')}
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       ) : null}
 

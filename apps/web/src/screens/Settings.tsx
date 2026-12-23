@@ -4,10 +4,11 @@ import { useData } from '../store/data.ts';
 import { useOnline } from '../store/online.ts';
 import { useT } from '../i18n/index.ts';
 import { Segmented, Switch, TopBar } from '../components/ui.tsx';
-import { BellIcon, CheckIcon, CopyIcon, FeedbackIcon, LinkIcon, ReloadIcon } from '../components/BrassIcons.tsx';
+import { BellIcon, CheckIcon, CopyIcon, FeedbackIcon, LinkIcon, ReloadIcon, TrophyRecord } from '../components/BrassIcons.tsx';
 import { FeedbackDialog } from '../components/FeedbackDialog.tsx';
 import { FeedbackAdminDialog } from '../components/FeedbackAdminDialog.tsx';
 import { ConfirmSheet } from '../components/ConfirmSheet.tsx';
+import { WhatsNewSheet } from '../components/WhatsNewSheet.tsx';
 import { browserName, canHaptic, haptic } from '../lib/haptics.ts';
 import { isIosNonStandalone, pushSupported, subscribePush, unsubscribePush } from '../lib/push.ts';
 import { reloadApp } from '../lib/reload.ts';
@@ -154,7 +155,7 @@ export function PlayerIdentitySection() {
 }
 
 export function BuildVersionLine() {
-  const version = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : 'v0.7';
+  const version = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : 'v0.8';
   return (
     <p className="muted small build-version" style={{ margin: 0, fontVariantNumeric: 'tabular-nums' }}>
       Hexxen {version}
@@ -167,6 +168,7 @@ export function SettingsScreen() {
   const back = useApp((s) => s.back);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [inboxOpen, setInboxOpen] = useState(false);
+  const [whatsNewOpen, setWhatsNewOpen] = useState(false);
   const [confirmReload, setConfirmReload] = useState(false);
 
   return (
@@ -178,6 +180,10 @@ export function SettingsScreen() {
         <button type="button" className="btn block" onClick={() => setConfirmReload(true)}>
           <ReloadIcon size={18} />
           <span>{t('app.reload')}</span>
+        </button>
+        <button type="button" className="btn block" onClick={() => setWhatsNewOpen(true)}>
+          <TrophyRecord size={18} />
+          <span>{t('whatsNew.button')}</span>
         </button>
         <button type="button" className="btn block" onClick={() => setFeedbackOpen(true)}>
           <FeedbackIcon size={18} />
@@ -192,6 +198,7 @@ export function SettingsScreen() {
       </div>
       <FeedbackDialog open={feedbackOpen} onClose={() => setFeedbackOpen(false)} context={{ screen: 'settings' }} />
       <FeedbackAdminDialog open={inboxOpen} onClose={() => setInboxOpen(false)} />
+      <WhatsNewSheet open={whatsNewOpen} onClose={() => setWhatsNewOpen(false)} />
       <ConfirmSheet
         open={confirmReload}
         tone="primary"

@@ -52,6 +52,8 @@ export interface Settings {
   haptics: boolean;
   selectMode: 'keep' | 'reroll';
   pushAlerts: boolean;
+  seenWhatsNewVersion?: string;
+  hideWhatsNew?: boolean;
 }
 
 export interface HistoryPlayer {

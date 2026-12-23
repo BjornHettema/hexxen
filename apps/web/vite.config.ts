@@ -15,9 +15,9 @@ function resolveCommitSha(): string {
 
 const sha = resolveCommitSha();
 const buildStamp = `${new Date().toISOString().slice(0, 16).replace('T', ' ')} UTC`;
-const appVersion = `v0.7 · ${sha} · ${buildStamp}`;
+const appVersion = `v0.8 · ${sha} · ${buildStamp}`;
 const buildId = `${sha}-${Date.now().toString(36)}`;
-const PROTOCOL_VERSION = 2;
+const PROTOCOL_VERSION = 3;
 
 export default defineConfig({
   define: {
