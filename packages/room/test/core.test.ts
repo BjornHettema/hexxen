@@ -400,6 +400,12 @@ describe('resync and deltas', () => {
     expect(core.handle(BAS, { t: 'resync' })).toEqual({ changed: false, resync: true });
     expect(core.data.version).toBe(vStart + 6);
   });
+
+  it('rejects hello with mismatched protocol version', () => {
+    const core = new RoomCore(RoomCore.create('HXKV', 0), { now: () => 1, random: () => 0, newId: () => 'g1' });
+    const res = core.handle(null, { t: 'hello', clientId: HOST, profile: profile('Anna', '#d9a441'), protocol: 999 });
+    expect(res.error?.code).toBe('VERSION_MISMATCH');
+  });
 });
 
 describe('profileId', () => {

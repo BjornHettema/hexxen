@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { get as idbGet, set as idbSet } from 'idb-keyval';
-import { CODE_PATTERN } from '@hexxen/room';
+import { CODE_PATTERN, ROOM_PROTOCOL_VERSION, type RoomInfo } from '@hexxen/room';
 import { useApp } from '../store/app.ts';
 import { useData } from '../store/data.ts';
 import { profileSpec, useOnline } from '../store/online.ts';
 import { ensurePlayerIdentity } from '../lib/playerIdentity.ts';
+import { autoRefreshForBuildMismatch } from '../lib/reload.ts';
 import { useT, type Key } from '../i18n/index.ts';
 import { TopBar } from '../components/ui.tsx';
 import { ProfileDialog } from '../components/ProfileDialog.tsx';
@@ -12,7 +13,7 @@ import { EditIcon, PlusIcon } from '../components/BrassIcons.tsx';
 
 export function errorText(t: ReturnType<typeof useT>, code: string, message: string): string {
   if (code === 'COLOR_TAKEN') return t('online.colorTaken');
-  const known = ['NETWORK', 'NOT_FOUND', 'ROOM_FULL', 'ROOM_ENDED', 'KICKED', 'NAME_REQUIRED'];
+  const known = ['NETWORK', 'NOT_FOUND', 'ROOM_FULL', 'ROOM_ENDED', 'KICKED', 'NAME_REQUIRED', 'VERSION_MISMATCH'];
   return known.includes(code) ? t(`online.error.${code}` as Key) : t('online.error.generic', { message });
 }
 
@@ -76,8 +77,14 @@ export function OnlineHome() {
     setBusy(true);
     setLocalError(null);
     try {
-      const res = await fetch(`/api/rooms/${cleanCode}`);
-      const info = (await res.json()) as { exists: boolean; phase?: string };
+      const res = await fetch(`/api/rooms/${cleanCode}`, { cache: 'no-store' });
+      const info = (await res.json()) as RoomInfo;
+      if (
+        info.protocol !== ROOM_PROTOCOL_VERSION ||
+        (info.buildId && info.buildId !== __APP_BUILD_ID__)
+      ) {
+        if (autoRefreshForBuildMismatch(cleanCode)) return;
+      }
       if (!info.exists) {
         setBusy(false);
         return setLocalError(t('online.error.NOT_FOUND'));

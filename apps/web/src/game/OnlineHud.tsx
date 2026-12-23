@@ -226,11 +226,8 @@ export function useOnlineMenu(src: GameSource, onDone: () => void): GameMenuOnli
         onConfirm={() => {
           setPendingAction(null);
           onDone();
-          send({ t: 'quit' });
-          setTimeout(() => {
-            leave();
-            go('home');
-          }, 150);
+          leave(true);
+          go('home');
         }}
         onCancel={() => setPendingAction(null)}
       />

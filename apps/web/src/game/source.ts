@@ -37,6 +37,8 @@ export interface GameSource {
   endGame: () => string | null;
   presence?: Record<string, 'offline' | 'reconnecting'> | undefined;
   skip?: (() => void) | undefined;
+  poke?: (() => void) | undefined;
+  pokeState?: { playerId: string; until: number; seq: number; sent: boolean } | null | undefined;
   sendThrowFrame?: ((frame: ThrowFrame) => void) | undefined;
   subscribeThrowFrames?: ((cb: (playerId: string, frame: ThrowFrame) => void) => () => void) | undefined;
   sendTableLive?: ((live: TableLive) => void) | undefined;
@@ -132,6 +134,8 @@ export function useOnlineSource(): GameSource {
     quiet,
     dismissed,
     dismiss,
+    poke,
+    pokeState,
     snapshot,
     status,
     clientId,
@@ -167,6 +171,8 @@ export function useOnlineSource(): GameSource {
     quiet,
     dismissed,
     dismiss,
+    poke,
+    pokeState,
     table,
     players,
     me: clientId,

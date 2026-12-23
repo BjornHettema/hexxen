@@ -1,5 +1,14 @@
 import { DurableObject } from 'cloudflare:workers';
-import { CODE_ALPHABET, CODE_PATTERN, RoomCore, type PushSubData, type RoomData, type ServerMessage } from '@hexxen/room';
+import {
+  CODE_ALPHABET,
+  CODE_PATTERN,
+  ROOM_PROTOCOL_VERSION,
+  RoomCore,
+  type PushSubData,
+  type RoomData,
+  type RoomInfo,
+  type ServerMessage,
+} from '@hexxen/room';
 import type { GameEvent } from '@hexxen/engine';
 import { getVapidConfig, isValidPushSub, sendWebPush, type PushPayload } from './push.ts';
 
@@ -41,11 +50,32 @@ interface PlayerRecord {
 }
 
 const ROOM_TTL_MS = 24 * 60 * 60 * 1000;
+const POKE_COOLDOWN_MS = 15_000;
 const RECOVERY_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
 const RECOVERY_PATTERN = /^HEX-[2-9A-HJ-NP-Z]{4}$/;
 const FEEDBACK_PREFIX = 'feedback:';
 const FEEDBACK_CATS = new Set(['bug', 'idea', 'text']);
 const MAX_FEEDBACK_LIST = 100;
+
+let cachedBuildId: string | null = null;
+
+async function loadBuildId(requestUrl: string, env: Env): Promise<string | undefined> {
+  if (cachedBuildId) return cachedBuildId;
+  try {
+    const res = await env.ASSETS.fetch(new Request(new URL('/version.json', requestUrl)));
+    if (!res.ok) return undefined;
+    const ct = res.headers.get('content-type') ?? '';
+    if (!ct.includes('json')) return undefined;
+    const data = (await res.json()) as { buildId?: unknown };
+    if (typeof data.buildId === 'string' && data.buildId) {
+      cachedBuildId = data.buildId;
+      return cachedBuildId;
+    }
+    return undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 function randomCode(): string {
   const bytes = new Uint8Array(4);
@@ -281,6 +311,14 @@ export default {
       return handleDeleteFeedback(fbMatch[1]!, request, url, env);
     }
 
+    if (url.pathname === '/api/version' && request.method === 'GET') {
+      const buildId = await loadBuildId(request.url, env);
+      return Response.json(
+        { protocol: ROOM_PROTOCOL_VERSION, ...(buildId ? { buildId } : {}) },
+        { headers: { 'Cache-Control': 'no-store' } },
+      );
+    }
+
     if (url.pathname === '/api/rooms' && request.method === 'POST') {
       for (let attempt = 0; attempt < 8; attempt++) {
         const code = randomCode();
@@ -292,13 +330,21 @@ export default {
     const match = url.pathname.match(/^\/api\/rooms\/([A-Za-z]{4})(\/ws)?$/);
     if (match) {
       const code = match[1]!.toUpperCase();
-      if (!CODE_PATTERN.test(code)) return Response.json({ exists: false }, { status: 404 });
+      if (!CODE_PATTERN.test(code)) {
+        return Response.json({ exists: false, protocol: ROOM_PROTOCOL_VERSION }, { status: 404, headers: { 'Cache-Control': 'no-store' } });
+      }
       const stub = env.ROOMS.getByName(code);
       if (match[2]) {
         if (request.headers.get('Upgrade') !== 'websocket') return new Response('Expected Upgrade: websocket', { status: 426 });
         return stub.fetch(request);
       }
-      return Response.json(await stub.info());
+      const [roomInfo, buildId] = await Promise.all([stub.info(), loadBuildId(request.url, env)]);
+      const body: RoomInfo = {
+        ...roomInfo,
+        protocol: ROOM_PROTOCOL_VERSION,
+        ...(buildId ? { buildId } : {}),
+      };
+      return Response.json(body, { headers: { 'Cache-Control': 'no-store' } });
     }
 
     if (url.pathname.startsWith('/api/')) return new Response('Not found', { status: 404 });
@@ -309,6 +355,7 @@ export default {
 export class Room extends DurableObject<Env> {
   private core: RoomCore | null = null;
   private pushSubs: Record<string, StoredPushSub> = {};
+  private pokeMap = new Map<string, number>();
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -332,12 +379,17 @@ export class Room extends DurableObject<Env> {
     return true;
   }
 
-  async info(): Promise<{ exists: boolean; phase?: string; players?: number }> {
+  async info(): Promise<Omit<RoomInfo, 'protocol' | 'buildId'>> {
     if (!this.core) return { exists: false };
+    const active = this.core.data.players.filter((p) => !p.left);
+    const host = active.find((p) => p.id === this.core!.data.hostId) ?? active[0];
     return {
       exists: true,
       phase: this.core.data.phase,
-      players: this.core.data.players.filter((p) => !p.left).length,
+      players: active.length,
+      ...(host?.name ? { hostName: host.name } : {}),
+      ...(this.core.data.location ? { location: this.core.data.location } : {}),
+      takenColors: active.map((p) => p.color),
     };
   }
 
@@ -379,6 +431,35 @@ export class Room extends DurableObject<Env> {
       if (!attachment.clientId || !(attachment.clientId in this.pushSubs)) return;
       delete this.pushSubs[attachment.clientId];
       await this.ctx.storage.put('pushSubs', this.pushSubs);
+      return;
+    }
+    if (msgType === 'poke') {
+      if (!attachment.clientId || this.core.data.phase !== 'playing') return;
+      const poker = this.core.data.players.find((p) => p.id === attachment.clientId && !p.left);
+      if (!poker) return;
+      const round = this.core.game.round;
+      const targetId = round ? round.turn.playerId : this.core.game.lastRoundFinalPlayer;
+      if (!targetId) return;
+      const target = this.core.data.players.find((p) => p.id === targetId && !p.left);
+      if (!target || target.ownerId === attachment.clientId) return;
+      const key = `${round?.number ?? this.core.game.completedRounds}:${targetId}`;
+      const now = Date.now();
+      const until = this.pokeMap.get(key) ?? 0;
+      if (now < until) {
+        this.send(ws, { t: 'poked', playerId: targetId, byName: poker.name, sent: false, cooldownMs: until - now });
+        return;
+      }
+      if (!this.pushSubs[target.ownerId]) {
+        this.send(ws, { t: 'poked', playerId: targetId, byName: poker.name, sent: false, cooldownMs: 0 });
+        return;
+      }
+      this.pokeMap.set(key, now + POKE_COOLDOWN_MS);
+      if (this.pokeMap.size > 16) {
+        const oldest = this.pokeMap.keys().next().value;
+        if (oldest) this.pokeMap.delete(oldest);
+      }
+      this.broadcast({ t: 'poked', playerId: targetId, byName: poker.name, sent: true, cooldownMs: POKE_COOLDOWN_MS }, null);
+      this.ctx.waitUntil(this.sendPokePush(target.ownerId, target.name, poker.name));
       return;
     }
     const isHello = msgType === 'hello';
@@ -494,6 +575,33 @@ export class Room extends DurableObject<Env> {
     );
     if (goneIds.length > 0) {
       for (const id of goneIds) delete this.pushSubs[id];
+      await this.ctx.storage.put('pushSubs', this.pushSubs);
+    }
+  }
+
+  private async sendPokePush(ownerId: string, targetName: string, byName: string): Promise<void> {
+    if (!this.core) return;
+    const entry = this.pushSubs[ownerId];
+    if (!entry) return;
+    const vapid = await getVapidConfig(this.env.PLAYERS, {
+      publicKey: this.env.VAPID_PUBLIC_KEY,
+      privateJwk: this.env.VAPID_PRIVATE_JWK,
+      subject: this.env.VAPID_SUBJECT,
+    });
+    if (!vapid) return;
+    const code = this.core.data.code;
+    const payload: PushPayload = {
+      title: 'Hexxen',
+      body:
+        entry.lang === 'nl'
+          ? `${byName} port je: jouw beurt, ${targetName}!`
+          : `${byName} poked you: it's your turn, ${targetName}!`,
+      tag: `hexxen-${code}-turn`,
+      url: `/?room=${code}`,
+    };
+    const res = await sendWebPush(entry.subscription, payload, vapid, 300);
+    if (res.gone) {
+      delete this.pushSubs[ownerId];
       await this.ctx.storage.put('pushSubs', this.pushSubs);
     }
   }

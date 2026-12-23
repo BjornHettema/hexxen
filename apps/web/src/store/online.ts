@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { del as idbDel, get as idbGet, set as idbSet } from 'idb-keyval';
 import { EngineError, apply, type Action, type GameEvent, type GameState } from '@hexxen/engine';
 import {
+  ROOM_PROTOCOL_VERSION,
   seatOrderOf,
   type ClientMessage,
   type ProfileSpec,
@@ -13,6 +14,7 @@ import {
 } from '@hexxen/room';
 import type { Profile } from '../lib/types.ts';
 import { getPushSubscription } from '../lib/push.ts';
+import { autoRefreshForBuildMismatch } from '../lib/reload.ts';
 import { useData } from './data.ts';
 import { buildEntry, useHistory } from './history.ts';
 import { applyDelta, buildHardSync, reconcileSnapshot, sameValue } from './onlineSync.ts';
@@ -23,6 +25,13 @@ export interface OnlineError {
   code: RoomErrorCode | 'NETWORK' | 'NOT_FOUND';
   message: string;
   takenColors?: string[];
+}
+
+export interface PokeState {
+  playerId: string;
+  until: number;
+  seq: number;
+  sent: boolean;
 }
 
 interface SavedRoom {
@@ -49,6 +58,7 @@ interface OnlineStore {
   undos: number;
   quiet: boolean;
   dismissed: string[];
+  pokeState: PokeState | null;
   error: OnlineError | null;
   init: () => Promise<SavedRoom | null>;
   createRoom: () => Promise<string | null>;
@@ -57,9 +67,10 @@ interface OnlineStore {
   send: (msg: ClientMessage) => void;
   dispatch: (action: Action) => GameEvent[] | null;
   dismiss: (key: string) => void;
+  poke: () => void;
   ackEvents: (count: number) => void;
   clearMissed: () => void;
-  leave: () => void;
+  leave: (sendQuit?: boolean) => void;
   clearError: () => void;
 }
 
@@ -165,7 +176,7 @@ export const useOnline = create<OnlineStore>((set, get) => {
 
   const hello = () => {
     const { clientId, profile } = get();
-    if (clientId && profile) rawSend({ t: 'hello', clientId, profile });
+    if (clientId && profile) rawSend({ t: 'hello', clientId, profile, protocol: ROOM_PROTOCOL_VERSION });
   };
 
   const hardSync = (snapshot: RoomSnapshot) => {
@@ -201,7 +212,7 @@ export const useOnline = create<OnlineStore>((set, get) => {
     }
   };
 
-  const stopSocket = () => {
+  const stopSocket = (gracefulQuit = false) => {
     wanted = false;
     resyncPending = false;
     if (retryTimer) clearTimeout(retryTimer);
@@ -209,7 +220,28 @@ export const useOnline = create<OnlineStore>((set, get) => {
     clearTimers();
     const s = socket;
     socket = null;
-    if (s) abandon(s);
+    if (!s) return;
+    if (gracefulQuit && s.readyState === WebSocket.OPEN) {
+      try {
+        s.send(JSON.stringify({ t: 'quit' }));
+      } catch {
+        abandon(s);
+        return;
+      }
+      s.onopen = null;
+      s.onmessage = null;
+      s.onclose = null;
+      s.onerror = null;
+      setTimeout(() => {
+        try {
+          s.close(1000, 'leave');
+        } catch {
+          return;
+        }
+      }, 80);
+      return;
+    }
+    abandon(s);
   };
 
   const gone = (code: 'NOT_FOUND' | 'ROOM_ENDED') => {
@@ -303,7 +335,13 @@ export const useOnline = create<OnlineStore>((set, get) => {
       const prevCount = get().events.length;
       set({ joined: true, error: null, snapshot: msg.snapshot });
       if (code && profile) persist({ code, profile });
-      reconcile(msg.snapshot, true);
+      try {
+        reconcile(msg.snapshot, true);
+      } catch {
+        if (autoRefreshForBuildMismatch(code)) return;
+        set({ error: { code: 'VERSION_MISMATCH', message: 'App version mismatch' } });
+        return;
+      }
       if (code) checkMissedOnWelcome(code, get().events.length, prevCount);
       sendVisibility();
       syncPushSub();
@@ -343,10 +381,29 @@ export const useOnline = create<OnlineStore>((set, get) => {
       set({ dismissed: [...get().dismissed.slice(-30), msg.key] });
       return;
     }
+    if (msg.t === 'poked') {
+      const prev = get().pokeState;
+      set({
+        pokeState: {
+          playerId: msg.playerId,
+          until: msg.cooldownMs > 0 ? Date.now() + msg.cooldownMs : 0,
+          seq: (prev?.seq ?? 0) + 1,
+          sent: msg.sent,
+        },
+      });
+      return;
+    }
     const error: OnlineError = msg.takenColors
       ? { code: msg.code, message: msg.message, takenColors: msg.takenColors }
       : { code: msg.code, message: msg.message };
     console.warn('[hexxen] server error', msg.code, msg.message);
+    if (msg.code === 'VERSION_MISMATCH') {
+      if (autoRefreshForBuildMismatch(get().code)) return;
+      set({ error });
+      stopSocket();
+      set({ status: 'closed' });
+      return;
+    }
     set({ error });
     if (msg.code === 'KICKED' || (msg.code === 'ROOM_ENDED' && !get().joined)) {
       stopSocket();
@@ -476,6 +533,7 @@ export const useOnline = create<OnlineStore>((set, get) => {
     undos: 0,
     quiet: false,
     dismissed: [],
+    pokeState: null,
     error: null,
 
     async init() {
@@ -590,6 +648,12 @@ export const useOnline = create<OnlineStore>((set, get) => {
       rawSend({ t: 'dismiss', key });
     },
 
+    poke() {
+      const cur = get().state?.round?.turn.playerId ?? get().state?.lastRoundFinalPlayer;
+      if (!cur) return;
+      rawSend({ t: 'poke' });
+    },
+
     ackEvents(count) {
       const code = get().code;
       if (!code || count <= 0) return;
@@ -602,12 +666,13 @@ export const useOnline = create<OnlineStore>((set, get) => {
       if (get().missedEvents.length > 0) set({ missedEvents: [] });
     },
 
-    leave() {
+    leave(sendQuit = false) {
+      const shouldQuit = sendQuit && get().joined;
       const code = get().code;
       if (code) void idbDel(`seenEvents:${code}`);
       seenLoadedFor = null;
       persistedSeenCount = 0;
-      stopSocket();
+      stopSocket(shouldQuit);
       persist(null);
       set({
         code: null,
@@ -627,6 +692,7 @@ export const useOnline = create<OnlineStore>((set, get) => {
         undos: 0,
         quiet: false,
         dismissed: [],
+        pokeState: null,
       });
     },
 

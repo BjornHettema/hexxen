@@ -12,6 +12,8 @@ import { SetupTable } from './screens/SetupTable.tsx';
 import { SettingsScreen } from './screens/Settings.tsx';
 import { Rules } from './screens/Rules.tsx';
 import { PlayChoice } from './screens/PlayChoice.tsx';
+import { checkBuildFreshness } from './lib/reload.ts';
+import { InviteJoinSheet } from './components/InviteJoinSheet.tsx';
 import { useHistory } from './store/history.ts';
 import { GameScreen } from './game/GameScreen.tsx';
 import { useLocalSource, useOnlineSource } from './game/source.ts';
@@ -55,6 +57,7 @@ export function App() {
   const gameLoaded = useGame((s) => s.loaded);
   const lang = useData((s) => s.settings.lang);
   const roomPhase = useOnline((s) => (s.joined ? (s.snapshot?.phase ?? null) : null));
+  const onlineIdle = useOnline((s) => s.status === 'idle' && !s.code && !s.snapshot && !s.error);
 
   useEffect(() => {
     const linked = readRoomParam();
@@ -65,11 +68,16 @@ export function App() {
     void useOnline
       .getState()
       .init()
-      .then((saved) => {
+      .then(async (saved) => {
+        if (await checkBuildFreshness(linked ?? saved?.code ?? null)) return;
         const app = useApp.getState();
-        if (linked && linked !== saved?.code) {
-          app.setPendingCode(linked);
-          app.go('online', 'none');
+        if (linked) {
+          if (saved && saved.code === linked) {
+            useOnline.getState().join(saved.code, saved.profile);
+            app.go('lobby', 'none');
+            return;
+          }
+          app.setInviteCode(linked);
           return;
         }
         if (saved) {
@@ -77,6 +85,18 @@ export function App() {
           app.go('lobby', 'none');
         }
       });
+  }, []);
+
+  useEffect(() => {
+    const onVis = () => {
+      if (document.visibilityState !== 'visible') return;
+      const cur = useApp.getState().screen;
+      if (cur === 'home' || cur === 'online' || cur === 'play') {
+        void checkBuildFreshness(useApp.getState().inviteCode ?? useApp.getState().pendingCode ?? null);
+      }
+    };
+    document.addEventListener('visibilitychange', onVis);
+    return () => document.removeEventListener('visibilitychange', onVis);
   }, []);
 
   useEffect(() => {
@@ -92,9 +112,20 @@ export function App() {
     if (screen === 'lobby' && (roomPhase === 'playing' || roomPhase === 'ended')) go('onlineGame');
   }, [screen, roomPhase]);
 
+  useEffect(() => {
+    if ((screen === 'lobby' || screen === 'onlineGame') && onlineIdle) {
+      useApp.getState().go('home', 'none');
+    }
+  }, [screen, onlineIdle]);
+
   if (!loaded || !gameLoaded) return <ScreenFallback />;
 
-  return <Suspense fallback={<ScreenFallback />}>{renderScreen(screen)}</Suspense>;
+  return (
+    <>
+      <Suspense fallback={<ScreenFallback />}>{renderScreen(screen)}</Suspense>
+      <InviteJoinSheet />
+    </>
+  );
 }
 
 function renderScreen(screen: Screen): ReactNode {

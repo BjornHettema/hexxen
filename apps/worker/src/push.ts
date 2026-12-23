@@ -155,7 +155,12 @@ export async function encryptWebPushPayload(
   return concatBytes(header, ciphertext);
 }
 
-export async function sendWebPush(sub: PushSubData, payload: PushPayload, vapid: VapidConfig): Promise<PushSendResult> {
+export async function sendWebPush(
+  sub: PushSubData,
+  payload: PushPayload,
+  vapid: VapidConfig,
+  ttlSeconds = 300,
+): Promise<PushSendResult> {
   try {
     const body = await encryptWebPushPayload(JSON.stringify(payload), sub.keys);
     const jwt = await buildVapidJwt(sub.endpoint, vapid);
@@ -165,7 +170,7 @@ export async function sendWebPush(sub: PushSubData, payload: PushPayload, vapid:
         Authorization: `vapid t=${jwt}, k=${vapid.publicKey}`,
         'Content-Encoding': 'aes128gcm',
         'Content-Type': 'application/octet-stream',
-        TTL: '1800',
+        TTL: String(ttlSeconds),
         Urgency: 'high',
       },
       body: toArrayBuffer(body),

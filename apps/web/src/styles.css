@@ -2957,3 +2957,10 @@ button.menu-item:not(:disabled):active {
 .coaster-crop-mask.roundedSquare {
   border-radius: 18%;
 }
+
+.watch-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}

@@ -77,11 +77,9 @@ export function Lobby() {
   }, [guardActive]);
 
   const performLeave = () => {
-    if (joined) send({ t: 'quit' });
-    setTimeout(() => {
-      leave();
-      go('online');
-    }, joined ? 150 : 0);
+    setBackGuard(null);
+    leave(joined);
+    go('online');
   };
 
   const exit = () => {

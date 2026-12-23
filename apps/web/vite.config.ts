@@ -13,15 +13,29 @@ function resolveCommitSha(): string {
   }
 }
 
+const sha = resolveCommitSha();
 const buildStamp = `${new Date().toISOString().slice(0, 16).replace('T', ' ')} UTC`;
-const appVersion = `v0.7 · ${resolveCommitSha()} · ${buildStamp}`;
+const appVersion = `v0.7 · ${sha} · ${buildStamp}`;
+const buildId = `${sha}-${Date.now().toString(36)}`;
+const PROTOCOL_VERSION = 2;
 
 export default defineConfig({
   define: {
     __APP_VERSION__: JSON.stringify(appVersion),
+    __APP_BUILD_ID__: JSON.stringify(buildId),
   },
   plugins: [
     react(),
+    {
+      name: 'emit-version-json',
+      generateBundle() {
+        this.emitFile({
+          type: 'asset',
+          fileName: 'version.json',
+          source: JSON.stringify({ buildId, version: appVersion, protocol: PROTOCOL_VERSION }),
+        });
+      },
+    },
     VitePWA({
       registerType: 'autoUpdate',
       includeAssets: ['icon.svg', 'favicon.png', 'apple-touch-icon.png'],
@@ -43,6 +57,11 @@ export default defineConfig({
       workbox: {
         importScripts: ['/push-sw.js'],
         globPatterns: ['**/*.{js,css,html,svg,png,webp,woff2,wasm}'],
+        globIgnores: ['**/version.json'],
+        navigateFallbackDenylist: [/^\/api\//, /^\/version\.json$/],
+        cleanupOutdatedCaches: true,
+        clientsClaim: true,
+        skipWaiting: true,
         maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
       },
     }),

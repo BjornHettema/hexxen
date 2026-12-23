@@ -204,6 +204,7 @@ export function resetNavigation(): void {
     draftTable: null,
     pendingCode: null,
     autoJoin: false,
+    inviteCode: null,
     historyId: null,
     historyFresh: false,
   });
@@ -261,6 +262,7 @@ interface AppState {
   draftTable: TableConfig | null;
   pendingCode: string | null;
   autoJoin: boolean;
+  inviteCode: string | null;
   historyId: string | null;
   historyFresh: boolean;
   go: (screen: Screen, dir?: NavDirection) => void;
@@ -269,6 +271,7 @@ interface AppState {
   setDraftPlayers: (ids: string[]) => void;
   setDraftTable: (t: TableConfig | null) => void;
   setPendingCode: (code: string | null, autoJoin?: boolean) => void;
+  setInviteCode: (code: string | null) => void;
   setHistoryId: (id: string | null) => void;
   showHistory: (id: string | null, fresh?: boolean) => void;
 }
@@ -280,6 +283,7 @@ export const useApp = create<AppState>((set, get) => ({
   draftTable: null,
   pendingCode: null,
   autoJoin: false,
+  inviteCode: null,
   historyId: null,
   historyFresh: false,
 
@@ -314,12 +318,12 @@ export const useApp = create<AppState>((set, get) => ({
       }
       if (targetIdx !== -1) {
         const delta = targetIdx - currentIdx - totalSheets;
-        if (typeof history !== 'undefined') {
-          history.go(delta);
-          return;
-        }
         currentIdx = targetIdx;
         historyTrail = historyTrail.slice(0, targetIdx + 1);
+        if (typeof history !== 'undefined' && delta !== 0) {
+          ignorePopCount += 1;
+          history.go(delta);
+        }
         runViewTransition('backward', () => {
           set({ screen, historyId: null, historyFresh: false });
           scrollTop();
@@ -410,6 +414,7 @@ export const useApp = create<AppState>((set, get) => ({
   setDraftPlayers: (draftPlayers) => set({ draftPlayers }),
   setDraftTable: (draftTable) => set({ draftTable }),
   setPendingCode: (pendingCode, autoJoin = false) => set({ pendingCode, autoJoin }),
+  setInviteCode: (inviteCode) => set({ inviteCode }),
 
   setHistoryId: (historyId) => {
     const totalSheets = consumeSheets();
@@ -439,8 +444,18 @@ export const useApp = create<AppState>((set, get) => ({
         break;
       }
     }
-    if (targetIdx !== -1 && typeof history !== 'undefined') {
-      history.go(targetIdx - currentIdx - totalSheets);
+    if (targetIdx !== -1) {
+      const delta = targetIdx - currentIdx - totalSheets;
+      currentIdx = targetIdx;
+      historyTrail = historyTrail.slice(0, targetIdx + 1);
+      if (typeof history !== 'undefined' && delta !== 0) {
+        ignorePopCount += 1;
+        history.go(delta);
+      }
+      runViewTransition('backward', () => {
+        set({ historyId: null, historyFresh: false });
+        scrollTop();
+      });
       return;
     }
     historyTrail[currentIdx] = { screen: 'history', historyId: null };

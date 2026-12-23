@@ -16,13 +16,25 @@ self.addEventListener('push', (event) => {
     }
   }
   event.waitUntil(
-    self.registration.showNotification(payload.title, {
-      body: payload.body,
-      tag: payload.tag,
-      icon: '/icon-192.png',
-      badge: '/icon-192.png',
-      data: { url: payload.url },
-    }),
+    self.registration
+      .getNotifications({ tag: payload.tag })
+      .then((existing) => {
+        for (const n of existing) n.close();
+      })
+      .catch(() => undefined)
+      .then(() =>
+        self.registration.showNotification(payload.title, {
+          body: payload.body,
+          tag: payload.tag,
+          renotify: true,
+          silent: false,
+          vibrate: [200, 100, 240],
+          timestamp: Date.now(),
+          icon: '/icon-192.png',
+          badge: '/icon-192.png',
+          data: { url: payload.url },
+        }),
+      ),
   );
 });
 

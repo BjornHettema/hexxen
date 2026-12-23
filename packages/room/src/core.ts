@@ -1,6 +1,7 @@
 import { EngineError, apply, replay, type Action, type GameEvent, type GameState } from '@hexxen/engine';
 import {
   MAX_PLAYERS,
+  ROOM_PROTOCOL_VERSION,
   type ClientMessage,
   type DiePose,
   type ProfileSpec,
@@ -247,7 +248,12 @@ export class RoomCore {
       return fail('BAD_MESSAGE', 'Message must be an object with a type');
     }
     const msg = raw as ClientMessage;
-    if (msg.t === 'hello') return this.hello(msg.clientId, msg.profile);
+    if (msg.t === 'hello') {
+      if (typeof msg.protocol === 'number' && msg.protocol !== ROOM_PROTOCOL_VERSION) {
+        return fail('VERSION_MISMATCH', 'App version mismatch');
+      }
+      return this.hello(msg.clientId, msg.profile);
+    }
     if (!clientId) return fail('NOT_JOINED', 'Say hello first');
     const me = this.activePlayer(clientId);
     if (!me) return fail('NOT_JOINED', 'You are not in this room');

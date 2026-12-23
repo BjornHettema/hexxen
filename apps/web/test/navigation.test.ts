@@ -467,6 +467,29 @@ describe('navigation and sheet stack', () => {
     expect(useOnline.getState().leave).toHaveBeenCalledTimes(1);
   });
 
+  it('go(online) rewinds synchronously from lobby and onlineGame even with active backGuard and open sheet', () => {
+    initNavigation();
+    const app = useApp.getState();
+    app.go('play');
+    app.go('online');
+    app.go('lobby');
+    setBackGuard(() => true);
+    registerSheet('leave-confirm', () => undefined);
+
+    app.go('online');
+    expect(useApp.getState().screen).toBe('online');
+    expect(getHistoryTrail()).toEqual([
+      { screen: 'home', historyId: null },
+      { screen: 'play', historyId: null },
+      { screen: 'online', historyId: null },
+    ]);
+
+    app.go('lobby');
+    app.go('onlineGame');
+    app.go('online');
+    expect(useApp.getState().screen).toBe('online');
+  });
+
   it('keeps nl and en i18n dictionaries in complete key parity with non-empty values', () => {
     const { nl, en } = extractDicts(i18nSource);
     const nlKeys = Object.keys(nl).sort();

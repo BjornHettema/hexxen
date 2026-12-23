@@ -84,8 +84,19 @@ export interface PushSubData {
   };
 }
 
+export interface RoomInfo {
+  exists: boolean;
+  phase?: RoomPhase;
+  players?: number;
+  hostName?: string;
+  location?: string;
+  takenColors?: string[];
+  protocol: number;
+  buildId?: string;
+}
+
 export type ClientMessage =
-  | { t: 'hello'; clientId: string; profile: ProfileSpec }
+  | { t: 'hello'; clientId: string; profile: ProfileSpec; protocol?: number }
   | { t: 'addGuest'; profile: ProfileSpec }
   | { t: 'setTable'; table: TableSpec }
   | { t: 'setLocation'; location: string }
@@ -97,6 +108,7 @@ export type ClientMessage =
   | { t: 'quit' }
   | { t: 'end' }
   | { t: 'dismiss'; key: string }
+  | { t: 'poke' }
   | { t: 'throwFrame'; frame: ThrowFrame }
   | { t: 'tableLive'; live: TableLive }
   | { t: 'visibility'; hidden: boolean }
@@ -116,6 +128,7 @@ export type RoomErrorCode =
   | 'KICKED'
   | 'WRONG_PHASE'
   | 'NOT_ENOUGH_PLAYERS'
+  | 'VERSION_MISMATCH'
   | 'ENGINE';
 
 export type ServerMessage =
@@ -132,10 +145,12 @@ export type ServerMessage =
       pendingSeats?: string[];
     }
   | { t: 'dismiss'; key: string }
+  | { t: 'poked'; playerId: string; byName: string; sent: boolean; cooldownMs: number }
   | { t: 'throwFrame'; playerId: string; frame: ThrowFrame }
   | { t: 'tableLive'; playerId: string; live: TableLive }
   | { t: 'error'; code: RoomErrorCode; message: string; takenColors?: string[] };
 
+export const ROOM_PROTOCOL_VERSION = 2;
 export const MAX_PLAYERS = 12;
 export const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
 export const CODE_PATTERN = /^[A-HJ-NP-Z]{4}$/;

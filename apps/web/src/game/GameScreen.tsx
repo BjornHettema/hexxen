@@ -7,7 +7,7 @@ import { rollDie } from '../lib/random.ts';
 import { clack, coin, fanfare, glassClink, slideWhistle, splash, unlockAudio } from '../lib/sound.ts';
 import { catchUpDrinksFor, feedFor, type FeedSound } from './eventFeed.ts';
 import { DiceChips, ThrowRing, TopViewIcon } from './HudParts.tsx';
-import { AlertMark, CameraSeatIcon, GamesDice, MenuLinesIcon, TrophyRecord } from '../components/BrassIcons.tsx';
+import { AlertMark, BellIcon, CameraSeatIcon, GamesDice, MenuLinesIcon, TrophyRecord } from '../components/BrassIcons.tsx';
 import { hapticPreset } from '../lib/haptics.ts';
 import type { TableLive } from '@hexxen/room';
 import type { Finger, RollResult, ScenePhase, SeatInfo, ThrowCommand } from '../three/types.ts';
@@ -156,6 +156,34 @@ export function GameScreen({ src }: { src: GameSource }) {
   }, []);
 
   const nameOf = (id: string | null | undefined) => (id ? (players[id]?.name ?? '') : '');
+  const lastPokeSeq = useRef(0);
+  const [pokeNow, setPokeNow] = useState(() => Date.now());
+  const pokeState = src.pokeState ?? null;
+  const pokeUntil = pokeState && pokeState.playerId === current ? pokeState.until : 0;
+
+  useEffect(() => {
+    if (!pokeState || pokeState.seq === 0 || pokeState.seq === lastPokeSeq.current) return;
+    lastPokeSeq.current = pokeState.seq;
+    const targetName = players[pokeState.playerId]?.name ?? '';
+    if (pokeState.sent) {
+      pushToast({ id: ++toastSeq, kind: 'text', text: t('online.pokeSent', { name: targetName }) });
+    } else if (pokeState.until === 0) {
+      pushToast({ id: ++toastSeq, kind: 'text', text: t('online.pokeNoPush', { name: targetName }) });
+    }
+  }, [pokeState, players, pushToast, t]);
+
+  useEffect(() => {
+    if (pokeUntil <= Date.now()) return;
+    setPokeNow(Date.now());
+    const id = window.setInterval(() => {
+      const now = Date.now();
+      setPokeNow(now);
+      if (now >= pokeUntil) window.clearInterval(id);
+    }, 500);
+    return () => window.clearInterval(id);
+  }, [pokeUntil]);
+
+  const pokeLeftSec = pokeUntil > pokeNow ? Math.ceil((pokeUntil - pokeNow) / 1000) : 0;
 
   useEffect(() => {
     if (seq === seenSeq.current) return;
@@ -736,10 +764,24 @@ export function GameScreen({ src }: { src: GameSource }) {
                 </div>
               </div>
             )}
-            {src.isHost && src.skip && current && src.presence?.[current] === 'offline' && (
-              <button type="button" className="btn small" onClick={src.skip}>
-                {t('online.skip', { name: nextName })}
-              </button>
+            {current && src.presence?.[current] === 'offline' && (
+              <div className="watch-actions">
+                {src.poke && (
+                  <button type="button" className="btn small" disabled={pokeLeftSec > 0} onClick={src.poke}>
+                    <BellIcon size={16} />
+                    <span>
+                      {pokeLeftSec > 0
+                        ? t('online.pokeCooldown', { s: pokeLeftSec })
+                        : t('online.poke', { name: nextName })}
+                    </span>
+                  </button>
+                )}
+                {src.isHost && src.skip && (
+                  <button type="button" className="btn small" onClick={src.skip}>
+                    {t('online.skip', { name: nextName })}
+                  </button>
+                )}
+              </div>
             )}
           </div>
         )}
