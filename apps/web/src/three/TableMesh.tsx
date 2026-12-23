@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { CuboidCollider, CylinderCollider, RigidBody } from '@react-three/rapier';
 import type { Quality, TableConfig } from '../lib/types.ts';
@@ -6,9 +6,9 @@ import { RECT_MAT_HEIGHT, SEAT_MARKER_INSET, seatWorld, tableSurfaceY } from '..
 import { roundDecalUrl } from '../lib/artCatalog.ts';
 import type { SeatInfo } from './types.ts';
 
-export const TABLE_TOP_THICKNESS = 0.4;
-export const OUTDOOR_TOP_THICKNESS = 0.14;
-export const MAT_HEIGHT = RECT_MAT_HEIGHT;
+const TABLE_TOP_THICKNESS = 0.4;
+const OUTDOOR_TOP_THICKNESS = 0.14;
+const MAT_HEIGHT = RECT_MAT_HEIGHT;
 export const FLOOR_Y = -7.5;
 
 const textureLoader = new THREE.TextureLoader();
@@ -35,15 +35,32 @@ function outdoorTopTexture(): THREE.CanvasTexture {
   const c = document.createElement('canvas');
   c.width = c.height = S;
   const g = c.getContext('2d')!;
-  g.fillStyle = '#3a403f';
-  g.fillRect(0, 0, S, S);
+  const img = g.createImageData(S, S);
+  const d = img.data;
+  for (let i = 0; i < d.length; i += 4) {
+    d[i] = 58;
+    d[i + 1] = 64;
+    d[i + 2] = 63;
+    d[i + 3] = 255;
+  }
   for (let i = 0; i < 4200; i++) {
     const x = (i * 97) % S;
     const y = (i * 193) % S;
     const v = 54 + ((i * 13) % 18);
-    g.fillStyle = `rgb(${v},${v + 4},${v + 3})`;
-    g.fillRect(x, y, 2, 2);
+    for (let dy = 0; dy < 2; dy++) {
+      const py = y + dy;
+      if (py >= S) continue;
+      for (let dx = 0; dx < 2; dx++) {
+        const px = x + dx;
+        if (px >= S) continue;
+        const off = (py * S + px) * 4;
+        d[off] = v;
+        d[off + 1] = v + 4;
+        d[off + 2] = v + 3;
+      }
+    }
   }
+  g.putImageData(img, 0, 0);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
@@ -78,14 +95,21 @@ function oakReliefTexture(): THREE.CanvasTexture {
   const g = c.getContext('2d')!;
   const planks = 6;
   const ph = S / planks;
-  g.fillStyle = '#9c9c9c';
-  g.fillRect(0, 0, S, S);
+  const img = g.createImageData(S, S);
+  const d = img.data;
+  for (let i = 0; i < d.length; i += 4) {
+    d[i] = 156;
+    d[i + 1] = 156;
+    d[i + 2] = 156;
+    d[i + 3] = 255;
+  }
   for (let p = 0; p < planks; p++) {
     const phase = p * 1.7 + 0.5;
     const knotX = ((p * 173 + 90) % (S - 120)) + 60;
     const knotY = p * ph + ph * 0.52;
+    const seamStart = Math.floor(p * ph);
     for (let y = 0; y < ph; y += 2) {
-      const yy = p * ph + y;
+      const yy = seamStart + y;
       for (let x = 0; x < S; x += 3) {
         const dx = (x - knotX) * 0.035;
         const dy = (yy - knotY) * 0.09;
@@ -94,17 +118,36 @@ function oakReliefTexture(): THREE.CanvasTexture {
         const grain = Math.sin((y + wave) * 0.78) * 0.5 + 0.5;
         const pore = ((x * 31 + yy * 17) % 29 === 0) ? -22 : 0;
         const v = Math.max(24, Math.min(245, Math.round(118 + grain * 86 + pore)));
-        g.fillStyle = `rgb(${v},${v},${v})`;
-        g.fillRect(x, yy, 3, 2);
+        for (let dy2 = 0; dy2 < 2; dy2++) {
+          const py = yy + dy2;
+          if (py >= S) continue;
+          for (let dx2 = 0; dx2 < 3; dx2++) {
+            const px = x + dx2;
+            if (px >= S) continue;
+            const off = (py * S + px) * 4;
+            d[off] = v;
+            d[off + 1] = v;
+            d[off + 2] = v;
+          }
+        }
       }
     }
-    g.fillStyle = '#525252';
-    g.fillRect(0, p * ph, S, 2);
-    g.fillStyle = '#1a1a1a';
-    g.fillRect(0, p * ph + 2, S, 3);
-    g.fillStyle = '#6c6c6c';
-    g.fillRect(0, p * ph + 5, S, 2);
+    const paintRow = (rowY: number, height: number, shade: number) => {
+      for (let ry = rowY; ry < rowY + height; ry++) {
+        if (ry < 0 || ry >= S) continue;
+        for (let x = 0; x < S; x++) {
+          const off = (ry * S + x) * 4;
+          d[off] = shade;
+          d[off + 1] = shade;
+          d[off + 2] = shade;
+        }
+      }
+    };
+    paintRow(seamStart, 2, 0x52);
+    paintRow(seamStart + 2, 3, 0x1a);
+    paintRow(seamStart + 5, 2, 0x6c);
   }
+  g.putImageData(img, 0, 0);
   const tex = new THREE.CanvasTexture(c);
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.anisotropy = 4;
@@ -211,6 +254,16 @@ const cornerSideGeo = new THREE.BoxGeometry(0.14, 0.03, 0.46);
 const cornerCapGeo = new THREE.BoxGeometry(0.48, TABLE_TOP_THICKNESS + 0.02, 0.05);
 const cornerCapSideGeo = new THREE.BoxGeometry(0.05, TABLE_TOP_THICKNESS + 0.02, 0.48);
 const rivetGeo = new THREE.CylinderGeometry(0.028, 0.028, 0.022, 8);
+const seatDotGeo = new THREE.CircleGeometry(0.3, 32);
+const witchSeatRingGeo = new THREE.RingGeometry(0.34, 0.42, 32);
+const rivetDummy = new THREE.Object3D();
+
+const CORNERS: [number, number][] = [
+  [-1, -1],
+  [1, -1],
+  [-1, 1],
+  [1, 1],
+];
 
 export function TableMesh({
   table,
@@ -230,34 +283,51 @@ export function TableMesh({
   const L = table.length / 10;
   const W = table.width / 10;
   const inlaySize = (isRound ? table.diameter / 10 : Math.min(L, W)) * 0.72;
+  const rivetsRef = useRef<THREE.InstancedMesh>(null);
 
-  const woodMat = useMemo(() => {
+  const woodBundle = useMemo(() => {
+    if (isRound) return null;
     const map = oakAlbedoTexture().clone();
     map.needsUpdate = true;
     map.wrapS = map.wrapT = THREE.RepeatWrapping;
-    const rx = isRound ? Math.max(1.5, R / 2.6) : Math.max(1.5, L / 5.2);
-    const ry = isRound ? Math.max(1.5, R / 2.6) : Math.max(1.5, W / 5.2);
+    const rx = Math.max(1.5, L / 5.2);
+    const ry = Math.max(1.5, W / 5.2);
     map.repeat.set(rx, ry);
 
-    const relief = oakReliefTexture().clone();
-    relief.needsUpdate = true;
-    relief.wrapS = relief.wrapT = THREE.RepeatWrapping;
-    relief.repeat.set(rx, ry);
+    const relief = high ? oakReliefTexture().clone() : null;
+    if (relief) {
+      relief.needsUpdate = true;
+      relief.wrapS = relief.wrapT = THREE.RepeatWrapping;
+      relief.repeat.set(rx, ry);
+    }
 
-    const rough = oakRoughnessTexture().clone();
-    rough.needsUpdate = true;
-    rough.wrapS = rough.wrapT = THREE.RepeatWrapping;
-    rough.repeat.set(rx, ry);
+    const rough = high ? oakRoughnessTexture().clone() : null;
+    if (rough) {
+      rough.needsUpdate = true;
+      rough.wrapS = rough.wrapT = THREE.RepeatWrapping;
+      rough.repeat.set(rx, ry);
+    }
 
-    return new THREE.MeshStandardMaterial({
+    const mat = new THREE.MeshStandardMaterial({
       map,
-      roughnessMap: high ? rough : null,
-      bumpMap: high ? relief : null,
+      roughnessMap: rough,
+      bumpMap: relief,
       bumpScale: high ? 0.068 : 0,
       roughness: high ? 0.68 : 0.74,
       metalness: 0.05,
     });
-  }, [high, isRound, R, L, W]);
+    return { mat, map, relief, rough };
+  }, [isRound, high, L, W]);
+
+  useEffect(() => {
+    if (!woodBundle) return;
+    return () => {
+      woodBundle.mat.dispose();
+      woodBundle.map.dispose();
+      woodBundle.relief?.dispose();
+      woodBundle.rough?.dispose();
+    };
+  }, [woodBundle]);
 
   const outdoorMat = useMemo(
     () =>
@@ -284,6 +354,20 @@ export function TableMesh({
       }),
     [],
   );
+
+  useEffect(
+    () => () => {
+      outdoorMat.dispose();
+      rimSteelMat.dispose();
+      edgeMat.dispose();
+      matEdgeMat.dispose();
+      brassMat.dispose();
+      ironMat.dispose();
+      inlayMat.dispose();
+    },
+    [outdoorMat, rimSteelMat, edgeMat, matEdgeMat, brassMat, ironMat, inlayMat],
+  );
+
   const chosenDecalUrl = isRound ? roundDecalUrl(table.decalId) : null;
   const roundDecalMat = useMemo(
     () =>
@@ -301,14 +385,33 @@ export function TableMesh({
     [chosenDecalUrl],
   );
 
+  useEffect(() => () => roundDecalMat?.dispose(), [roundDecalMat]);
+
+  useLayoutEffect(() => {
+    const mesh = rivetsRef.current;
+    if (!mesh || isRound || !high) return;
+    let idx = 0;
+    for (const [sx, sz] of CORNERS) {
+      const cx = sx * (L / 2);
+      const cz = sz * (W / 2);
+      const offsets: [number, number][] = [
+        [-sx * 0.07, -sz * 0.07],
+        [-sx * 0.34, -sz * 0.07],
+        [-sx * 0.07, -sz * 0.34],
+      ];
+      for (const [ox, oz] of offsets) {
+        rivetDummy.position.set(cx + ox, -MAT_HEIGHT + 0.024, cz + oz);
+        rivetDummy.rotation.set(0, 0, 0);
+        rivetDummy.scale.set(1, 1, 1);
+        rivetDummy.updateMatrix();
+        mesh.setMatrixAt(idx++, rivetDummy.matrix);
+      }
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+  }, [isRound, high, L, W]);
+
   const brassInset = 0.2;
   const brassWidth = 0.05;
-  const corners: [number, number][] = [
-    [-1, -1],
-    [1, -1],
-    [-1, 1],
-    [1, 1],
-  ];
 
   return (
     <group>
@@ -349,13 +452,15 @@ export function TableMesh({
         </>
       ) : (
         <>
-          <mesh position={[0, -T / 2 - MAT_HEIGHT, 0]} receiveShadow={high} castShadow={high} material={[edgeMat, edgeMat, woodMat, edgeMat, edgeMat, edgeMat]}>
-            <boxGeometry args={[L, T, W]} />
-          </mesh>
+          {woodBundle && (
+            <mesh position={[0, -T / 2 - MAT_HEIGHT, 0]} receiveShadow={high} castShadow={high} material={[edgeMat, edgeMat, woodBundle.mat, edgeMat, edgeMat, edgeMat]}>
+              <boxGeometry args={[L, T, W]} />
+            </mesh>
+          )}
           <mesh position={[0, -MAT_HEIGHT / 2, 0]} receiveShadow={high} castShadow={high} material={[matEdgeMat, inlayMat, matEdgeMat]}>
             <cylinderGeometry args={[inlaySize * 0.5, inlaySize * 0.508, MAT_HEIGHT, high ? 64 : 32]} />
           </mesh>
-          {corners.map(([sx, sz], i) => (
+          {CORNERS.map(([sx, sz], i) => (
             <mesh key={i} position={[sx * (L / 2 - 0.5), (FLOOR_Y - T - MAT_HEIGHT) / 2, sz * (W / 2 - 0.5)]} castShadow={high} material={edgeMat}>
               <boxGeometry args={[0.45, -FLOOR_Y - T - MAT_HEIGHT, 0.45]} />
             </mesh>
@@ -374,17 +479,15 @@ export function TableMesh({
               <mesh position={[-(L / 2 - brassInset), -MAT_HEIGHT + 0.003, 0]} rotation={[-Math.PI / 2, 0, 0]} material={brassMat}>
                 <planeGeometry args={[brassWidth, W - brassInset * 2]} />
               </mesh>
-              {corners.map(([sx, sz], i) => (
+              {CORNERS.map(([sx, sz], i) => (
                 <group key={i} position={[sx * (L / 2), -MAT_HEIGHT, sz * (W / 2)]}>
                   <mesh position={[-sx * 0.22, 0.008, -sz * 0.06]} geometry={cornerPlateGeo} material={ironMat} />
                   <mesh position={[-sx * 0.06, 0.008, -sz * 0.22]} geometry={cornerSideGeo} material={ironMat} />
                   <mesh position={[-sx * 0.22, -T / 2, sz * 0.015]} geometry={cornerCapGeo} material={ironMat} />
                   <mesh position={[sx * 0.015, -T / 2, -sz * 0.22]} geometry={cornerCapSideGeo} material={ironMat} />
-                  <mesh position={[-sx * 0.07, 0.024, -sz * 0.07]} geometry={rivetGeo} material={brassMat} />
-                  <mesh position={[-sx * 0.34, 0.024, -sz * 0.07]} geometry={rivetGeo} material={brassMat} />
-                  <mesh position={[-sx * 0.07, 0.024, -sz * 0.34]} geometry={rivetGeo} material={brassMat} />
                 </group>
               ))}
+              <instancedMesh ref={rivetsRef} args={[rivetGeo, brassMat, 12]} />
             </group>
           )}
         </>
@@ -404,24 +507,26 @@ export function TableMesh({
 
 function SeatMarker({ table, seat, showLabel }: { table: TableConfig; seat: SeatInfo; showLabel: boolean }) {
   const w = seatWorld(table, seat.t);
-  const tex = useMemo(() => labelTexture(seat.name, seat.color, seat.isWitch), [seat.name, seat.color, seat.isWitch]);
+  const tex = useMemo(
+    () => (showLabel ? labelTexture(seat.name, seat.color, seat.isWitch) : null),
+    [showLabel, seat.name, seat.color, seat.isWitch],
+  );
+  useEffect(() => () => tex?.dispose(), [tex]);
   const inset = SEAT_MARKER_INSET;
   const mx = w.x - w.nx * inset;
   const mz = w.z - w.nz * inset;
   const sy = tableSurfaceY(table, mx, mz);
   return (
     <group>
-      <mesh position={[mx, sy + 0.012, mz]} rotation={[-Math.PI / 2, 0, 0]}>
-        <circleGeometry args={[0.3, 32]} />
+      <mesh position={[mx, sy + 0.012, mz]} rotation={[-Math.PI / 2, 0, 0]} geometry={seatDotGeo}>
         <meshStandardMaterial color={seat.color} roughness={0.8} transparent opacity={0.62} />
       </mesh>
       {seat.isWitch && (
-        <mesh position={[mx, sy + 0.014, mz]} rotation={[-Math.PI / 2, 0, 0]}>
-          <ringGeometry args={[0.34, 0.42, 32]} />
+        <mesh position={[mx, sy + 0.014, mz]} rotation={[-Math.PI / 2, 0, 0]} geometry={witchSeatRingGeo}>
           <meshBasicMaterial color="#7d4e8c" />
         </mesh>
       )}
-      {showLabel && (
+      {showLabel && tex && (
         <sprite position={[w.x + w.nx * 1.2, 1.1, w.z + w.nz * 1.2]} scale={[2.4, 0.6, 1]}>
           <spriteMaterial map={tex} transparent depthWrite={false} />
         </sprite>

@@ -13,6 +13,7 @@ interface HistoryStore {
   remove: (id: string) => void;
   update: (id: string, patch: Partial<Pick<HistoryEntry, 'location'>>) => void;
   setAlias: (sourceKey: string, targetKey: string) => void;
+  setAliases: (pairs: readonly [string, string][]) => void;
   removeAlias: (sourceKey: string) => void;
 }
 
@@ -172,6 +173,21 @@ export const useHistory = create<HistoryStore>((set, get) => ({
     if (!get().loaded) {
       pendingRemovedAliases.delete(sourceKey);
       pendingSetAliases.set(sourceKey, targetKey);
+    }
+    set({ playerAliases });
+    if (get().loaded) void idbSet(ALIASES_KEY, playerAliases);
+  },
+
+  setAliases(pairs) {
+    const valid = pairs.filter(([sourceKey, targetKey]) => sourceKey && targetKey && sourceKey !== targetKey);
+    if (valid.length === 0) return;
+    const playerAliases = { ...get().playerAliases };
+    for (const [sourceKey, targetKey] of valid) {
+      playerAliases[sourceKey] = targetKey;
+      if (!get().loaded) {
+        pendingRemovedAliases.delete(sourceKey);
+        pendingSetAliases.set(sourceKey, targetKey);
+      }
     }
     set({ playerAliases });
     if (get().loaded) void idbSet(ALIASES_KEY, playerAliases);

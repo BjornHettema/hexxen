@@ -18,12 +18,21 @@ import {
 import type { GameSource } from './source.ts';
 import type { GameMenuOnlineProps } from './GameMenu.tsx';
 
-export function OnlineHud({ src, onMenu, loading = false }: { src: GameSource; onMenu: () => void; loading?: boolean }) {
+export function OnlineHud({
+  src,
+  onMenu,
+  onOpenTable,
+  loading = false,
+}: {
+  src: GameSource;
+  onMenu: () => void;
+  onOpenTable: () => void;
+  loading?: boolean;
+}) {
   const t = useT();
   const go = useApp((s) => s.go);
   const showHistory = useApp((s) => s.showHistory);
   const { status, snapshot, error, leave } = useOnline();
-  const [tableOpen, setTableOpen] = useState(false);
   const [stuck, setStuck] = useState(false);
   const trying = status === 'connecting' || status === 'reconnecting';
 
@@ -46,10 +55,6 @@ export function OnlineHud({ src, onMenu, loading = false }: { src: GameSource; o
   const ended = snapshot?.phase === 'ended' || error?.code === 'ROOM_ENDED';
   const terminal = kicked || ended || missing;
   const pending = src.isHost && snapshot ? snapshot.pendingSeats.filter((id) => snapshot.players.some((p) => p.id === id && !p.left)) : [];
-
-  useEffect(() => {
-    if (terminal) setTableOpen(false);
-  }, [terminal]);
 
   return (
     <>
@@ -74,7 +79,7 @@ export function OnlineHud({ src, onMenu, loading = false }: { src: GameSource; o
         </div>
       )}
       {pending.length > 0 && !ended && (
-        <button type="button" className="btn small pending-banner" onClick={() => setTableOpen(true)}>
+        <button type="button" className="btn small pending-banner" onClick={onOpenTable}>
           <CameraSeatIcon size={18} />
           {t('online.placeChair')}
         </button>
@@ -103,7 +108,6 @@ export function OnlineHud({ src, onMenu, loading = false }: { src: GameSource; o
           </button>
         </section>
       )}
-      {snapshot && src.isHost && <TableDialog open={tableOpen} onClose={() => setTableOpen(false)} />}
     </>
   );
 }
@@ -130,11 +134,10 @@ export function TableDialog({ open, onClose }: { open: boolean; onClose: () => v
   );
 }
 
-export function useOnlineMenu(src: GameSource, onDone: () => void): GameMenuOnlineProps | null {
+export function useOnlineMenu(src: GameSource, onDone: () => void, onOpenTable: () => void): GameMenuOnlineProps | null {
   const t = useT();
   const go = useApp((s) => s.go);
   const { snapshot, clientId, error, send, leave } = useOnline();
-  const [tableOpen, setTableOpen] = useState(false);
   const [pendingAction, setPendingAction] = useState<'end' | 'leave' | null>(null);
   const [kickTarget, setKickTarget] = useState<{ id: string; name: string } | null>(null);
   const [locDraft, setLocDraft] = useState(snapshot?.location ?? '');
@@ -150,7 +153,6 @@ export function useOnlineMenu(src: GameSource, onDone: () => void): GameMenuOnli
 
   useEffect(() => {
     if (!src.online || terminal) {
-      setTableOpen(false);
       setPendingAction(null);
       setKickTarget(null);
     }
@@ -177,7 +179,7 @@ export function useOnlineMenu(src: GameSource, onDone: () => void): GameMenuOnli
         </button>
       )}
       {src.isHost && (
-        <button type="button" className="menu-item" onClick={() => setTableOpen(true)}>
+        <button type="button" className="menu-item" onClick={onOpenTable}>
           <TableTopIcon size={18} />
           <span className="grow">{t('online.table')}</span>
           <ChevronRightIcon size={16} />
@@ -203,7 +205,6 @@ export function useOnlineMenu(src: GameSource, onDone: () => void): GameMenuOnli
 
   const dialogs = (
     <>
-      {src.isHost && <TableDialog open={tableOpen} onClose={() => setTableOpen(false)} />}
       <ConfirmSheet
         open={pendingAction === 'end'}
         title={t('online.endTitle')}

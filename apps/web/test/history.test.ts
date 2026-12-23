@@ -85,4 +85,18 @@ describe('useHistory startup load race', () => {
     expect((mockDb.get('history') as { id: string }[]).map((e) => e.id)).toEqual(['new-early', 'old-keep']);
     expect(mockDb.get('playerAliases')).toEqual({ oldA: 'canonA', aliasX: 'canonX' });
   });
+
+  it('batches multiple aliases into one store update and one idbSet call', async () => {
+    const idb = await import('idb-keyval');
+    const setSpy = vi.mocked(idb.set);
+    setSpy.mockClear();
+    useHistory.setState({ loaded: true, playerAliases: { a: 'target' } });
+    useHistory.getState().setAliases([
+      ['b', 'target'],
+      ['c', 'target'],
+      ['target', 'target'],
+    ]);
+    expect(useHistory.getState().playerAliases).toEqual({ a: 'target', b: 'target', c: 'target' });
+    expect(setSpy).toHaveBeenCalledTimes(1);
+  });
 });

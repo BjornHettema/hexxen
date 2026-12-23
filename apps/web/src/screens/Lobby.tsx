@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { encode } from 'uqr';
 import { setBackGuard, useApp } from '../store/app.ts';
 import { useData } from '../store/data.ts';
@@ -40,6 +40,13 @@ export function Lobby() {
   const { snapshot, joined, status, error, clientId, send, leave, retryColor } = useOnline();
   const { settings, updateSettings } = useData();
   const [copied, setCopied] = useState(false);
+  const copiedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(
+    () => () => {
+      if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current);
+    },
+    [],
+  );
   const [locDraft, setLocDraft] = useState(snapshot?.location ?? '');
   const [pushNote, setPushNote] = useState<string | null>(null);
   const [confirmLeave, setConfirmLeave] = useState(false);
@@ -167,7 +174,11 @@ export function Lobby() {
     try {
       await navigator.clipboard.writeText(message);
       setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+      if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current);
+      copiedTimerRef.current = setTimeout(() => {
+        copiedTimerRef.current = null;
+        setCopied(false);
+      }, 2000);
     } catch {
       setCopied(false);
     }

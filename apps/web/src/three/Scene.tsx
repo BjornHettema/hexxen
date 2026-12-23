@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useMemo, useRef, type MutableRefObject } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useRef, type MutableRefObject } from 'react';
 import * as THREE from 'three';
 import { Canvas } from '@react-three/fiber';
 import { Physics } from '@react-three/rapier';
@@ -56,21 +56,28 @@ export default function Scene(props: SceneProps) {
   }, []);
   const viewerT = seats.find((s) => s.id === viewerId)?.t ?? 0;
   const viewer = useMemo(() => seatWorld(table, viewerT), [table, viewerT]);
-  const watchT = props.watch ? (seats.find((s) => s.id === props.watch!.seatId)?.t ?? 0) : null;
+  const watchProp = props.watch;
+  const watchT = watchProp ? (seats.find((s) => s.id === watchProp.seatId)?.t ?? 0) : null;
   const watchSeat = useMemo(() => (watchT === null ? null : seatWorld(table, watchT)), [table, watchT]);
-  const focusT = props.watch ? (seats.find((s) => s.id === props.watch!.focusId)?.t ?? 0) : null;
+  const focusT = watchProp ? (seats.find((s) => s.id === watchProp.focusId)?.t ?? 0) : null;
   const focusSeat = useMemo(() => (focusT === null ? null : seatWorld(table, focusT)), [table, focusT]);
-  const watch: WatchInfo | null =
-    props.watch && watchSeat && focusSeat
-      ? {
-          playerId: props.watch.focusId,
-          seat: watchSeat,
-          values: props.watch.values,
-          key: props.watch.key,
-          focus: focusSeat,
-          thrown: props.watch.thrown,
-        }
-      : null;
+  const watch = useMemo<WatchInfo | null>(
+    () =>
+      watchProp && watchSeat && focusSeat
+        ? {
+            playerId: watchProp.focusId,
+            seat: watchSeat,
+            values: watchProp.values,
+            key: watchProp.key,
+            focus: focusSeat,
+            thrown: watchProp.thrown,
+          }
+        : null,
+    [watchProp, watchSeat, focusSeat],
+  );
+  const handleSplash = useCallback((x: number, y: number, z: number) => {
+    splashRef.current?.(x, y, z);
+  }, []);
   const { w, h } = extent(table);
   const tableSize = Math.max(w, h) / 10;
   const shadowHalf = Math.max(8, tableSize * 0.72 + 2.5);
@@ -125,7 +132,7 @@ export default function Scene(props: SceneProps) {
       {high && <pointLight position={[-6, 4.5, -8]} intensity={18} distance={32} decay={1.8} color="#d4882a" />}
       {high && <TavernRoom table={table} />}
       <Suspense fallback={null}>
-        <Physics gravity={[0, -98.1, 0]} timeStep={1 / 90}>
+        <Physics gravity={[0, -98.1, 0]} timeStep={1 / 90} paused={props.phase === 'settled'}>
           <TableMesh table={table} seats={seats} quality={quality} viewerId={viewerId} />
           <BeerGlasses table={table} seats={seats} quality={quality} splashRef={splashRef} />
           <DiceRig
@@ -150,7 +157,7 @@ export default function Scene(props: SceneProps) {
             watchLive={props.watchLive}
             watchSelected={props.watchSelected}
             seats={seats}
-            onSplash={(x, y, z) => splashRef.current?.(x, y, z)}
+            onSplash={handleSplash}
           />
         </Physics>
       </Suspense>

@@ -1,5 +1,6 @@
 import type { HistoryEntry, Lang } from './types.ts';
 import type { PlayerAggregate, StatsRecords } from '../store/stats.ts';
+import { translate } from '../i18n/index.ts';
 
 const MAX_NAME_CHARS = 9;
 const MAX_LINE_WIDTH = 36;
@@ -54,19 +55,15 @@ function clampLine(line: string): string {
 export function formatEveningExport(entry: HistoryEntry, lang: Lang): string {
   const dateStr = formatDate(entry.endedAt || entry.startedAt, lang);
   const location = entry.location?.trim();
-  const roundsLabel =
-    lang === 'nl'
-      ? `${entry.rounds} ${entry.rounds === 1 ? 'ronde' : 'rondes'}`
-      : `${entry.rounds} ${entry.rounds === 1 ? 'round' : 'rounds'}`;
+  const roundsLabel = translate(lang, entry.rounds === 1 ? 'export.roundOne' : 'export.roundMany', {
+    n: entry.rounds,
+  });
 
   const titleParts = [`Hexxen - ${dateStr}`];
   if (location) titleParts.push(location);
   titleParts.push(roundsLabel);
 
-  const header =
-    lang === 'nl'
-      ? 'Speler     Slk Lgw Hks  21 Laf'
-      : 'Player     Sip Low Wit  21 Chk';
+  const header = translate(lang, 'export.eveningHeader');
   const divider = '-'.repeat(header.length);
 
   const sorted = [...entry.players].sort((a, b) => b.sips - a.sips || a.name.localeCompare(b.name));
@@ -76,10 +73,7 @@ export function formatEveningExport(entry: HistoryEntry, lang: Lang): string {
     ),
   );
 
-  const legend =
-    lang === 'nl'
-      ? 'Slk=Slokken Lgw=Laagst Hks=Heks 21=21 Laf=Laf'
-      : 'Sip=Sips Low=Lowest Wit=Witch 21=21s Chk=Chicken out';
+  const legend = translate(lang, 'export.eveningLegend');
 
   return [titleParts.join(' | '), '```', header, divider, ...rows, '```', legend].join('\n');
 }
@@ -89,11 +83,8 @@ export function formatOverallExport(
   records: StatsRecords,
   lang: Lang,
 ): string {
-  const title = lang === 'nl' ? 'Hexxen - Totaaloverzicht' : 'Hexxen - Overall stats';
-  const header =
-    lang === 'nl'
-      ? 'Speler    Spl  Slk  Gem Hks  21'
-      : 'Player    Gms  Sip  Avg Wit  21';
+  const title = translate(lang, 'export.overallTitle');
+  const header = translate(lang, 'export.overallHeader');
   const divider = '-'.repeat(header.length);
 
   const rows = totals.map((p) =>
@@ -105,35 +96,20 @@ export function formatOverallExport(
   const recordLines: string[] = [];
   if (records.mostSipsEvening.length > 0) {
     const names = records.mostSipsEvening.map((r) => r.playerName ?? '-').join(', ');
-    const val = records.mostSipsEvening[0]!.value;
-    recordLines.push(
-      lang === 'nl'
-        ? `Meeste slokken op 1 avond: ${names} (${val})`
-        : `Most sips in one evening: ${names} (${val})`,
-    );
+    const n = records.mostSipsEvening[0]!.value;
+    recordLines.push(translate(lang, 'export.recMostSips', { names, n }));
   }
   if (records.longestGame.length > 0) {
-    const val = records.longestGame[0]!.value;
-    recordLines.push(
-      lang === 'nl'
-        ? `Langste spel: ${val} rondes`
-        : `Longest game: ${val} rounds`,
-    );
+    const n = records.longestGame[0]!.value;
+    recordLines.push(translate(lang, 'export.recLongestGame', { n }));
   }
   if (records.mostTwentyOnesGame.length > 0) {
     const names = records.mostTwentyOnesGame.map((r) => r.playerName ?? '-').join(', ');
-    const val = records.mostTwentyOnesGame[0]!.value;
-    recordLines.push(
-      lang === 'nl'
-        ? `Meeste 21s in 1 spel: ${names} (${val})`
-        : `Most 21s in one game: ${names} (${val})`,
-    );
+    const n = records.mostTwentyOnesGame[0]!.value;
+    recordLines.push(translate(lang, 'export.recMost21s', { names, n }));
   }
 
-  const legend =
-    lang === 'nl'
-      ? 'Spl=Spellen Slk=Slokken Gem=Gem/spel Hks=Heks 21=21'
-      : 'Gms=Games Sip=Sips Avg=Avg/game Wit=Witch 21=21s';
+  const legend = translate(lang, 'export.overallLegend');
 
   return [title, '```', header, divider, ...rows, '```', ...recordLines, legend].join('\n');
 }

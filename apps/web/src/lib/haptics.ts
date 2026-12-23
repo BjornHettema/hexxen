@@ -47,19 +47,26 @@ export function browserName(): string {
   ) + (/Android/.test(ua) ? ' · Android' : /iPhone|iPad/.test(ua) ? ' · iOS' : '');
 }
 
+function isIos(): boolean {
+  return typeof navigator !== 'undefined' && /iPhone|iPad/.test(navigator.userAgent);
+}
+
 export function haptic(pattern: number | number[], force = false): boolean {
   if (!force && !useData.getState().settings.haptics) return false;
   if (canVibrate()) return navigator.vibrate(pattern);
+  if (!isIos()) return false;
   const label = iosSwitch();
   if (!label) return false;
   const pulses = Array.isArray(pattern) ? Math.ceil(pattern.length / 2) : 1;
-  for (let i = 0; i < Math.min(pulses, 4); i++) setTimeout(() => label.click(), i * 110);
+  for (let i = 0; i < Math.min(pulses, 4); i++) {
+    if (i === 0) label.click();
+    else setTimeout(() => label.click(), i * 110);
+  }
   return true;
 }
 
 export function canHaptic(): boolean {
-  if (canVibrate()) return true;
-  return typeof navigator !== 'undefined' && /iPhone|iPad/.test(navigator.userAgent);
+  return canVibrate() || isIos();
 }
 
 export const HAPTIC = {

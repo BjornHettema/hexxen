@@ -151,6 +151,7 @@ export function TableEditor({
       : { x: table.length / 2, y: -table.width / 2 };
 
   const clipId = useId();
+  const woodId = useId();
   const decalUrl = table.shape === 'round' ? roundDecalUrl(table.decalId) : null;
   const decalSize = table.diameter * 0.94;
 
@@ -164,7 +165,7 @@ export function TableEditor({
         aria-label={t('setup.table.title')}
       >
         <defs>
-          <radialGradient id="wood" cx="50%" cy="40%" r="70%">
+          <radialGradient id={woodId} cx="50%" cy="40%" r="70%">
             <stop offset="0%" stopColor="#8a5a33" />
             <stop offset="100%" stopColor="#5a3820" />
           </radialGradient>
@@ -174,7 +175,7 @@ export function TableEditor({
         </defs>
         {table.shape === 'round' ? (
           <>
-            <circle r={table.diameter / 2} fill="url(#wood)" stroke="#2c1a0c" strokeWidth="4" />
+            <circle r={table.diameter / 2} fill={`url(#${woodId})`} stroke="#2c1a0c" strokeWidth="4" />
             {decalUrl && (
               <image
                 href={decalUrl}
@@ -190,7 +191,7 @@ export function TableEditor({
             )}
           </>
         ) : (
-          <rect x={-w / 2} y={-h / 2} width={w} height={h} rx="8" fill="url(#wood)" stroke="#2c1a0c" strokeWidth="4" />
+          <rect x={-w / 2} y={-h / 2} width={w} height={h} rx="8" fill={`url(#${woodId})`} stroke="#2c1a0c" strokeWidth="4" />
         )}
         {players.map((p) => {
           const c = chairCenter(table, table.seats[p.id] ?? 0);

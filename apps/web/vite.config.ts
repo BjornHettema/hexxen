@@ -57,7 +57,32 @@ export default defineConfig({
       workbox: {
         importScripts: ['/push-sw.js'],
         globPatterns: ['**/*.{js,css,html,svg,png,webp,woff2,wasm}'],
-        globIgnores: ['**/version.json'],
+        globIgnores: [
+          '**/version.json',
+          'art/plaque-*.webp',
+          'art/table-decals/*.webp',
+          'art/coasters/*.webp',
+          'icon-512.png',
+          'icon-maskable-512.png',
+        ],
+        runtimeCaching: [
+          {
+            urlPattern: /\/art\/.+\.webp$/,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'hexxen-art',
+              expiration: { maxEntries: 64, maxAgeSeconds: 60 * 60 * 24 * 60 },
+            },
+          },
+          {
+            urlPattern: /\/icon-.*\.png$/,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'hexxen-icons',
+              expiration: { maxEntries: 12, maxAgeSeconds: 60 * 60 * 24 * 60 },
+            },
+          },
+        ],
         navigateFallbackDenylist: [/^\/api\//, /^\/version\.json$/],
         cleanupOutdatedCaches: true,
         clientsClaim: true,
@@ -66,5 +91,18 @@ export default defineConfig({
       },
     }),
   ],
-  build: { target: 'es2022', chunkSizeWarningLimit: 4000 },
+  build: {
+    target: 'es2022',
+    chunkSizeWarningLimit: 4000,
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            { name: 'vendor-three', test: /node_modules\/(three|@react-three)\// },
+            { name: 'vendor-rapier', test: /node_modules\/@dimforge\// },
+          ],
+        },
+      },
+    },
+  },
 });

@@ -114,18 +114,26 @@ function sortPlayerRows(rows: PlayerAggregate[], key: PlayerSortKey, dir: 'asc' 
   });
 }
 
-function formatDuration(ms: number | null | undefined): string | null {
+function formatDuration(ms: number | null | undefined, t: ReturnType<typeof useT>): string | null {
   if (!ms || ms <= 0) return null;
   const totalMin = Math.round(ms / 60000);
   if (totalMin < 1) return null;
   const h = Math.floor(totalMin / 60);
   const m = totalMin % 60;
-  return h > 0 ? `${h}u ${m}m` : `${m} min`;
+  return h > 0 ? t('history.durationHm', { h, m }) : t('history.durationMin', { m });
 }
 
 function ShareExportButton({ label, getText }: { label: string; getText: () => string }) {
   const t = useT();
   const [copied, setCopied] = useState(false);
+  const copiedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(
+    () => () => {
+      if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current);
+    },
+    [],
+  );
 
   const share = async () => {
     const text = getText();
@@ -140,7 +148,11 @@ function ShareExportButton({ label, getText }: { label: string; getText: () => s
     try {
       await navigator.clipboard.writeText(text);
       setCopied(true);
-      setTimeout(() => setCopied(false), 2500);
+      if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current);
+      copiedTimerRef.current = setTimeout(() => {
+        copiedTimerRef.current = null;
+        setCopied(false);
+      }, 2500);
     } catch {
       return;
     }
@@ -346,7 +358,7 @@ function LinkPlayerSheet({
   onClose: () => void;
 }) {
   const t = useT();
-  const { playerAliases, setAlias, removeAlias } = useHistory();
+  const { playerAliases, setAliases, removeAlias } = useHistory();
   const playerSnapRef = useRef<PlayerAggregate | null>(player);
   if (open && player) {
     playerSnapRef.current = player;
@@ -361,8 +373,9 @@ function LinkPlayerSheet({
   const linkTo = (targetKey: string) => {
     if (!shownPlayer) return;
     const keys = shownPlayer.sourceKeys.length > 0 ? shownPlayer.sourceKeys : [shownPlayer.key];
-    for (const sk of keys) setAlias(sk, targetKey);
-    if (!keys.includes(shownPlayer.key)) setAlias(shownPlayer.key, targetKey);
+    const pairs: [string, string][] = keys.map((sk) => [sk, targetKey]);
+    if (!keys.includes(shownPlayer.key)) pairs.push([shownPlayer.key, targetKey]);
+    setAliases(pairs);
     onClose();
   };
 
@@ -585,7 +598,7 @@ function RecordsAndLocationsTab({
         .join(' · ')
     : t('history.records.none');
 
-  const longestDuration = formatDuration(longestRec?.durationMs);
+  const longestDuration = formatDuration(longestRec?.durationMs, t);
   const longestMeta = longestRec
     ? [fmtDate(longestRec.date), longestRec.location, longestDuration].filter(Boolean).join(' · ')
     : t('history.records.none');

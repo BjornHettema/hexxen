@@ -38,9 +38,40 @@ function upsertPaused(list: GameRecord[], record: GameRecord): GameRecord[] {
   return merged.slice(0, MAX_PAUSED_GAMES);
 }
 
-function persistPaused(list: GameRecord[]) {
+let persistTimer: ReturnType<typeof setTimeout> | null = null;
+let pendingPersistList: GameRecord[] | null = null;
+
+function writePaused(list: GameRecord[]) {
   if (list.length > 0) void idbSet(PAUSED_KEY, list);
   else void idbDel(PAUSED_KEY);
+}
+
+function flushPersistPaused(list?: GameRecord[]) {
+  if (persistTimer) {
+    clearTimeout(persistTimer);
+    persistTimer = null;
+  }
+  const target = list ?? pendingPersistList;
+  pendingPersistList = null;
+  if (target) writePaused(target);
+}
+
+function schedulePersistPaused(list: GameRecord[]) {
+  pendingPersistList = list;
+  if (persistTimer) clearTimeout(persistTimer);
+  persistTimer = setTimeout(() => {
+    persistTimer = null;
+    const target = pendingPersistList;
+    pendingPersistList = null;
+    if (target) writePaused(target);
+  }, 350);
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('pagehide', () => flushPersistPaused());
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible') flushPersistPaused();
+  });
 }
 
 export const useGame = create<GameStore>((set, get) => ({
@@ -74,7 +105,7 @@ export const useGame = create<GameStore>((set, get) => ({
     valid.sort((a, b) => (b.updatedAt ?? b.startedAt) - (a.updatedAt ?? a.startedAt));
     const rawCount = Array.isArray(stored) ? stored.length : 0;
     const capped = valid.slice(0, MAX_PAUSED_GAMES);
-    if (legacy || capped.length !== rawCount) persistPaused(capped);
+    if (legacy || capped.length !== rawCount) flushPersistPaused(capped);
     set({ pausedGames: capped, loaded: true });
   },
 
@@ -100,7 +131,7 @@ export const useGame = create<GameStore>((set, get) => ({
     const { state, events } = replay(actions);
     const pausedGames = upsertPaused(get().pausedGames, record);
     set({ record, pausedGames, state, events, lastEvents: events, seq: get().seq + 1 });
-    persistPaused(pausedGames);
+    flushPersistPaused(pausedGames);
   },
 
   dispatch(action) {
@@ -118,7 +149,7 @@ export const useGame = create<GameStore>((set, get) => ({
         lastEvents: r.events,
         seq: get().seq + 1,
       });
-      persistPaused(pausedGames);
+      schedulePersistPaused(pausedGames);
       return r.events;
     } catch (e) {
       if (e instanceof EngineError) {
@@ -143,7 +174,7 @@ export const useGame = create<GameStore>((set, get) => ({
     const next: GameRecord = { ...record, updatedAt: Date.now(), actions: nextActions };
     const pausedGames = upsertPaused(get().pausedGames, next);
     set({ record: next, pausedGames, state, events, lastEvents: [], seq: get().seq + 1 });
-    persistPaused(pausedGames);
+    schedulePersistPaused(pausedGames);
   },
 
   pauseCurrent() {
@@ -151,7 +182,7 @@ export const useGame = create<GameStore>((set, get) => ({
     if (!record) return;
     const nextList = upsertPaused(pausedGames, { ...record, updatedAt: Date.now() });
     set({ record: null, pausedGames: nextList, state: null, events: [], lastEvents: [], seq: get().seq + 1 });
-    persistPaused(nextList);
+    flushPersistPaused(nextList);
   },
 
   resumeGame(id) {
@@ -162,12 +193,12 @@ export const useGame = create<GameStore>((set, get) => ({
       const touched = { ...found, updatedAt: Date.now() };
       const pausedGames = upsertPaused(get().pausedGames, touched);
       set({ record: touched, pausedGames, state, events, lastEvents: [], seq: get().seq + 1 });
-      persistPaused(pausedGames);
+      flushPersistPaused(pausedGames);
       return true;
     } catch {
       const remaining = get().pausedGames.filter((g) => g.id !== id);
       set({ pausedGames: remaining });
-      persistPaused(remaining);
+      flushPersistPaused(remaining);
       return false;
     }
   },
@@ -179,7 +210,7 @@ export const useGame = create<GameStore>((set, get) => ({
       pausedGames: remaining,
       ...(isCurrent ? { record: null, state: null, events: [], lastEvents: [], seq: get().seq + 1 } : {}),
     });
-    persistPaused(remaining);
+    flushPersistPaused(remaining);
   },
 
   endAndSaveGame(id, profiles) {
@@ -203,7 +234,7 @@ export const useGame = create<GameStore>((set, get) => ({
         pausedGames: remaining,
         ...(isCurrent ? { record: null, state: null, events: [], lastEvents: [], seq: get().seq + 1 } : {}),
       });
-      persistPaused(remaining);
+      flushPersistPaused(remaining);
       return entry?.id ?? null;
     } catch {
       return null;
@@ -214,6 +245,6 @@ export const useGame = create<GameStore>((set, get) => ({
     const curId = get().record?.id;
     const remaining = curId ? get().pausedGames.filter((g) => g.id !== curId) : get().pausedGames;
     set({ record: null, pausedGames: remaining, state: null, events: [], lastEvents: [], seq: get().seq + 1 });
-    persistPaused(remaining);
+    flushPersistPaused(remaining);
   },
 }));

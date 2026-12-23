@@ -247,13 +247,20 @@ export const useOnline = create<OnlineStore>((set, get) => {
       s.onmessage = null;
       s.onclose = null;
       s.onerror = null;
-      setTimeout(() => {
-        try {
-          s.close(1000, 'leave');
-        } catch {
+      const startedAt = Date.now();
+      const closeWhenFlushed = () => {
+        if (s.readyState === WebSocket.CLOSED || s.readyState === WebSocket.CLOSING) return;
+        if (s.bufferedAmount === 0 || Date.now() - startedAt >= 150) {
+          try {
+            s.close(1000, 'leave');
+          } catch {
+            return;
+          }
           return;
         }
-      }, 80);
+        setTimeout(closeWhenFlushed, 15);
+      };
+      setTimeout(closeWhenFlushed, 15);
       return;
     }
     abandon(s);

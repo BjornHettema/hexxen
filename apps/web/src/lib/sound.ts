@@ -1,6 +1,28 @@
 let ctx: AudioContext | null = null;
 let last = 0;
 let lastClink = 0;
+const clackBuffers = new WeakMap<AudioContext, AudioBuffer>();
+const splashBuffers = new WeakMap<AudioContext, AudioBuffer>();
+
+function getClackBuffer(ac: AudioContext): AudioBuffer {
+  const hit = clackBuffers.get(ac);
+  if (hit) return hit;
+  const buf = ac.createBuffer(1, Math.floor(ac.sampleRate * 0.05), ac.sampleRate);
+  const data = buf.getChannelData(0);
+  for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / data.length, 6);
+  clackBuffers.set(ac, buf);
+  return buf;
+}
+
+function getSplashBuffer(ac: AudioContext): AudioBuffer {
+  const hit = splashBuffers.get(ac);
+  if (hit) return hit;
+  const buf = ac.createBuffer(1, Math.floor(ac.sampleRate * 0.22), ac.sampleRate);
+  const data = buf.getChannelData(0);
+  for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / data.length, 2.4);
+  splashBuffers.set(ac, buf);
+  return buf;
+}
 
 export function unlockAudio(): void {
   if (!ctx) {
@@ -8,7 +30,7 @@ export function unlockAudio(): void {
     if (!AC) return;
     ctx = new AC();
   }
-  if (ctx.state === 'suspended') void ctx.resume();
+  if (ctx.state !== 'running') void ctx.resume();
 }
 
 function running(): AudioContext | null {
@@ -76,11 +98,9 @@ export function clack(volume: number): void {
   if (now - last < 0.03) return;
   last = now;
   const v = Math.min(1, Math.max(0.05, volume));
-  const buf = ac.createBuffer(1, Math.floor(ac.sampleRate * 0.05), ac.sampleRate);
-  const data = buf.getChannelData(0);
-  for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / data.length, 6);
   const src = ac.createBufferSource();
-  src.buffer = buf;
+  src.buffer = getClackBuffer(ac);
+  src.playbackRate.value = 0.85 + Math.random() * 0.3;
   const bp = ac.createBiquadFilter();
   bp.type = 'bandpass';
   bp.frequency.value = 1800 + Math.random() * 1600;
@@ -277,13 +297,9 @@ export function splash(): void {
   const now = ac.currentTime;
   voice(ac, { type: 'sine', t0: now, freq: 340, to: 1120, glide: 0.09, dur: 0.18, peak: 0.24, attack: 0.006, tail: 0.03 });
   voice(ac, { type: 'sine', t0: now + 0.08, freq: 520, to: 1480, glide: 0.07, dur: 0.14, peak: 0.16, attack: 0.005, tail: 0.03 });
-  const buf = ac.createBuffer(1, Math.floor(ac.sampleRate * 0.22), ac.sampleRate);
-  const data = buf.getChannelData(0);
-  for (let i = 0; i < data.length; i++) {
-    data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / data.length, 2.4);
-  }
   const src = ac.createBufferSource();
-  src.buffer = buf;
+  src.buffer = getSplashBuffer(ac);
+  src.playbackRate.value = 0.9 + Math.random() * 0.2;
   const bp = ac.createBiquadFilter();
   bp.type = 'bandpass';
   bp.frequency.setValueAtTime(900, now);

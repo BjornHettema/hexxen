@@ -1,5 +1,6 @@
 import { replay } from '@hexxen/engine';
 import type { HistoryEntry, HistoryPlayer, Lang } from '../lib/types.ts';
+import { translate } from '../i18n/index.ts';
 
 export type PlayerAliases = Record<string, string>;
 export type StatsFilter = 'all' | 'local' | 'online';
@@ -357,7 +358,7 @@ export function computeLocationStats(
   entries: readonly HistoryEntry[],
   lang: Lang = 'en',
 ): LocationStats[] {
-  const emptyLabel = lang === 'nl' ? 'Zonder locatie' : 'No location';
+  const emptyLabel = translate(lang, 'history.locations.none');
   const map = new Map<string, LocationStats>();
 
   for (const entry of entries) {

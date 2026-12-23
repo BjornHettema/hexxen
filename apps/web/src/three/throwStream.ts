@@ -40,6 +40,7 @@ interface ActiveStream {
   throwId: number;
   seq: number;
   frames: BufferedFrame[];
+  head: number;
   basePoses: [DecodedPose | null, DecodedPose | null];
   playhead: number;
   latestAt: number;
@@ -117,8 +118,10 @@ export class StreamPlayer {
     const cur = this.active;
     if (cur && cur.playerId === playerId && cur.throwId === frame.throwId && !(cur.ended && frame.at === 0)) {
       if (cur.ended) return false;
-      const lastAt = cur.frames[cur.frames.length - 1]!.at;
-      if (frame.end ? frame.at < lastAt : frame.at <= lastAt) return false;
+      if (cur.frames.length > cur.head) {
+        const lastAt = cur.frames[cur.frames.length - 1]!.at;
+        if (frame.end ? frame.at < lastAt : frame.at <= lastAt) return false;
+      }
     } else if (cur && cur.playerId === playerId && frame.throwId !== cur.throwId) {
       if (frame.throwId < cur.throwId && frame.at !== 0) return false;
       this.active = null;
@@ -137,6 +140,7 @@ export class StreamPlayer {
         throwId: frame.throwId,
         seq: this.nextSeq,
         frames: [],
+        head: 0,
         basePoses: [null, null],
         playhead: frame.at,
         latestAt: frame.at,
@@ -189,15 +193,19 @@ export class StreamPlayer {
     else if (buffer <= PLAYOUT_DELAY_MS) a.catchingUp = false;
     const rate = a.catchingUp ? CATCHUP_RATE : 1;
     a.playhead = Math.min(a.latestAt, a.playhead + dtMs * rate);
-    while (a.frames.length >= 2 && a.frames[1]!.at <= a.playhead) {
-      a.frames.shift();
+    while (a.frames.length - a.head >= 2 && a.frames[a.head + 1]!.at <= a.playhead) {
+      a.head += 1;
+    }
+    if (a.head >= 32) {
+      a.frames = a.frames.slice(a.head);
+      a.head = 0;
     }
   }
 
   sample(): SampledStream | null {
     const a = this.active;
-    if (!a || a.frames.length === 0) return null;
-    let idx = 0;
+    if (!a || a.head >= a.frames.length) return null;
+    let idx = a.head;
     while (idx + 1 < a.frames.length && a.frames[idx + 1]!.at <= a.playhead) {
       idx += 1;
     }

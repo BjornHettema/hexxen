@@ -18,7 +18,7 @@ import { GameMenu } from './GameMenu.tsx';
 import { RoundScreen } from './RoundScreen.tsx';
 import { useSwipe } from './useSwipe.ts';
 import type { GameSource } from './source.ts';
-import { OnlineHud, useOnlineMenu } from './OnlineHud.tsx';
+import { OnlineHud, TableDialog, useOnlineMenu } from './OnlineHud.tsx';
 import { ConfirmSheet } from '../components/ConfirmSheet.tsx';
 import { LocalExitSheet } from '../components/PausedGamesSheet.tsx';
 import { useGame } from '../store/game.ts';
@@ -79,6 +79,7 @@ export function GameScreen({ src }: { src: GameSource }) {
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [bigs, setBigs] = useState<Big[]>([]);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [tableOpen, setTableOpen] = useState(false);
   const [exitOpen, setExitOpen] = useState(false);
   const [confirm, setConfirm] = useState<'keep' | 'end' | null>(null);
   const [streamOwner, setStreamOwner] = useState<string | null>(null);
@@ -103,7 +104,7 @@ export function GameScreen({ src }: { src: GameSource }) {
         s.error?.code === 'ROOM_ENDED' ||
         s.snapshot?.phase === 'ended'),
   );
-  const onlineMenu = useOnlineMenu(src, () => setMenuOpen(false));
+  const onlineMenu = useOnlineMenu(src, () => setMenuOpen(false), () => setTableOpen(true));
   const finger = useRef<Finger>({ active: false, x: 0, y: 0 });
   const pendingHold = useRef<DieFace | null>(null);
   const throwStreamRef = useRef<StreamPlayer | null>(null);
@@ -115,17 +116,27 @@ export function GameScreen({ src }: { src: GameSource }) {
   const holder = useRef<string | null>(src.me);
   const firstTurn = useRef(true);
   const endedRef = useRef(false);
+  const toastTimersRef = useRef(new Map<number, ReturnType<typeof setTimeout>>());
+
+  useEffect(() => {
+    const timers = toastTimersRef.current;
+    return () => {
+      for (const id of timers.values()) clearTimeout(id);
+      timers.clear();
+    };
+  }, []);
 
   useEffect(() => {
     if (!src.online && !state && !endedRef.current) go('home');
   }, [src.online, state, go]);
 
   useEffect(() => {
-    if (onlineTerminal) {
+    if (!src.online || onlineTerminal) {
       setMenuOpen(false);
+      setTableOpen(false);
       setConfirm(null);
     }
-  }, [onlineTerminal]);
+  }, [src.online, onlineTerminal]);
 
   const sips = useMemo(() => sipsByPlayer(events), [events]);
   const current = state?.round?.turn.playerId ?? null;
@@ -164,7 +175,13 @@ export function GameScreen({ src }: { src: GameSource }) {
 
   const pushToast = useCallback((toast: Toast) => {
     setToasts((cur) => [...cur.slice(-3), toast]);
-    setTimeout(() => setToasts((cur) => cur.filter((x) => x.id !== toast.id)), 3800);
+    const prev = toastTimersRef.current.get(toast.id);
+    if (prev) clearTimeout(prev);
+    const id = setTimeout(() => {
+      toastTimersRef.current.delete(toast.id);
+      setToasts((cur) => cur.filter((x) => x.id !== toast.id));
+    }, 3800);
+    toastTimersRef.current.set(toast.id, id);
   }, []);
 
   const nameOf = (id: string | null | undefined) => (id ? (players[id]?.name ?? '') : '');
@@ -559,7 +576,7 @@ export function GameScreen({ src }: { src: GameSource }) {
   if (!state || !table) {
     return src.online ? (
       <>
-        <OnlineHud src={src} onMenu={() => setMenuOpen(true)} loading />
+        <OnlineHud src={src} onMenu={() => setMenuOpen(true)} onOpenTable={() => setTableOpen(true)} loading />
         <GameMenu
           open={menuOpen}
           onClose={() => setMenuOpen(false)}
@@ -927,7 +944,8 @@ export function GameScreen({ src }: { src: GameSource }) {
 
       {glowIds.length > 0 && !menuOpen && !exitOpen && <EdgeGlows ids={glowIds} ctx={ctx} />}
 
-      {src.online && <OnlineHud src={src} onMenu={() => setMenuOpen(true)} />}
+      {src.online && <OnlineHud src={src} onMenu={() => setMenuOpen(true)} onOpenTable={() => setTableOpen(true)} />}
+      {src.online && src.isHost && <TableDialog open={tableOpen} onClose={() => setTableOpen(false)} />}
 
       <GameMenu
         open={menuOpen}

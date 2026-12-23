@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { DieFace, DrinkReason } from '@hexxen/engine';
 import type { TableConfig } from '../lib/types.ts';
 import { catchUpReasonKey, joinNames, reasonKey, useT } from '../i18n/index.ts';
@@ -123,6 +123,18 @@ export function BigMoment({ big, ctx, onDone }: { big: Big; ctx: Ctx; onDone: ()
   const [ready, setReady] = useState(false);
   const [left, setLeft] = useState(WAIT_SECONDS);
   const waiting = !!big.waitFor?.length;
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const onDoneRef = useRef(onDone);
+  onDoneRef.current = onDone;
+
+  useLayoutEffect(() => {
+    const el = dialogRef.current;
+    if (!el) return;
+    if (!el.open && typeof el.showModal === 'function') el.showModal();
+    return () => {
+      if (el.open && typeof el.close === 'function') el.close();
+    };
+  }, [big.id]);
 
   useEffect(() => {
     if (!waiting) return;
@@ -133,7 +145,7 @@ export function BigMoment({ big, ctx, onDone }: { big: Big; ctx: Ctx; onDone: ()
       setLeft(Math.max(0, rest));
       if (rest <= 0) {
         clearInterval(timer);
-        onDone();
+        onDoneRef.current();
       }
     }, 250);
     return () => clearInterval(timer);
@@ -151,7 +163,7 @@ export function BigMoment({ big, ctx, onDone }: { big: Big; ctx: Ctx; onDone: ()
     else if (big.kind === 'thirtyOne') party();
     else if (big.kind === 'coward') cluck();
     else if (big.kind === 'water') drip();
-  }, [big.id]);
+  }, [big.id, big.kind, big.quiet, big.breakdown, sound]);
 
   useEffect(() => {
     setReady(false);
@@ -211,7 +223,16 @@ export function BigMoment({ big, ctx, onDone }: { big: Big; ctx: Ctx; onDone: ()
   const dieLook = ctx.players[big.causedBy ?? big.ids[0] ?? ''] ?? DEFAULT_DIE_LOOK;
 
   return (
-    <div className={`big-moment ${big.kind}`} role="alertdialog" aria-labelledby={`big-${big.id}`}>
+    <dialog
+      ref={dialogRef}
+      className={`big-moment ${big.kind}`}
+      role="alertdialog"
+      aria-labelledby={`big-${big.id}`}
+      onCancel={(e) => {
+        e.preventDefault();
+        if (ready && !waiting) onDoneRef.current();
+      }}
+    >
       {big.kind === 'allTwentyOne' && (
         <div className="celebration-fx" aria-hidden="true">
           <div className="sunburst-rays" />
@@ -265,7 +286,7 @@ export function BigMoment({ big, ctx, onDone }: { big: Big; ctx: Ctx; onDone: ()
             </p>
           )}
           {ready && !waiting && (
-            <button type="button" className="btn primary big" onClick={onDone} autoFocus={getSheetDepth() === 0}>
+            <button type="button" className="btn primary big" onClick={() => onDoneRef.current()} autoFocus={getSheetDepth() === 0}>
               {big.kind === 'water'
                 ? t('big.waterOk')
                 : big.kind === 'lowest' || big.kind === 'coward' || big.kind === 'clumsy' || big.kind === 'catchUpDrinks'
@@ -275,6 +296,6 @@ export function BigMoment({ big, ctx, onDone }: { big: Big; ctx: Ctx; onDone: ()
           )}
         </div>
       </div>
-    </div>
+    </dialog>
   );
 }

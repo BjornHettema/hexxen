@@ -10,12 +10,43 @@ import type { SeatInfo } from './types.ts';
 export const GLASS_RADIUS = 0.27;
 export const GLASS_TOP_RADIUS = 0.29;
 export const GLASS_HEIGHT = 0.76;
-export const GLASS_HALF_H = GLASS_HEIGHT / 2;
+const GLASS_HALF_H = GLASS_HEIGHT / 2;
 
+const MAX_COASTER_CACHE = 24;
 let cachedCoasterTex: THREE.CanvasTexture | null = null;
+let defaultCoasterMat: THREE.MeshStandardMaterial | null = null;
 const coasterLoader = new THREE.TextureLoader();
-const customCoasterCache = new Map<string, THREE.Texture>();
-const coasterMatCache = new Map<string, THREE.MeshStandardMaterial>();
+
+interface CoasterCacheEntry {
+  mat: THREE.MeshStandardMaterial;
+  tex: THREE.Texture;
+}
+const coasterLru = new Map<string, CoasterCacheEntry>();
+
+function coasterCacheKey(url: string): string {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < url.length; i++) {
+    hash ^= url.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return `${url.length}:${(hash >>> 0).toString(36)}`;
+}
+
+function touchCoasterEntry(key: string, entry: CoasterCacheEntry): void {
+  coasterLru.delete(key);
+  coasterLru.set(key, entry);
+}
+
+function evictCoasterCache(): void {
+  while (coasterLru.size >= MAX_COASTER_CACHE) {
+    const oldestKey = coasterLru.keys().next().value;
+    if (!oldestKey) break;
+    const oldest = coasterLru.get(oldestKey);
+    coasterLru.delete(oldestKey);
+    oldest?.mat.dispose();
+    oldest?.tex.dispose();
+  }
+}
 
 function proceduralCoasterTexture(): THREE.CanvasTexture {
   if (cachedCoasterTex) return cachedCoasterTex;
@@ -60,11 +91,31 @@ function proceduralCoasterTexture(): THREE.CanvasTexture {
 
 const coasterEdgeMat = new THREE.MeshStandardMaterial({ color: '#bfa57a', roughness: 0.92, metalness: 0.02 });
 
-function customCoasterTexture(url: string): THREE.Texture {
-  const hit = customCoasterCache.get(url);
-  if (hit) return hit;
-  const tex = coasterLoader.load(url, (loaded) => {
+function coasterMaterialFor(url?: string): THREE.MeshStandardMaterial {
+  if (!url) {
+    if (!defaultCoasterMat) {
+      defaultCoasterMat = new THREE.MeshStandardMaterial({
+        map: proceduralCoasterTexture(),
+        roughness: 0.74,
+        metalness: 0.08,
+      });
+    }
+    return defaultCoasterMat;
+  }
+  const key = coasterCacheKey(url);
+  const hit = coasterLru.get(key);
+  if (hit) {
+    touchCoasterEntry(key, hit);
+    return hit.mat;
+  }
+  evictCoasterCache();
+  const initialTex = coasterLoader.load(url, (loaded) => {
+    const current = coasterLru.get(key);
     const img = loaded.image as HTMLImageElement | undefined;
+    if (!current || current.tex !== initialTex) {
+      loaded.dispose();
+      return;
+    }
     if (!img || !img.width || !img.height) return;
     const S = 256;
     const c = document.createElement('canvas');
@@ -84,25 +135,20 @@ function customCoasterTexture(url: string): THREE.Texture {
     next.minFilter = THREE.LinearMipmapLinearFilter;
     next.magFilter = THREE.LinearFilter;
     next.needsUpdate = true;
-    const mat = coasterMatCache.get(url);
-    if (mat) {
-      mat.map = next;
-      mat.needsUpdate = true;
+    const latest = coasterLru.get(key);
+    if (!latest) {
+      next.dispose();
+      loaded.dispose();
+      return;
     }
-    customCoasterCache.set(url, next);
+    latest.mat.map = next;
+    latest.mat.needsUpdate = true;
+    latest.tex.dispose();
+    latest.tex = next;
   });
-  tex.colorSpace = THREE.SRGBColorSpace;
-  customCoasterCache.set(url, tex);
-  return tex;
-}
-
-function coasterMaterialFor(url?: string): THREE.MeshStandardMaterial {
-  const key = url ?? '__default__';
-  const hit = coasterMatCache.get(key);
-  if (hit) return hit;
-  const map = url ? customCoasterTexture(url) : proceduralCoasterTexture();
-  const mat = new THREE.MeshStandardMaterial({ map, roughness: 0.74, metalness: 0.08 });
-  coasterMatCache.set(key, mat);
+  initialTex.colorSpace = THREE.SRGBColorSpace;
+  const mat = new THREE.MeshStandardMaterial({ map: initialTex, roughness: 0.74, metalness: 0.08 });
+  coasterLru.set(key, { mat, tex: initialTex });
   return mat;
 }
 
@@ -182,6 +228,8 @@ function FoamSplashBurst({
     })),
   );
   const mat = useMemo(() => new THREE.MeshStandardMaterial({ color: '#efe3cd', roughness: 0.7 }), []);
+
+  useEffect(() => () => mat.dispose(), [mat]);
 
   useEffect(() => {
     triggerRef.current = (x: number, y: number, z: number) => {
@@ -297,6 +345,20 @@ export function BeerGlasses({
         roughness: 0.2,
       }),
     [],
+  );
+
+  useEffect(
+    () => () => {
+      coasterLowMat.dispose();
+      glassHighMat.dispose();
+      beerHighMat.dispose();
+      beerLowMat.dispose();
+      foamMat.dispose();
+      brassMat.dispose();
+      waxMat.dispose();
+      flameMat.dispose();
+    },
+    [coasterLowMat, glassHighMat, beerHighMat, beerLowMat, foamMat, brassMat, waxMat, flameMat],
   );
 
   return (

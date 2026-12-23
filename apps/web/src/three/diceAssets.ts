@@ -28,6 +28,7 @@ export const FACES: { axis: THREE.Vector3; value: DieFace; pos: [number, number,
 const tmp = new THREE.Vector3();
 const UP = new THREE.Vector3(0, 1, 0);
 const yawQ = new THREE.Quaternion();
+const readQ = new THREE.Quaternion();
 
 export function faceUp(value: DieFace, yaw: number, out: THREE.Quaternion): THREE.Quaternion {
   const face = FACES.find((f) => f.value === value) ?? FACES[0]!;
@@ -36,11 +37,11 @@ export function faceUp(value: DieFace, yaw: number, out: THREE.Quaternion): THRE
 }
 
 export function readTop(q: { x: number; y: number; z: number; w: number }): { value: DieFace; flatness: number } {
-  const quat = new THREE.Quaternion(q.x, q.y, q.z, q.w);
+  readQ.set(q.x, q.y, q.z, q.w);
   let best = FACES[0]!;
   let bestY = -Infinity;
   for (const f of FACES) {
-    const y = tmp.copy(f.axis).applyQuaternion(quat).y;
+    const y = tmp.copy(f.axis).applyQuaternion(readQ).y;
     if (y > bestY) {
       bestY = y;
       best = f;
@@ -134,9 +135,8 @@ export function bodyMaterial(style: DiceStyle, quality: Quality): THREE.Material
         ? new THREE.MeshPhysicalMaterial({
             color: STYLE.casino.body,
             roughness: 0.08,
-            transmission: 0.55,
-            thickness: 0.25,
-            ior: 1.5,
+            transparent: true,
+            opacity: 0.86,
             clearcoat: 1,
             clearcoatRoughness: 0.05,
           })

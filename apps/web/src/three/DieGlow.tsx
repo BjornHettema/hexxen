@@ -1,4 +1,4 @@
-import { useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import { DIE_SIZE } from './diceAssets.ts';
@@ -37,17 +37,20 @@ export function DieGlow({ light, visible }: { light: boolean; visible: boolean }
   const sprite = useRef<THREE.Sprite>(null);
   const lamp = useRef<THREE.PointLight>(null);
 
+  useEffect(() => () => haloMat.dispose(), [haloMat]);
+
   useFrame((state) => {
+    if (!visible) return;
     const pulse = 0.5 + 0.5 * Math.sin(state.clock.elapsedTime * 4);
     haloMat.opacity = 0.55 + 0.2 * pulse;
     sprite.current?.scale.setScalar(DIE_SIZE * (2.3 + 0.15 * pulse));
-    if (lamp.current) lamp.current.intensity = visible ? 1.2 + 0.6 * pulse : 0;
+    if (lamp.current) lamp.current.intensity = 1.2 + 0.6 * pulse;
   });
 
   return (
     <group>
       <sprite ref={sprite} material={haloMat} renderOrder={2} visible={visible} />
-      {light && <pointLight ref={lamp} color="#ffb347" intensity={0} distance={1.8} decay={2} />}
+      {light && visible && <pointLight ref={lamp} color="#ffb347" intensity={1.2} distance={1.8} decay={2} />}
     </group>
   );
 }

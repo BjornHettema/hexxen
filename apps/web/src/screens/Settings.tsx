@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useApp } from '../store/app.ts';
 import { useData } from '../store/data.ts';
 import { useOnline } from '../store/online.ts';
@@ -24,6 +24,13 @@ export function PlayerIdentitySection() {
   const profiles = useData((s) => s.profiles);
   const [identity, setIdentity] = useState<PlayerIdentity | null>(null);
   const [copied, setCopied] = useState(false);
+  const copiedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(
+    () => () => {
+      if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current);
+    },
+    [],
+  );
   const [claimCode, setClaimCode] = useState('');
   const [claiming, setClaiming] = useState(false);
   const [claimStatus, setClaimStatus] = useState<{ ok: boolean; message: string } | null>(null);
@@ -49,7 +56,11 @@ export function PlayerIdentitySection() {
     try {
       await navigator.clipboard.writeText(code);
       setCopied(true);
-      setTimeout(() => setCopied(false), 2500);
+      if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current);
+      copiedTimerRef.current = setTimeout(() => {
+        copiedTimerRef.current = null;
+        setCopied(false);
+      }, 2500);
     } catch {
       return;
     }

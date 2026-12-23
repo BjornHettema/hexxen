@@ -35,6 +35,14 @@ export function FeedbackAdminDialog({ open, onClose }: { open: boolean; onClose:
   const [error, setError] = useState(false);
   const [copied, setCopied] = useState(false);
   const wasOpenRef = useRef(false);
+  const copiedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(
+    () => () => {
+      if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current);
+    },
+    [],
+  );
 
   const load = async (keyOverride?: string) => {
     setLoading(true);
@@ -84,7 +92,11 @@ export function FeedbackAdminDialog({ open, onClose }: { open: boolean; onClose:
     try {
       await navigator.clipboard.writeText(formatMarkdown(items));
       setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+      if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current);
+      copiedTimerRef.current = setTimeout(() => {
+        copiedTimerRef.current = null;
+        setCopied(false);
+      }, 2000);
     } catch {
       return;
     }

@@ -401,9 +401,10 @@ export function DiceRig(props: DiceRigProps) {
       }
       const focus = P.focus.current;
       let ptCount = 0;
-      ([0, 1] as const).forEach((i) => {
+      for (let idx = 0; idx < 2; idx++) {
+        const i = idx as 0 | 1;
         const b = bodies[i].current;
-        if (!b) return;
+        if (!b) continue;
         if (sc.thrown[i]) {
           target.lerpVectors(sc.startPos[i], sc.endPos[i], ease);
           target.y += hop;
@@ -431,7 +432,7 @@ export function DiceRig(props: DiceRigProps) {
           (ptCount === 0 ? focusPt0 : focusPt1).copy(sc.endPos[i]);
           ptCount += 1;
         }
-      });
+      }
       focus.valid = ptCount > 0;
       if (ptCount === 2) {
         focus.point.copy(focusPt0).add(focusPt1).multiplyScalar(0.5);
@@ -449,13 +450,14 @@ export function DiceRig(props: DiceRigProps) {
     if (sc && P.phase !== 'rolling') scripted.current = null;
 
     const onlyOne = P.phase === 'hand' && P.inHand[0] !== P.inHand[1];
-    ([0, 1] as const).forEach((i) => {
+    for (let idx = 0; idx < 2; idx++) {
+      const i = idx as 0 | 1;
       const b = bodies[i].current;
-      if (!b) return;
+      if (!b) continue;
       const toHand = P.phase === 'idle' || (P.phase === 'hand' && P.inHand[i]);
       if (!toHand) {
         if (P.phase === 'hand' && !P.inHand[i]) setMode(i, 'fixed');
-        return;
+        continue;
       }
       setMode(i, 'hand');
       const h = hands.current[i];
@@ -500,7 +502,7 @@ export function DiceRig(props: DiceRigProps) {
       }
       b.setNextKinematicTranslation(h.p);
       b.setNextKinematicRotation(h.q);
-    });
+    }
 
     if (P.phase === 'hand' && P.onTableLive && P.quality !== 'off') {
       const nowMs = performance.now();
@@ -527,14 +529,15 @@ export function DiceRig(props: DiceRigProps) {
 
     const focus = P.focus.current;
     let ptCount = 0;
-    ([0, 1] as const).forEach((i) => {
+    for (let idx = 0; idx < 2; idx++) {
+      const i = idx as 0 | 1;
       const b = bodies[i].current;
-      if (!b || modes.current[i] === 'hand') return;
+      if (!b || modes.current[i] === 'hand') continue;
       const t = b.translation();
-      if (t.y < -0.6) return;
+      if (t.y < -0.6) continue;
       (ptCount === 0 ? focusPt0 : focusPt1).set(t.x, t.y, t.z);
       ptCount += 1;
-    });
+    }
     focus.valid = ptCount > 0;
     if (ptCount === 2) {
       focus.point.copy(focusPt0).add(focusPt1).multiplyScalar(0.5);
@@ -550,9 +553,10 @@ export function DiceRig(props: DiceRigProps) {
       let allStill = true;
       let allLoose = true;
       let clipped = false;
-      ([0, 1] as const).forEach((i) => {
+      for (let idx = 0; idx < 2; idx++) {
+        const i = idx as 0 | 1;
         const b = bodies[i].current;
-        if (!b || !r.thrown[i]) return;
+        if (!b || !r.thrown[i]) continue;
         const v = b.linvel();
         const w = b.angvel();
         const lv = Math.hypot(v.x, v.y, v.z);
@@ -568,7 +572,7 @@ export function DiceRig(props: DiceRigProps) {
         ) {
           clipped = true;
         }
-      });
+      }
       r.still = allStill && r.t > 0.4 ? r.still + dt : 0;
       r.loose = allLoose && r.t > LOOSE_AFTER ? r.loose + dt : 0;
       r.clip = clipped && r.t > 0.6 ? r.clip + dt : 0;
@@ -578,12 +582,13 @@ export function DiceRig(props: DiceRigProps) {
         const offTableDie: [boolean, boolean] = [false, false];
         const cocked: [boolean, boolean] = [false, false];
         let inGlass = false;
-        ([0, 1] as const).forEach((i) => {
+        for (let idx = 0; idx < 2; idx++) {
+          const i = idx as 0 | 1;
           const b = bodies[i].current;
-          if (!b) return;
+          if (!b) continue;
           const top = readTop(b.rotation());
           values[i] = top.value;
-          if (!r.thrown[i]) return;
+          if (!r.thrown[i]) continue;
           const pos = b.translation();
           if (
             pos.y > -0.5 &&
@@ -606,7 +611,7 @@ export function DiceRig(props: DiceRigProps) {
             offTableDie[i] = true;
           }
           cocked[i] = !offTableDie[i] && (top.flatness < 0.86 || finalPos.y > HALF + 0.14);
-        });
+        }
         const offTable = offTableDie[0] || offTableDie[1];
         if (P.onThrowFrame && P.quality !== 'off') {
           const at = Math.min(10000, Math.round(r.t * 1000));

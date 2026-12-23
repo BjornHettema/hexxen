@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useThree } from '@react-three/fiber';
 import type { TableConfig } from '../lib/types.ts';
@@ -12,24 +12,43 @@ function wallTexture(): THREE.CanvasTexture {
   if (cachedWallTex) return cachedWallTex;
   const W = 512;
   const H = 512;
+  const plasterH = Math.floor(H * 0.62);
   const c = document.createElement('canvas');
   c.width = W;
   c.height = H;
-  const g = c.getContext('2d')!;
+  const g = c.getContext('2d', { willReadFrequently: true })!;
 
-  const plaster = g.createLinearGradient(0, 0, 0, H * 0.62);
+  const plaster = g.createLinearGradient(0, 0, 0, plasterH);
   plaster.addColorStop(0, '#20150e');
   plaster.addColorStop(1, '#312116');
   g.fillStyle = plaster;
-  g.fillRect(0, 0, W, H * 0.62);
+  g.fillRect(0, 0, W, plasterH);
 
+  const img = g.getImageData(0, 0, W, plasterH);
+  const data = img.data;
+  const a = 0.22;
+  const invA = 1 - a;
   for (let i = 0; i < 1600; i++) {
-    const x = (i * 197) % W;
-    const y = (i * 89) % Math.floor(H * 0.62);
+    const x0 = (i * 197) % W;
+    const y0 = (i * 89) % plasterH;
     const v = 32 + ((i * 53) % 22);
-    g.fillStyle = `rgba(${v + 16},${v + 6},${v},0.22)`;
-    g.fillRect(x, y, 6, 4);
+    const sr = (v + 16) * a;
+    const sg = (v + 6) * a;
+    const sb = v * a;
+    for (let dy = 0; dy < 4; dy++) {
+      const py = y0 + dy;
+      if (py >= plasterH) continue;
+      for (let dx = 0; dx < 6; dx++) {
+        const px = x0 + dx;
+        if (px >= W) continue;
+        const off = (py * W + px) * 4;
+        data[off] = Math.min(255, Math.round((data[off] ?? 0) * invA + sr));
+        data[off + 1] = Math.min(255, Math.round((data[off + 1] ?? 0) * invA + sg));
+        data[off + 2] = Math.min(255, Math.round((data[off + 2] ?? 0) * invA + sb));
+      }
+    }
   }
+  g.putImageData(img, 0, 0);
 
   g.fillStyle = '#1d120b';
   g.fillRect(0, H * 0.62, W, H * 0.38);
@@ -151,26 +170,43 @@ const bottleGeo = new THREE.CylinderGeometry(0.11, 0.14, 0.72, 8);
 const sconceHousingGeo = new THREE.BoxGeometry(0.45, 0.85, 0.38);
 const sconceGlowGeo = new THREE.BoxGeometry(0.28, 0.52, 0.24);
 
+const BOTTLE_XS = [-4.2, -2.8, -1.2, 0.4, 2.1, 3.8];
+const propDummy = new THREE.Object3D();
+
 export function TavernRoom({ table }: { table: TableConfig }) {
   const { w, h } = extent(table);
   const halfW = Math.max(22, w / 20 + 14);
   const halfD = Math.max(22, h / 20 + 14);
   const wallH = 26;
   const wallCenterY = FLOOR_Y + wallH / 2;
+  const bottlesRef = useRef<THREE.InstancedMesh>(null);
+  const hoopsRef = useRef<THREE.InstancedMesh>(null);
 
-  const wallMatX = useMemo(() => {
+  const wallBundleX = useMemo(() => {
     const tex = wallTexture().clone();
     tex.needsUpdate = true;
     tex.repeat.set(Math.max(2, Math.round((halfW * 2) / 10)), 1);
-    return new THREE.MeshStandardMaterial({ map: tex, roughness: 0.92, metalness: 0.02 });
+    const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.92, metalness: 0.02 });
+    return { mat, tex };
   }, [halfW]);
 
-  const wallMatZ = useMemo(() => {
+  const wallBundleZ = useMemo(() => {
     const tex = wallTexture().clone();
     tex.needsUpdate = true;
     tex.repeat.set(Math.max(2, Math.round((halfD * 2) / 10)), 1);
-    return new THREE.MeshStandardMaterial({ map: tex, roughness: 0.92, metalness: 0.02 });
+    const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.92, metalness: 0.02 });
+    return { mat, tex };
   }, [halfD]);
+
+  useEffect(() => () => {
+    wallBundleX.mat.dispose();
+    wallBundleX.tex.dispose();
+  }, [wallBundleX]);
+
+  useEffect(() => () => {
+    wallBundleZ.mat.dispose();
+    wallBundleZ.tex.dispose();
+  }, [wallBundleZ]);
 
   const timberMat = useMemo(
     () => new THREE.MeshStandardMaterial({ map: timberTexture(), roughness: 0.86, metalness: 0.04 }),
@@ -190,21 +226,69 @@ export function TavernRoom({ table }: { table: TableConfig }) {
     [],
   );
 
+  useEffect(
+    () => () => {
+      timberMat.dispose();
+      ironMat.dispose();
+      brassMat.dispose();
+      bottleMat.dispose();
+      glowMat.dispose();
+    },
+    [timberMat, ironMat, brassMat, bottleMat, glowMat],
+  );
+
+  const barrelCoords: [number, number][] = useMemo(
+    () => [
+      [-halfW + 2.6, -halfD + 3.2],
+      [-halfW + 4.9, -halfD + 2.4],
+      [halfW - 2.6, halfD - 3.2],
+    ],
+    [halfW, halfD],
+  );
+
+  useLayoutEffect(() => {
+    const bm = bottlesRef.current;
+    if (bm) {
+      BOTTLE_XS.forEach((bx, i) => {
+        propDummy.position.set(bx, 5.85, -1.55);
+        propDummy.rotation.set(0, 0, 0);
+        propDummy.scale.set(1, 1, 1);
+        propDummy.updateMatrix();
+        bm.setMatrixAt(i, propDummy.matrix);
+      });
+      bm.instanceMatrix.needsUpdate = true;
+    }
+    const hm = hoopsRef.current;
+    if (hm) {
+      let idx = 0;
+      for (const [bx, bz] of barrelCoords) {
+        for (const hy of [0.72, -0.72]) {
+          propDummy.position.set(bx, FLOOR_Y + 1.25 + hy, bz);
+          propDummy.rotation.set(Math.PI / 2, 0, 0);
+          propDummy.scale.set(1, 1, 1);
+          propDummy.updateMatrix();
+          hm.setMatrixAt(idx++, propDummy.matrix);
+        }
+      }
+      hm.instanceMatrix.needsUpdate = true;
+    }
+  }, [barrelCoords]);
+
   const beamOffsetsX = [-halfW * 0.55, 0, halfW * 0.55];
   const beamOffsetsZ = [-halfD * 0.55, 0, halfD * 0.55];
 
   return (
     <group>
-      <mesh position={[0, wallCenterY, -halfD]} material={wallMatX}>
+      <mesh position={[0, wallCenterY, -halfD]} material={wallBundleX.mat}>
         <planeGeometry args={[halfW * 2, wallH]} />
       </mesh>
-      <mesh position={[0, wallCenterY, halfD]} rotation={[0, Math.PI, 0]} material={wallMatX}>
+      <mesh position={[0, wallCenterY, halfD]} rotation={[0, Math.PI, 0]} material={wallBundleX.mat}>
         <planeGeometry args={[halfW * 2, wallH]} />
       </mesh>
-      <mesh position={[-halfW, wallCenterY, 0]} rotation={[0, Math.PI / 2, 0]} material={wallMatZ}>
+      <mesh position={[-halfW, wallCenterY, 0]} rotation={[0, Math.PI / 2, 0]} material={wallBundleZ.mat}>
         <planeGeometry args={[halfD * 2, wallH]} />
       </mesh>
-      <mesh position={[halfW, wallCenterY, 0]} rotation={[0, -Math.PI / 2, 0]} material={wallMatZ}>
+      <mesh position={[halfW, wallCenterY, 0]} rotation={[0, -Math.PI / 2, 0]} material={wallBundleZ.mat}>
         <planeGeometry args={[halfD * 2, wallH]} />
       </mesh>
 
@@ -254,9 +338,7 @@ export function TavernRoom({ table }: { table: TableConfig }) {
         <mesh position={[0, 7.1, -1.6]} material={timberMat}>
           <boxGeometry args={[11.4, 0.18, 0.9]} />
         </mesh>
-        {[-4.2, -2.8, -1.2, 0.4, 2.1, 3.8].map((bx, i) => (
-          <mesh key={i} position={[bx, 5.85, -1.55]} geometry={bottleGeo} material={bottleMat} />
-        ))}
+        <instancedMesh ref={bottlesRef} args={[bottleGeo, bottleMat, BOTTLE_XS.length]} />
         {[-3.2, 0, 3.2].map((sx, i) => (
           <group key={`st-${i}`} position={[sx, 0, 2.3]}>
             <mesh position={[0, 2.42, 0]} geometry={stoolTopGeo} material={timberMat} />
@@ -265,17 +347,10 @@ export function TavernRoom({ table }: { table: TableConfig }) {
         ))}
       </group>
 
-      {[
-        [-halfW + 2.6, -halfD + 3.2],
-        [-halfW + 4.9, -halfD + 2.4],
-        [halfW - 2.6, halfD - 3.2],
-      ].map(([bx, bz], i) => (
-        <group key={`bar-${i}`} position={[bx!, FLOOR_Y + 1.25, bz!]}>
-          <mesh geometry={barrelGeo} material={timberMat} />
-          <mesh position={[0, 0.72, 0]} rotation={[Math.PI / 2, 0, 0]} geometry={hoopGeo} material={ironMat} />
-          <mesh position={[0, -0.72, 0]} rotation={[Math.PI / 2, 0, 0]} geometry={hoopGeo} material={ironMat} />
-        </group>
+      {barrelCoords.map(([bx, bz], i) => (
+        <mesh key={`bar-${i}`} position={[bx, FLOOR_Y + 1.25, bz]} geometry={barrelGeo} material={timberMat} />
       ))}
+      <instancedMesh ref={hoopsRef} args={[hoopGeo, ironMat, barrelCoords.length * 2]} />
     </group>
   );
 }
