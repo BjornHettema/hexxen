@@ -275,7 +275,7 @@ class Ctx {
     const turn = round.turn;
     if (turn.lastScore === null) throw new EngineError('NO_THROW_YET', 'Throw first, then stop');
 
-    const coward = turn.validThrows === 1 && turn.lastScore !== 21;
+    const coward = turn.lastScore !== 21 && (turn.countedThrows === 0 || (turn.countedThrows === 1 && turn.lastScore !== 32));
     if (coward) this.drink([turn.playerId], 'coward', turn.playerId);
     this.endTurn('stopped', coward);
   }

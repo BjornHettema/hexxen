@@ -559,7 +559,7 @@ export function GameScreen({ src }: { src: GameSource }) {
   const fallbackLook = { diceStyle: 'standard' as const, pipStyle: 'pips' as const, name: '', color: PLAYER_COLORS[10]! };
   const look = viewer ?? fallbackLook;
   const diceLook = watchView ? (players[streamOwner && streamOwner === current ? current! : watchView.seatId] ?? look) : look;
-  const coward = !!turn && turn.validThrows === 1 && turn.lastScore !== 21;
+  const coward = !!turn && turn.lastScore !== 21 && (turn.countedThrows === 0 || (turn.countedThrows === 1 && turn.lastScore !== 32));
   const round = state.round;
   const myScore = values ? scoreOf(values[0], values[1]) : null;
   const lastToGo = !!round && round.results.length > 0 && round.results.length + round.skipped.length === round.order.length - 1;
@@ -854,24 +854,29 @@ export function GameScreen({ src }: { src: GameSource }) {
       {!src.online && (
         <LocalExitSheet
           open={exitOpen}
-          onPause={() => {
+          hasPlayed={
+            !!useGame
+              .getState()
+              .record?.actions.some((a) => a.type === 'throw' || a.type === 'invalidThrow' || a.type === 'stop')
+          }
+          onSaveAndQuit={() => {
             setExitOpen(false);
             endedRef.current = true;
             useGame.getState().pauseCurrent();
             go('home');
           }}
-          onEndAndSave={() => {
+          onEndAndQuit={() => {
             setExitOpen(false);
             endedRef.current = true;
-            const id = src.endGame();
-            showHistory(id, true);
-          }}
-          onDiscard={() => {
-            setExitOpen(false);
-            endedRef.current = true;
-            const curId = useGame.getState().record?.id;
-            if (curId) useGame.getState().discardGame(curId);
-            go('home');
+            const rec = useGame.getState().record;
+            const played = !!rec?.actions.some((a) => a.type === 'throw' || a.type === 'invalidThrow' || a.type === 'stop');
+            if (played) {
+              const id = src.endGame();
+              showHistory(id, true);
+            } else {
+              if (rec?.id) useGame.getState().discardGame(rec.id);
+              go('home');
+            }
           }}
           onClose={() => setExitOpen(false)}
         />

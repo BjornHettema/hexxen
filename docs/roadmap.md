@@ -123,12 +123,12 @@ Planned from Bjorn's on-device check (21 Dec 2026).
 Planned from Bjorn's 21 Dec live feedback inbox (single-phone check + 45-round online playtest in room `TSRN`).
 
 **Batch 1 — Single-phone UI, setup, tutorial & first-throw `32` rule:**
-- [ ] **Tutorial auto-throw matching text** (#1): deterministic kinematic 3D throw animation matching each step's exact dice values so the user only taps Next.
-- [ ] **Tutorial button only in Rules** (#2): remove the separate Tutorial button from Home; keep it inside Rules.
-- [ ] **Local leave-game menu** (#3): replace the 3 unconfirmed options + Cancel button with **Save & Quit** and **End & Quit**, each behind its own confirmation warning sheet, using the standard header close button.
-- [ ] **Edit players in game setup** (#4): allow editing saved player profiles directly while selecting them for a game (`SetupPlayers` and `OnlineHome`).
-- [ ] **Table decal in 2D editor preview** (#5): display the selected round-table decal inside the shared `TableEditor` SVG preview.
-- [ ] **First-throw `32` + chicken out** (#14): treat leading `32`s as uncounted toward the 2-throw minimum so `[32, stop]`, `[32, 32, stop]`, and `[32, X, stop]` (`X !== 21`) trigger cowardice (`[41, 32, stop]` stays free).
+- [x] **Tutorial auto-throw matching text** (#1, 23 Dec 2026): deterministic kinematic 3D throw animation matching each step's exact dice values so the user only taps Next.
+- [x] **Tutorial button only in Rules** (#2, 23 Dec 2026): remove the separate Tutorial button from Home; keep it inside Rules.
+- [x] **Local leave-game menu** (#3, 23 Dec 2026): replace the 3 unconfirmed options + Cancel button with **Save & Quit** and **End & Quit**, each behind its own confirmation warning sheet, using the standard header close button.
+- [x] **Edit players in game setup** (#4, 23 Dec 2026): allow editing saved player profiles directly while selecting them for a game (`SetupPlayers` and `OnlineHome`).
+- [x] **Table decal in 2D editor preview** (#5, 23 Dec 2026): display the selected round-table decal inside the shared `TableEditor` SVG preview.
+- [x] **First-throw `32` + chicken out** (#14, 23 Dec 2026): treat leading `32`s as uncounted toward the 2-throw minimum so `[32, stop]`, `[32, 32, stop]`, and `[32, X, stop]` (`X !== 21`) trigger cowardice (`[41, 32, stop]` stays free).
 
 **Batch 2 — 3D coasters & shadows, faceless dice & settings overlay flash:**
 - [ ] **Coaster grounding, shadows & natural placement** (#6): sit coasters flush on the recessed oak deck (`-0.028`) or center mat (`0`), separate cardboard edge material without black transparent halos, tighten shadow frustum, and place coasters/glasses further inward with deterministic natural randomness.

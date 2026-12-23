@@ -8,7 +8,7 @@ import { ensurePlayerIdentity } from '../lib/playerIdentity.ts';
 import { useT, type Key } from '../i18n/index.ts';
 import { TopBar } from '../components/ui.tsx';
 import { ProfileDialog } from '../components/ProfileDialog.tsx';
-import { PlusIcon } from '../components/BrassIcons.tsx';
+import { EditIcon, PlusIcon } from '../components/BrassIcons.tsx';
 
 export function errorText(t: ReturnType<typeof useT>, code: string, message: string): string {
   if (code === 'COLOR_TAKEN') return t('online.colorTaken');
@@ -24,7 +24,7 @@ export function OnlineHome() {
   const [profileId, setProfileId] = useState<string | null>(null);
   const [code, setCode] = useState(pendingCode ?? '');
   const [busy, setBusy] = useState(false);
-  const [dialogOpen, setDialogOpen] = useState(false);
+  const [dialog, setDialog] = useState<{ open: boolean; profile: (typeof profiles)[number] | null }>({ open: false, profile: null });
   const [localError, setLocalError] = useState<string | null>(null);
   const [autoJoin] = useState(() => useApp.getState().autoJoin);
   const [remembered, setRemembered] = useState(false);
@@ -127,10 +127,21 @@ export function OnlineHome() {
               {p.name}
             </button>
           ))}
-          <button type="button" className="btn small" onClick={() => setDialogOpen(true)}>
+          <button type="button" className="btn small" onClick={() => setDialog({ open: true, profile: null })}>
             <PlusIcon size={16} />
             {profiles.length === 0 ? t('online.makeProfile') : t('profiles.new')}
           </button>
+          {profile && (
+            <button
+              type="button"
+              className="btn small"
+              aria-label={t('profiles.editNamed', { name: profile.name })}
+              onClick={() => setDialog({ open: true, profile })}
+            >
+              <EditIcon size={16} />
+              {t('common.edit')}
+            </button>
+          )}
         </div>
       </section>
 
@@ -173,11 +184,12 @@ export function OnlineHome() {
       )}
 
       <ProfileDialog
-        open={dialogOpen}
-        profile={null}
+        open={dialog.open}
+        profile={dialog.profile}
         onClose={(saved) => {
-          setDialogOpen(false);
-          if (saved) setProfileId(saved.id);
+          const creating = dialog.profile === null;
+          setDialog({ open: false, profile: null });
+          if (creating && saved) setProfileId(saved.id);
         }}
       />
     </main>

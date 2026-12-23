@@ -43,6 +43,20 @@ describe('feedFor', () => {
     expect(other.toasts.map((t) => t.kind)).toEqual(['drink', 'drink']);
   });
 
+  it('D2: coward after leading 32 shows popup on thrower phone and toast on watcher phone', () => {
+    const events: GameEvent[] = [
+      { type: 'thrown', round: 1, playerId: 'a', dice: [3, 2], score: 32, counted: false, heldValue: null, throwNumber: 1 },
+      { type: 'freeThrow', round: 1, playerId: 'a' },
+      { type: 'thrown', round: 1, playerId: 'a', dice: [5, 4], score: 54, counted: true, heldValue: null, throwNumber: 1 },
+      drink('coward', ['a'], 'a'),
+    ];
+    const thrower = feedFor(events, { ...base, online: true, controls: (id) => id === 'a' });
+    expect(thrower.bigs.map((b) => b.kind)).toEqual(['coward']);
+    const watcher = feedFor(events, { ...base, online: true, controls: (id) => id === 'b' });
+    expect(watcher.bigs).toEqual([]);
+    expect(watcher.toasts).toContainEqual({ kind: 'drink', reason: 'coward', ids: ['a'], causedBy: 'a' });
+  });
+
   it('water reminder every N rounds, and never when switched off', () => {
     expect(feedFor([roundEnded(5)], base).bigs.map((b) => b.kind)).toEqual(['lowest', 'water']);
     expect(feedFor([roundEnded(4)], base).bigs.map((b) => b.kind)).toEqual(['lowest']);

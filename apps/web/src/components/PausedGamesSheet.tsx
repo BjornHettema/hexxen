@@ -104,19 +104,19 @@ export function PausedGamesListSheet({
 
 export function LocalExitSheet({
   open,
-  onPause,
-  onEndAndSave,
-  onDiscard,
+  hasPlayed,
+  onSaveAndQuit,
+  onEndAndQuit,
   onClose,
 }: {
   open: boolean;
-  onPause: () => void;
-  onEndAndSave: () => void;
-  onDiscard: () => void;
+  hasPlayed: boolean;
+  onSaveAndQuit: () => void;
+  onEndAndQuit: () => void;
   onClose: () => void;
 }) {
   const t = useT();
-  const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const [confirmKind, setConfirmKind] = useState<'save' | 'end' | null>(null);
 
   return (
     <>
@@ -125,31 +125,39 @@ export function LocalExitSheet({
           <p className="muted" style={{ margin: 0 }}>
             {t('exit.body')}
           </p>
-          <button type="button" className="btn primary big block" onClick={onPause}>
-            {t('exit.pause')}
+          <button type="button" className="btn primary big block" onClick={() => setConfirmKind('save')}>
+            {t('exit.saveQuit')}
           </button>
-          <button type="button" className="btn big block" onClick={onEndAndSave}>
-            {t('exit.endAndSave')}
-          </button>
-          <button type="button" className="btn danger big block" onClick={() => setConfirmDiscard(true)}>
-            {t('exit.discard')}
-          </button>
-          <button type="button" className="btn ghost block" onClick={onClose}>
-            {t('common.cancel')}
+          <button type="button" className="btn danger big block" onClick={() => setConfirmKind('end')}>
+            {t('exit.endQuit')}
           </button>
         </div>
       </Sheet>
       <ConfirmSheet
-        open={confirmDiscard}
-        title={t('paused.discardTitle')}
-        body={t('paused.discardConfirm')}
-        confirmLabel={t('paused.discard')}
+        open={confirmKind === 'save'}
+        tone="primary"
+        title={t('exit.saveTitle')}
+        body={t('exit.saveConfirm')}
+        confirmLabel={t('exit.saveQuit')}
         cancelLabel={t('common.cancel')}
         onConfirm={() => {
-          setConfirmDiscard(false);
-          onDiscard();
+          setConfirmKind(null);
+          onSaveAndQuit();
         }}
-        onCancel={() => setConfirmDiscard(false)}
+        onCancel={() => setConfirmKind(null)}
+      />
+      <ConfirmSheet
+        open={confirmKind === 'end'}
+        tone="danger"
+        title={t('exit.endTitle')}
+        body={hasPlayed ? t('exit.endConfirm') : t('exit.endEmptyConfirm')}
+        confirmLabel={t('exit.endQuit')}
+        cancelLabel={t('common.cancel')}
+        onConfirm={() => {
+          setConfirmKind(null);
+          onEndAndQuit();
+        }}
+        onCancel={() => setConfirmKind(null)}
       />
     </>
   );

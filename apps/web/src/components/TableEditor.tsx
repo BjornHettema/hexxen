@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import type { Profile, TableConfig } from '../lib/types.ts';
 import { CHAIR_GAP, CHAIR_SIZE, LIMITS, chairCenter, extent, freeSpot, nearestT, seatOrder, separateSeats } from '../lib/table.ts';
+import { roundDecalUrl } from '../lib/artCatalog.ts';
 import { useT } from '../i18n/index.ts';
 
 const MIN_VIEW = { round: 140, rect: 220 } as const;
@@ -149,6 +150,10 @@ export function TableEditor({
       ? { x: (table.diameter / 2) * Math.SQRT1_2, y: -(table.diameter / 2) * Math.SQRT1_2 }
       : { x: table.length / 2, y: -table.width / 2 };
 
+  const clipId = useId();
+  const decalUrl = table.shape === 'round' ? roundDecalUrl(table.decalId) : null;
+  const decalSize = table.diameter * 0.94;
+
   return (
     <>
       <svg
@@ -163,9 +168,27 @@ export function TableEditor({
             <stop offset="0%" stopColor="#8a5a33" />
             <stop offset="100%" stopColor="#5a3820" />
           </radialGradient>
+          <clipPath id={clipId}>
+            <circle r={decalSize / 2} />
+          </clipPath>
         </defs>
         {table.shape === 'round' ? (
-          <circle r={table.diameter / 2} fill="url(#wood)" stroke="#2c1a0c" strokeWidth="4" />
+          <>
+            <circle r={table.diameter / 2} fill="url(#wood)" stroke="#2c1a0c" strokeWidth="4" />
+            {decalUrl && (
+              <image
+                href={decalUrl}
+                x={-decalSize / 2}
+                y={-decalSize / 2}
+                width={decalSize}
+                height={decalSize}
+                preserveAspectRatio="xMidYMid meet"
+                clipPath={`url(#${clipId})`}
+                pointerEvents="none"
+                opacity={0.92}
+              />
+            )}
+          </>
         ) : (
           <rect x={-w / 2} y={-h / 2} width={w} height={h} rx="8" fill="url(#wood)" stroke="#2c1a0c" strokeWidth="4" />
         )}

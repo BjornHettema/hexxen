@@ -167,6 +167,17 @@ export function DiceRig(props: DiceRigProps) {
     throwId: number;
     lastSampleAt: number;
   } | null>(null);
+  const scripted = useRef<{
+    t: number;
+    duration: number;
+    startPos: [THREE.Vector3, THREE.Vector3];
+    startQuat: [THREE.Quaternion, THREE.Quaternion];
+    endPos: [THREE.Vector3, THREE.Vector3];
+    endQuat: [THREE.Quaternion, THREE.Quaternion];
+    values: [DieFace, DieFace];
+    thrown: [boolean, boolean];
+    clacked: boolean;
+  } | null>(null);
   const lastCmd = useRef(-1);
   const settledKey = useRef(-1);
   const settledStreamSeq = useRef(-1);
@@ -212,6 +223,61 @@ export function DiceRig(props: DiceRigProps) {
   const launch = (cmd: ThrowCommand) => {
     const { inHand, viewer, table } = p.current;
     const thrown: [boolean, boolean] = [inHand[0], inHand[1]];
+
+    if (cmd.targetValues) {
+      roll.current = null;
+      const startPos: [THREE.Vector3, THREE.Vector3] = [new THREE.Vector3(), new THREE.Vector3()];
+      const startQuat: [THREE.Quaternion, THREE.Quaternion] = [new THREE.Quaternion(), new THREE.Quaternion()];
+      const endPos: [THREE.Vector3, THREE.Vector3] = [new THREE.Vector3(), new THREE.Vector3()];
+      const endQuat: [THREE.Quaternion, THREE.Quaternion] = [new THREE.Quaternion(), new THREE.Quaternion()];
+      const rightH = horizontal(right);
+      let fwdH = horizontal(fwd);
+      if (Math.abs(fwd.y) > 0.9) fwdH = horizontal(camUp);
+      const both = thrown[0] && thrown[1];
+      ([0, 1] as const).forEach((i) => {
+        const b = bodies[i].current;
+        if (!b) return;
+        const t = b.translation();
+        const r = b.rotation();
+        if (!thrown[i]) {
+          setMode(i, 'fixed');
+          startPos[i].set(t.x, t.y, t.z);
+          endPos[i].set(t.x, t.y, t.z);
+          startQuat[i].set(r.x, r.y, r.z, r.w);
+          endQuat[i].set(r.x, r.y, r.z, r.w);
+          return;
+        }
+        const side = both ? (i === 0 ? -1 : 1) : 1;
+        const useAnchor = !hands.current[i].ready || modes.current[i] === 'fixed';
+        if (useAnchor) {
+          startPos[i].copy(anchor).addScaledVector(rightH, both ? side * 0.28 : 0);
+          startQuat[i].set(r.x, r.y, r.z, r.w);
+        } else {
+          startPos[i].set(t.x, t.y, t.z);
+          startQuat[i].set(r.x, r.y, r.z, r.w);
+        }
+        setMode(i, 'hand');
+        b.setNextKinematicTranslation(startPos[i]);
+        b.setNextKinematicRotation(startQuat[i]);
+        const endX = rightH.x * side * 0.34 + fwdH.x * (i === 0 ? -0.06 : 0.08);
+        const endZ = rightH.z * side * 0.34 + fwdH.z * (i === 0 ? -0.06 : 0.08);
+        endPos[i].set(endX, HALF, endZ);
+        faceUp(cmd.targetValues![i], yaws.current[i] + (i === 0 ? 0.2 : -0.25), endQuat[i]);
+      });
+      scripted.current = {
+        t: 0,
+        duration: 0.6,
+        startPos,
+        startQuat,
+        endPos,
+        endQuat,
+        values: cmd.targetValues,
+        thrown,
+        clacked: false,
+      };
+      return;
+    }
+    scripted.current = null;
 
     const rightH = horizontal(right);
     let fwdH = horizontal(fwd);
@@ -322,6 +388,66 @@ export function DiceRig(props: DiceRigProps) {
     streamRest.current = null;
     drainKey.current = -1;
     drainTime.current = 0;
+
+    const sc = scripted.current;
+    if (sc && P.phase === 'rolling') {
+      sc.t += dt;
+      const u = Math.min(1, sc.t / sc.duration);
+      const ease = 1 - Math.pow(1 - u, 3);
+      const hop = u < 0.72 ? Math.sin((u / 0.72) * Math.PI) * 0.95 : Math.sin(((u - 0.72) / 0.28) * Math.PI) * 0.16;
+      if (!sc.clacked && u >= 0.72) {
+        sc.clacked = true;
+        if (P.sound) clack(0.5);
+      }
+      const focus = P.focus.current;
+      let ptCount = 0;
+      ([0, 1] as const).forEach((i) => {
+        const b = bodies[i].current;
+        if (!b) return;
+        if (sc.thrown[i]) {
+          target.lerpVectors(sc.startPos[i], sc.endPos[i], ease);
+          target.y += hop;
+          dq.slerpQuaternions(sc.startQuat[i], sc.endQuat[i], ease);
+          if (u < 1) {
+            const spinAmt = (1 - ease) * Math.PI * 2.2 * (i === 0 ? 1 : -1);
+            baseFaceQ.setFromAxisAngle(i === 0 ? right : IDLE_AXIS, spinAmt);
+            dq.premultiply(baseFaceQ).normalize();
+          }
+          setMode(i, 'hand');
+          if (u >= 1) {
+            b.setTranslation({ x: sc.endPos[i].x, y: sc.endPos[i].y, z: sc.endPos[i].z }, true);
+            b.setRotation({ x: sc.endQuat[i].x, y: sc.endQuat[i].y, z: sc.endQuat[i].z, w: sc.endQuat[i].w }, true);
+            hands.current[i].p.copy(sc.endPos[i]);
+            hands.current[i].q.copy(sc.endQuat[i]);
+            hands.current[i].ready = true;
+            setMode(i, 'fixed');
+          } else {
+            b.setNextKinematicTranslation(target);
+            b.setNextKinematicRotation(dq);
+          }
+          (ptCount === 0 ? focusPt0 : focusPt1).copy(u >= 1 ? sc.endPos[i] : target);
+          ptCount += 1;
+        } else {
+          (ptCount === 0 ? focusPt0 : focusPt1).copy(sc.endPos[i]);
+          ptCount += 1;
+        }
+      });
+      focus.valid = ptCount > 0;
+      if (ptCount === 2) {
+        focus.point.copy(focusPt0).add(focusPt1).multiplyScalar(0.5);
+        focus.spread = focusPt0.distanceTo(focusPt1);
+      } else if (ptCount === 1) {
+        focus.point.copy(focusPt0);
+        focus.spread = 0;
+      }
+      if (u >= 1) {
+        scripted.current = null;
+        P.onRolled({ values: sc.values, thrown: sc.thrown, offTable: false, cocked: [false, false], inGlass: false });
+      }
+      return;
+    }
+    if (sc && P.phase !== 'rolling') scripted.current = null;
+
     const onlyOne = P.phase === 'hand' && P.inHand[0] !== P.inHand[1];
     ([0, 1] as const).forEach((i) => {
       const b = bodies[i].current;

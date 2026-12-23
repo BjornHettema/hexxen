@@ -111,7 +111,8 @@ export async function withServer(fn) {
 }
 
 export async function launchBrowser() {
-  return chromium.launch({ headless: true });
+  const executablePath = process.env.CHROMIUM_PATH;
+  return chromium.launch({ headless: true, ...(executablePath ? { executablePath } : {}) });
 }
 
 export async function createMobileContext(browser) {

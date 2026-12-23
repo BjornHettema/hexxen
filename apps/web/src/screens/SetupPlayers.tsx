@@ -6,7 +6,7 @@ import { useGame } from '../store/game.ts';
 import { joinNames, useT } from '../i18n/index.ts';
 import { DieSvg, TopBar } from '../components/ui.tsx';
 import { ProfileDialog } from '../components/ProfileDialog.tsx';
-import { CheckIcon, GamesDice, PlusIcon } from '../components/BrassIcons.tsx';
+import { CheckIcon, EditIcon, GamesDice, PlusIcon } from '../components/BrassIcons.tsx';
 import { fillSeats } from '../lib/table.ts';
 
 export function SetupPlayers() {
@@ -14,7 +14,7 @@ export function SetupPlayers() {
   const { go, draftPlayers, setDraftPlayers, setDraftTable } = useApp();
   const { profiles, tables, lastSetup, settings, setLastSetup } = useData();
   const startGame = useGame((s) => s.start);
-  const [dialogOpen, setDialogOpen] = useState(false);
+  const [dialog, setDialog] = useState<{ open: boolean; profile: Profile | null }>({ open: false, profile: null });
 
   const selected = draftPlayers.filter((id) => profiles.some((p) => p.id === id));
   const selectedProfiles = profiles.filter((p) => selected.includes(p.id));
@@ -65,33 +65,36 @@ export function SetupPlayers() {
         {profiles.map((p) => {
           const on = selected.includes(p.id);
           return (
-            <li key={p.id}>
-              <div
+            <li key={p.id} className="row" style={{ gap: 8, alignItems: 'center' }}>
+              <button
+                type="button"
                 role="checkbox"
                 aria-checked={on}
-                tabIndex={0}
-                className="player-row selectable"
+                className="player-row selectable grow"
+                style={{ width: 'auto' }}
                 onClick={() => toggle(p.id)}
-                onKeyDown={(e) => {
-                  if (e.key === ' ' || e.key === 'Enter') {
-                    e.preventDefault();
-                    toggle(p.id);
-                  }
-                }}
               >
                 <span className="dot" style={{ background: p.color }} aria-hidden="true" />
-                <span className="grow">{p.name}</span>
+                <span className="grow" style={{ textAlign: 'left' }}>{p.name}</span>
                 <DieSvg value={3} style={p.diceStyle} pips={p.pipStyle} size={30} />
                 <span aria-hidden="true" style={{ width: 24, display: 'grid', placeItems: 'center', color: 'var(--enamel-amber-hi)' }}>
                   {on ? <CheckIcon size={18} /> : null}
                 </span>
-              </div>
+              </button>
+              <button
+                type="button"
+                className="icon-btn"
+                aria-label={t('profiles.editNamed', { name: p.name })}
+                onClick={() => setDialog({ open: true, profile: p })}
+              >
+                <EditIcon size={18} />
+              </button>
             </li>
           );
         })}
       </ul>
 
-      <button type="button" className="btn block" onClick={() => setDialogOpen(true)}>
+      <button type="button" className="btn block" onClick={() => setDialog({ open: true, profile: null })}>
         <PlusIcon size={18} />
         {t('profiles.new')}
       </button>
@@ -121,11 +124,12 @@ export function SetupPlayers() {
       </div>
 
       <ProfileDialog
-        open={dialogOpen}
-        profile={null}
+        open={dialog.open}
+        profile={dialog.profile}
         onClose={(saved) => {
-          setDialogOpen(false);
-          if (saved && !selected.includes(saved.id)) setDraftPlayers([...selected, saved.id]);
+          const creating = dialog.profile === null;
+          setDialog({ open: false, profile: null });
+          if (creating && saved && !selected.includes(saved.id)) setDraftPlayers([...selected, saved.id]);
         }}
       />
     </main>

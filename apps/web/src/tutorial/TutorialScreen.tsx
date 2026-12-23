@@ -1,4 +1,4 @@
-import { lazy, Suspense, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { apply, replay, scoreOf, sipsByPlayer, type Action, type DieFace } from '@hexxen/engine';
 import type { TableConfig } from '../lib/types.ts';
 import { useApp } from '../store/app.ts';
@@ -7,7 +7,6 @@ import { useT } from '../i18n/index.ts';
 import { DiceChips, ThrowRing } from '../game/HudParts.tsx';
 import { Scoreboard } from '../game/Scoreboard.tsx';
 import { EdgeGlows } from '../game/Notifications.tsx';
-import { useSwipe } from '../game/useSwipe.ts';
 import { CloseIcon } from '../components/BrassIcons.tsx';
 import type { PlayerLook } from '../game/players.ts';
 import type { Finger, RollResult, SeatInfo, ThrowCommand } from '../three/types.ts';
@@ -64,6 +63,7 @@ export function TutorialScreen() {
   const [rerolled, setRerolled] = useState(false);
   const [throwCmd, setThrowCmd] = useState<ThrowCommand | null>(null);
   const throwSeq = useRef(0);
+  const rollTimer = useRef<number | null>(null);
   const finger = useRef<Finger>({ active: false, x: 0, y: 0 });
 
   const step = TUTORIAL_STEPS[stepIndex]!;
@@ -137,20 +137,34 @@ export function TutorialScreen() {
     setPhase('settled');
   };
 
-  const triggerRoll = (strength = 0.45, aimX = 0, swipe: { vx: number; vy: number } | null = null) => {
-    if (phase !== 'hand') return;
-    const isHoldReroll = stepIndex === 0 && rerolled;
+  const settleRef = useRef(settleStep);
+  settleRef.current = settleStep;
+
+  const scheduleAutoRoll = (targetValues: [DieFace, DieFace], rerollSecond: boolean) => {
+    if (rollTimer.current !== null) {
+      window.clearTimeout(rollTimer.current);
+      rollTimer.current = null;
+    }
     if (quality === 'off') {
-      settleStep(isHoldReroll);
+      settleRef.current(rerollSecond);
       return;
     }
-    setThrowCmd({ id: ++throwSeq.current, strength, aimX, swipe });
-    setPhase('rolling');
+    rollTimer.current = window.setTimeout(() => {
+      rollTimer.current = null;
+      setThrowCmd({ id: ++throwSeq.current, strength: 0.45, aimX: 0, swipe: null, targetValues });
+      setPhase('rolling');
+    }, 120);
   };
 
-  const swipe = useSwipe(phase === 'hand' && quality !== 'off', finger, (s) =>
-    triggerRoll(s.strength, s.aimX, { vx: s.vx, vy: s.vy }),
-  );
+  useEffect(() => {
+    scheduleAutoRoll(TUTORIAL_STEPS[stepIndex]!.dice, false);
+    return () => {
+      if (rollTimer.current !== null) {
+        window.clearTimeout(rollTimer.current);
+        rollTimer.current = null;
+      }
+    };
+  }, [stepIndex, quality]);
 
   const onRolled = (_res: RollResult) => {
     settleStep(stepIndex === 0 && rerolled);
@@ -189,12 +203,13 @@ export function TutorialScreen() {
     setSelected([false, false]);
     setRerolled(true);
     setPhase('hand');
+    scheduleAutoRoll([6, 5], true);
   };
 
   return (
     <div className="game tutorial-screen">
       {quality !== 'off' ? (
-        <div style={{ position: 'absolute', inset: 0 }} {...swipe}>
+        <div style={{ position: 'absolute', inset: 0 }}>
           <Suspense fallback={null}>
             <Scene
               table={TUTORIAL_TABLE}
@@ -307,20 +322,17 @@ export function TutorialScreen() {
                 {t('common.back')}
               </button>
             )}
-            {phase === 'hand' ? (
-              <button type="button" className="btn primary grow" onClick={() => triggerRoll()}>
-                {t('game.throw')}
-              </button>
-            ) : phase === 'rolling' ? (
-              <button type="button" className="btn primary grow" disabled>
-                {t('game.throw')}
-              </button>
-            ) : isLast ? (
-              <button type="button" className="btn primary grow" onClick={back}>
+            {isLast ? (
+              <button type="button" className="btn primary grow" disabled={phase !== 'settled'} onClick={back}>
                 {t('tutorial.finish')}
               </button>
             ) : (
-              <button type="button" className="btn primary grow" onClick={() => goStep(stepIndex + 1)}>
+              <button
+                type="button"
+                className="btn primary grow"
+                disabled={phase !== 'settled'}
+                onClick={() => goStep(stepIndex + 1)}
+              >
                 {t('tutorial.next')}
               </button>
             )}

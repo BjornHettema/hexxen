@@ -11,6 +11,8 @@ export interface ThrowCommand {
   aimX: number;
 
   swipe: { vx: number; vy: number } | null;
+
+  targetValues?: [DieFace, DieFace] | undefined;
 }
 
 export interface RollResult {

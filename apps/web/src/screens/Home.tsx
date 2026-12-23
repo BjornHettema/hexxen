@@ -8,7 +8,7 @@ import { LangFlags } from '../components/LangFlags.tsx';
 import { FeedbackDialog } from '../components/FeedbackDialog.tsx';
 import { PausedGamesListSheet } from '../components/PausedGamesSheet.tsx';
 import { useData } from '../store/data.ts';
-import { FeedbackIcon, GamesDice, RulesBook, SettingsGear, TrophyRecord, UsersGroup } from '../components/BrassIcons.tsx';
+import { FeedbackIcon, RulesBook, SettingsGear, TrophyRecord, UsersGroup } from '../components/BrassIcons.tsx';
 
 export function Home() {
   const t = useT();
@@ -116,16 +116,10 @@ export function Home() {
             <span>{t('home.settings')}</span>
           </button>
         </div>
-        <div className="row" style={{ gap: 8 }}>
-          <button type="button" className="btn ghost small grow" onClick={() => open('tutorial')}>
-            <GamesDice size={16} />
-            <span>{t('home.tutorial')}</span>
-          </button>
-          <button type="button" className="btn ghost small grow" onClick={() => setFeedbackOpen(true)}>
-            <FeedbackIcon size={16} />
-            <span>{t('feedback.button')}</span>
-          </button>
-        </div>
+        <button type="button" className="btn ghost small block" onClick={() => setFeedbackOpen(true)}>
+          <FeedbackIcon size={16} />
+          <span>{t('feedback.button')}</span>
+        </button>
       </div>
       <PausedGamesListSheet
         open={pausedOpen}

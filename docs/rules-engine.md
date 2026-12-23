@@ -21,7 +21,7 @@ We use the codes (S1, T2, D3 ...) in code comments and tests.
 - **T4** **Hold:** once per turn you may leave 1 die from your previous throw in place and throw only the other. Counts as a normal throw. Only possible from the second throw. Does not reset after a 32.
 - **T5** **Stopping:**
   - after the 1st throw on 21: allowed, no penalty;
-  - after the 1st throw on anything else: allowed, but cowardice (D2). "1st throw" = your first valid throw, even if it was a 32;
+  - after the 1st counted throw (or after only 32s) on anything else: allowed, but cowardice (D2). Leading `32`s do not count toward the 2-throw minimum, so `[32, stop]`, `[32, 32, stop]`, and `[32, X, stop]` (`X !== 21`) are all cowardice; `[41, 32, stop]` stays free;
   - after throw 2 or 3: free;
   - after the 3rd counted throw the turn is over.
 - **T6** Throwing on after a 21 is allowed (dumb, but allowed).
@@ -30,7 +30,7 @@ We use the codes (S1, T2, D3 ...) in code comments and tests.
 ## Sips
 
 - **D1** **Lowest score** at the end of the round: 1 sip. Tie: all lowest players drink.
-- **D2** **Cowardice:** stopping after the 1st valid throw on anything other than 21 = 1 sip. Also applies if that 1st throw was a 32. If it also turns out to be the lowest score: 2 in total (cowardice + the normal lowest-score sip), not 3.
+- **D2** **Cowardice:** stopping before completing 2 throws on anything other than 21 = 1 sip (leading `32`s do not count toward the 2-throw minimum, so `[32, stop]`, `[32, 32, stop]`, and `[32, X, stop]` with `X !== 21` are all cowardice; `[41, 32, stop]` stays free). If it also turns out to be the lowest score: 2 in total (cowardice + the normal lowest-score sip), not 3.
 - **D3** **31** (on any valid throw, including intermediate throws): all other active players drink 1 sip.
 - **D4** **11 = Witch** (on any valid throw):
   - the thrower becomes (or stays) Witch;
