@@ -2,7 +2,7 @@
 
 The single task list for this project. Any assistant picking up work should read this file, then `CLAUDE.md` (conventions, checks, deploy) and `handoff.md` (detailed log of what changed and why).
 
-Last updated: 21 Dec 2026.
+Last updated: 23 Dec 2026.
 
 ## How to use this file
 
@@ -118,6 +118,30 @@ Planned from Bjorn's on-device check (21 Dec 2026).
 - [x] **Multi-game paused list & 3 exit actions** (21 Dec 2026, `types.ts`, `store/game.ts`, `App.tsx`, `PausedGamesSheet.tsx`, `Home.tsx`, `GameMenu.tsx`, `GameScreen.tsx`): keep up to 5 paused single-phone games in IndexedDB (`pausedGames`, auto-migrating legacy `currentGame`, conditional write-back and `loaded` boot gate); local exit menu offers **Pause (continue later)**, **End & save to history**, and **Discard**; Home shows direct resume for 1 game or `<PausedGamesListSheet />` (`Continue (N)`) for 2–5.
 - [x] **Opt-in interactive 3D tutorial** (21 Dec 2026, `tutorial/steps.ts`, `tutorial/TutorialScreen.tsx`, `app.ts`, `App.tsx`, `Home.tsx`, `Rules.tsx`): standalone `'tutorial'` screen (never auto-opens) launched from Home and Rules, running an isolated 2-player sandbox on the real `<Scene />` (with `3D off` support) through 8 scripted steps (`Hold 1 die`, `21`, `32`, `11 Witch`, `Witch double`, `31`, `Chicken out`, `Round end`) with zero writes to `pausedGames`, `History`, or KV stats.
 
+## Milestone M6.9: 21 Dec playtest & feedback fixes
+
+Planned from Bjorn's 21 Dec live feedback inbox (single-phone check + 45-round online playtest in room `TSRN`).
+
+**Batch 1 — Single-phone UI, setup, tutorial & first-throw `32` rule:**
+- [ ] **Tutorial auto-throw matching text** (#1): deterministic kinematic 3D throw animation matching each step's exact dice values so the user only taps Next.
+- [ ] **Tutorial button only in Rules** (#2): remove the separate Tutorial button from Home; keep it inside Rules.
+- [ ] **Local leave-game menu** (#3): replace the 3 unconfirmed options + Cancel button with **Save & Quit** and **End & Quit**, each behind its own confirmation warning sheet, using the standard header close button.
+- [ ] **Edit players in game setup** (#4): allow editing saved player profiles directly while selecting them for a game (`SetupPlayers` and `OnlineHome`).
+- [ ] **Table decal in 2D editor preview** (#5): display the selected round-table decal inside the shared `TableEditor` SVG preview.
+- [ ] **First-throw `32` + chicken out** (#14): treat leading `32`s as uncounted toward the 2-throw minimum so `[32, stop]`, `[32, 32, stop]`, and `[32, X, stop]` (`X !== 21`) trigger cowardice (`[41, 32, stop]` stays free).
+
+**Batch 2 — 3D coasters & shadows, faceless dice & settings overlay flash:**
+- [ ] **Coaster grounding, shadows & natural placement** (#6): sit coasters flush on the recessed oak deck (`-0.028`) or center mat (`0`), separate cardboard edge material without black transparent halos, tighten shadow frustum, and place coasters/glasses further inward with deterministic natural randomness.
+- [ ] **Eliminate faceless dice** (#12): replace volatile `CanvasTexture` dice faces and stone texture with `Uint8Array`-backed `THREE.DataTexture`, add `polygonOffsetUnits: -4`, and enforce explicit transparent `renderOrder`.
+- [ ] **Settings overlay light-brown flash** (#13): remove `backdrop-filter` from `.sheet-dialog::backdrop`, drop `.menu-subview` fill-mode retention, pause WebGL `<Canvas>` while modal sheets cover the screen, suppress `<EdgeGlows>` & background `autoFocus`, and exclude buttons/labels from `.sheet-scroll` drag-to-dismiss.
+
+**Batch 3 — Online leave, PWA build mismatch, invite popup, offline poke & heads-up push:**
+- [ ] **Fix empty page on leaving online setup/lobby** (#7): send `{ t: 'quit' }` and detach socket callbacks synchronously on leave, make programmatic backward `go()` synchronous in `store/app.ts`, and add a defensive empty-screen redirect guard.
+- [ ] **Eliminate stale PWA build mismatch** (#8): add `ROOM_PROTOCOL_VERSION` + `version.json` build stamp, `vite:preloadError` recovery, SW activation wait on reload, and pre-join/WS mismatch auto-refresh preserving `?room=CODE`.
+- [ ] **Large join-lobby popup on invite link** (#9): show a Carved-Oak `<InviteJoinSheet />` over Home with live room info, profile picker/quick create, and primary Join lobby button for `/?room=CODE` invites.
+- [ ] **Poke button for offline turn** (#10): add `{ t: 'poke' }` / `{ t: 'poked' }` with a 15s per-turn cooldown and Web Push nudge in `.watch-card` for all watching players when the active player is offline.
+- [ ] **Heads-up background Web Push** (#11): close existing same-tag notifications and call `showNotification` with `renotify: true`, `silent: false`, and `vibrate` pattern; shorten push TTL to 300s.
+
 ## Milestone M7 (optional): Play Store app
 
 - [ ] Wrap the PWA as an Android app (Trusted Web Activity) with the `pwa2play` skill. Needs a Play developer account from Bjorn.
@@ -125,6 +149,7 @@ Planned from Bjorn's on-device check (21 Dec 2026).
 ## Backlog (not planned yet)
 
 - [x] **Persistent E2E test harness in `tests/e2e/`** (17 Dec 2026): Playwright + `wrangler dev` suite (`single-phone.mjs`, `rigged-popups.mjs`, `multi-phone.mjs`, `m3-step2.mjs`, `history-stats.mjs`, `m6-table.mjs`, `run.mjs`, `README.md`), run via `npm run test:e2e`.
+- **Profile event badges** (21 Dec 2026, idea — do not implement yet): special badges on player profiles for memorable events (e.g., ending a round on 11).
 - **Milestone ideas parked from 60-round playtest (19 Dec 2026):**
   - 100 sips in one game: brass badge next to player name + milestone toast
   - Round 50 table progression: candlelit shift + brass `50` inlay ring
