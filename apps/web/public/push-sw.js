@@ -1,3 +1,7 @@
+function isSafePath(u) {
+  return typeof u === 'string' && u.startsWith('/') && !u.startsWith('//');
+}
+
 self.addEventListener('push', (event) => {
   let payload = { title: 'Hexxen', body: '', tag: 'hexxen', url: '/' };
   if (event.data) {
@@ -8,7 +12,7 @@ self.addEventListener('push', (event) => {
           title: typeof parsed.title === 'string' && parsed.title ? parsed.title : 'Hexxen',
           body: typeof parsed.body === 'string' ? parsed.body : '',
           tag: typeof parsed.tag === 'string' && parsed.tag ? parsed.tag : 'hexxen',
-          url: typeof parsed.url === 'string' && parsed.url.startsWith('/') ? parsed.url : '/',
+          url: isSafePath(parsed.url) ? parsed.url : '/',
         };
       }
     } catch {
@@ -41,13 +45,17 @@ self.addEventListener('push', (event) => {
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   const targetUrl =
-    event.notification.data && typeof event.notification.data.url === 'string' && event.notification.data.url.startsWith('/')
+    event.notification.data && isSafePath(event.notification.data.url)
       ? event.notification.data.url
       : '/';
+  const fullUrl = new URL(targetUrl, self.location.origin).href;
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windowClients) => {
       for (const client of windowClients) {
         if (client.url.startsWith(self.location.origin) && 'focus' in client) {
+          if (client.url !== fullUrl && typeof client.navigate === 'function') {
+            return client.navigate(targetUrl).catch(() => client).then((nav) => (nav || client).focus());
+          }
           return client.focus();
         }
       }

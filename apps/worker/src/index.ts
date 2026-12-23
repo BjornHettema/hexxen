@@ -12,7 +12,15 @@ import {
 } from '@hexxen/room';
 import { nextRoundStarter, type GameEvent } from '@hexxen/engine';
 import { getVapidConfig, isValidPushSub, sendWebPush, type PushPayload } from './push.ts';
-import { checkAdminKey, hydrateRoomFromStorage, splitRoomForStorage } from './helpers.ts';
+import {
+  buildPushPayload,
+  checkAdminKey,
+  consumeRateToken,
+  createRateBucket,
+  hydrateRoomFromStorage,
+  splitRoomForStorage,
+  type RateBucket,
+} from './helpers.ts';
 
 export interface Env {
   ASSETS: Fetcher;
@@ -57,7 +65,8 @@ const RECOVERY_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
 const RECOVERY_PATTERN = /^HEX-[2-9A-HJ-NP-Z]{4}$/;
 const FEEDBACK_PREFIX = 'feedback:';
 const FEEDBACK_CATS = new Set(['bug', 'idea', 'text']);
-const MAX_FEEDBACK_LIST = 100;
+const MAX_FEEDBACK_LIST = 40;
+const MAX_WS_MESSAGE_BYTES = 65_536;
 
 let cachedBuildId: string | null = null;
 
@@ -194,7 +203,11 @@ async function handleCreateFeedback(request: Request, env: Env): Promise<Respons
 async function handleListFeedback(request: Request, env: Env): Promise<Response> {
   if (!env.PLAYERS) return Response.json({ error: 'Feedback storage unavailable' }, { status: 503 });
   if (!(await checkAdminKey(request, env))) return Response.json({ error: 'Unauthorized' }, { status: 401 });
-  const listed = await env.PLAYERS.list({ prefix: FEEDBACK_PREFIX, limit: MAX_FEEDBACK_LIST });
+  const params = new URL(request.url).searchParams;
+  const rawLimit = Number(params.get('limit'));
+  const limit = Number.isFinite(rawLimit) && rawLimit >= 1 ? Math.min(MAX_FEEDBACK_LIST, Math.floor(rawLimit)) : MAX_FEEDBACK_LIST;
+  const cursor = params.get('cursor')?.trim() || undefined;
+  const listed = await env.PLAYERS.list({ prefix: FEEDBACK_PREFIX, limit, ...(cursor ? { cursor } : {}) });
   const values = await Promise.all(listed.keys.map((k) => env.PLAYERS.get(k.name)));
   const items: FeedbackItem[] = [];
   for (const raw of values) {
@@ -205,7 +218,7 @@ async function handleListFeedback(request: Request, env: Env): Promise<Response>
       continue;
     }
   }
-  return Response.json({ items });
+  return Response.json({ items, ...(listed.list_complete ? {} : { cursor: listed.cursor }) });
 }
 
 async function handleDeleteFeedback(id: string, request: Request, env: Env): Promise<Response> {
@@ -214,61 +227,6 @@ async function handleDeleteFeedback(id: string, request: Request, env: Env): Pro
   if (!/^\d{13}-[0-9a-f]{8}$/.test(id)) return Response.json({ error: 'Invalid id' }, { status: 400 });
   await env.PLAYERS.delete(`${FEEDBACK_PREFIX}${id}`);
   return Response.json({ ok: true });
-}
-
-function buildPushPayload(
-  lang: 'nl' | 'en',
-  code: string,
-  turnName: string | null,
-  drinks: { name: string; reason: string }[],
-): PushPayload | null {
-  const drinkLine = (() => {
-    if (drinks.length === 0) return null;
-    const first = drinks[0]!;
-    if (drinks.length === 1) {
-      if (first.reason === 'witchDouble') {
-        return lang === 'nl' ? `${first.name} drinkt (dubbel gegooid)!` : `${first.name} drinks (double rolled)!`;
-      }
-      if (first.reason === 'everyoneElse') {
-        return lang === 'nl' ? `${first.name} drinkt (31 gegooid)!` : `${first.name} drinks (31 rolled)!`;
-      }
-      if (first.reason === 'witchToast') {
-        return lang === 'nl' ? `Proost op de Heks! ${first.name} drinkt.` : `Toast to the Witch! ${first.name} drinks.`;
-      }
-      if (first.reason === 'lowest') {
-        return lang === 'nl' ? `${first.name} heeft de laagste score!` : `${first.name} has the lowest score!`;
-      }
-      return lang === 'nl' ? `${first.name} moet drinken!` : `${first.name} needs to drink!`;
-    }
-    const count = drinks.length;
-    return lang === 'nl' ? `${first.name} moet ${count} slokken drinken!` : `${first.name} needs to drink ${count} sips!`;
-  })();
-
-  if (turnName && drinkLine) {
-    return {
-      title: lang === 'nl' ? `Hexxen — Jouw beurt, ${turnName}!` : `Hexxen — Your turn, ${turnName}!`,
-      body: drinkLine,
-      tag: `hexxen-${code}-turn`,
-      url: `/?room=${code}`,
-    };
-  }
-  if (turnName) {
-    return {
-      title: 'Hexxen',
-      body: lang === 'nl' ? `Jouw beurt, ${turnName}!` : `Your turn, ${turnName}!`,
-      tag: `hexxen-${code}-turn`,
-      url: `/?room=${code}`,
-    };
-  }
-  if (drinkLine) {
-    return {
-      title: lang === 'nl' ? 'Hexxen — Drinken!' : 'Hexxen — Drink up!',
-      body: drinkLine,
-      tag: `hexxen-${code}-drink`,
-      url: `/?room=${code}`,
-    };
-  }
-  return null;
 }
 
 export default {
@@ -339,7 +297,10 @@ export default {
         protocol: ROOM_PROTOCOL_VERSION,
         ...(buildId ? { buildId } : {}),
       };
-      return Response.json(body, { headers: { 'Cache-Control': 'no-store' } });
+      return Response.json(body, {
+        status: roomInfo.exists ? 200 : 404,
+        headers: { 'Cache-Control': 'no-store' },
+      });
     }
 
     if (url.pathname.startsWith('/api/')) return new Response('Not found', { status: 404 });
@@ -352,6 +313,17 @@ export class Room extends DurableObject<Env> {
   private pushSubs: Record<string, StoredPushSub> = {};
   private pokeMap = new Map<string, number>();
   private lastCoastersJson = '';
+  private socketLimits = new WeakMap<WebSocket, { relay: RateBucket; dismiss: RateBucket }>();
+
+  private allowSocketEvent(ws: WebSocket, kind: 'relay' | 'dismiss'): boolean {
+    let buckets = this.socketLimits.get(ws);
+    if (!buckets) {
+      buckets = { relay: createRateBucket(60), dismiss: createRateBucket(10) };
+      this.socketLimits.set(ws, buckets);
+    }
+    if (kind === 'relay') return consumeRateToken(buckets.relay, 60, 45);
+    return consumeRateToken(buckets.dismiss, 10, 5);
+  }
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -405,6 +377,10 @@ export class Room extends DurableObject<Env> {
 
   override async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
     if (!this.core || typeof message !== 'string') return;
+    if (message.length > MAX_WS_MESSAGE_BYTES) {
+      this.send(ws, { t: 'error', code: 'BAD_MESSAGE', message: 'Message too large' });
+      return;
+    }
     let parsed: unknown;
     try {
       parsed = JSON.parse(message);
@@ -465,6 +441,12 @@ export class Room extends DurableObject<Env> {
       this.ctx.waitUntil(this.sendPokePush(target.ownerId, target.name, poker.name));
       return;
     }
+    if ((msgType === 'throwFrame' || msgType === 'tableLive') && !this.allowSocketEvent(ws, 'relay')) {
+      return;
+    }
+    if (msgType === 'dismiss' && !this.allowSocketEvent(ws, 'dismiss')) {
+      return;
+    }
     const isHello = msgType === 'hello';
     const result = this.core.handle(attachment.clientId, parsed);
 
@@ -507,7 +489,8 @@ export class Room extends DurableObject<Env> {
       }
     }
     if (isHello && result.welcome) {
-      const snapshot = this.core.snapshot(this.connectedIds());
+      const connected = this.connectedIds();
+      const snapshot = this.core.snapshot(connected);
       this.send(ws, {
         t: 'welcome',
         you: (parsed as { clientId: string }).clientId,
@@ -515,6 +498,7 @@ export class Room extends DurableObject<Env> {
         snapshot,
       });
       if (result.changed) this.broadcast({ t: 'snapshot', snapshot, events: result.events ?? [] }, ws);
+      else this.broadcast({ t: 'presence', connected }, ws);
       return;
     }
     if (result.changed) {
@@ -579,27 +563,33 @@ export class Room extends DurableObject<Env> {
       subject: this.env.VAPID_SUBJECT,
     });
     if (!vapid) return;
-    const goneIds: string[] = [];
+    const goneEntries: Array<{ id: string; endpoint: string }> = [];
     await Promise.all(
       [...targets].map(async (clientId) => {
         const entry = this.pushSubs[clientId];
         if (!entry) return;
+        const endpoint = entry.subscription.endpoint;
         const payload = buildPushPayload(entry.lang, this.core!.data.code, turnFor.get(clientId) ?? null, drinksFor.get(clientId) ?? []);
         if (!payload) return;
         const res = await sendWebPush(entry.subscription, payload, vapid);
-        if (res.gone) goneIds.push(clientId);
+        if (res.gone) goneEntries.push({ id: clientId, endpoint });
       }),
     );
-    if (goneIds.length > 0) {
-      for (const id of goneIds) delete this.pushSubs[id];
-      await this.ctx.storage.put('pushSubs', this.pushSubs);
+    let removed = false;
+    for (const { id, endpoint } of goneEntries) {
+      if (this.pushSubs[id]?.subscription.endpoint === endpoint) {
+        delete this.pushSubs[id];
+        removed = true;
+      }
     }
+    if (removed) await this.ctx.storage.put('pushSubs', this.pushSubs);
   }
 
   private async sendPokePush(ownerId: string, targetName: string, byName: string): Promise<void> {
     if (!this.core) return;
     const entry = this.pushSubs[ownerId];
     if (!entry) return;
+    const endpoint = entry.subscription.endpoint;
     const vapid = await getVapidConfig(this.env.PLAYERS, {
       publicKey: this.env.VAPID_PUBLIC_KEY,
       privateJwk: this.env.VAPID_PRIVATE_JWK,
@@ -617,20 +607,31 @@ export class Room extends DurableObject<Env> {
       url: `/?room=${code}`,
     };
     const res = await sendWebPush(entry.subscription, payload, vapid, 300);
-    if (res.gone) {
+    if (res.gone && this.pushSubs[ownerId]?.subscription.endpoint === endpoint) {
       delete this.pushSubs[ownerId];
       await this.ctx.storage.put('pushSubs', this.pushSubs);
     }
   }
 
   override async webSocketClose(ws: WebSocket, code: number, reason: string): Promise<void> {
+    this.socketLimits.delete(ws);
     try {
       if (code >= 1000 && code < 5000 && ![1004, 1005, 1006, 1015].includes(code)) ws.close(code, reason);
       else ws.close();
     } catch {
-      return;
+      void 0;
     }
-    if (this.core) this.broadcast({ t: 'snapshot', snapshot: this.core.snapshot(this.connectedIds(ws)), events: [] }, ws);
+    if (this.core) this.broadcast({ t: 'presence', connected: this.connectedIds(ws) }, ws);
+  }
+
+  override async webSocketError(ws: WebSocket): Promise<void> {
+    this.socketLimits.delete(ws);
+    try {
+      ws.close(1011, 'socket error');
+    } catch {
+      void 0;
+    }
+    if (this.core) this.broadcast({ t: 'presence', connected: this.connectedIds(ws) }, ws);
   }
 
   override async alarm(): Promise<void> {

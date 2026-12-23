@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { replay, sipsByPlayer, sipsByReason } from '../src/index.ts';
+import { apply, createGame, replay, sipsByPlayer, sipsByReason, type Action, type GameEvent } from '../src/index.ts';
 import { invalid, ofType, players, start, stop, t } from './helpers.ts';
 
 describe('scenario: 2 rounds, 4 players', () => {
-  const game = replay([
+  const actions: Action[] = [
     ...players('A', 'B', 'C', 'D'),
 
     start('B'),
@@ -32,7 +32,8 @@ describe('scenario: 2 rounds, 4 players', () => {
     stop,
     t(4, 3),
     stop,
-  ]);
+  ];
+  const game = replay(actions);
 
   it('sips per player', () => {
     expect(sipsByPlayer(game.events)).toEqual({ A: 5, B: 4, C: 6, D: 5 });
@@ -62,5 +63,22 @@ describe('scenario: 2 rounds, 4 players', () => {
       ['D', 66, true],
       ['A', 42, false],
     ]);
+  });
+
+  it('single-clone replay matches sequential apply and preserves initial state', () => {
+    const initial = createGame();
+    const before = JSON.parse(JSON.stringify(initial)) as typeof initial;
+    const replayed = replay(actions, initial);
+    expect(initial).toEqual(before);
+
+    let seqState = initial;
+    const seqEvents: GameEvent[] = [];
+    for (const action of actions) {
+      const r = apply(seqState, action);
+      seqState = r.state;
+      seqEvents.push(...r.events);
+    }
+    expect(replayed.state).toEqual(seqState);
+    expect(replayed.events).toEqual(seqEvents);
   });
 });

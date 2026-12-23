@@ -93,3 +93,42 @@ describe('R10: a player quits', () => {
     expect(ofType(events, 'drink').some((d) => d.reason === 'lowest')).toBe(false);
   });
 });
+
+describe('R4/R6/R7: lifecycle edge cases', () => {
+  it('rejoin rejects active and joining players with BAD_STATUS', () => {
+    expect(errorCode([...ABC, { type: 'rejoin', playerId: 'A' }])).toBe('BAD_STATUS');
+    expect(errorCode([...ABC, { type: 'addPlayer', id: 'D', name: 'D' }, { type: 'rejoin', playerId: 'D' }])).toBe('BAD_STATUS');
+  });
+
+  it('rejoin mid-round from absent sets status to joining', () => {
+    const { state, events } = replay([...ABC, quit('C'), { type: 'rejoin', playerId: 'C' }]);
+    expect(state.players.C?.status).toBe('joining');
+    expect(ofType(events, 'playerStatusChanged').at(-1)).toEqual({
+      type: 'playerStatusChanged',
+      playerId: 'C',
+      status: 'joining',
+    });
+  });
+
+  it('addPlayer clamps negative, out-of-range, and float seatIndex and appends non-finite values', () => {
+    const actions: Action[] = [
+      { type: 'addPlayer', id: 'A', name: 'A' },
+      { type: 'addPlayer', id: 'B', name: 'B' },
+      { type: 'addPlayer', id: 'NEG', name: 'NEG', seatIndex: -5 },
+      { type: 'addPlayer', id: 'HI', name: 'HI', seatIndex: 99 },
+      { type: 'addPlayer', id: 'FLT', name: 'FLT', seatIndex: 1.9 },
+      { type: 'addPlayer', id: 'NAN', name: 'NAN', seatIndex: Number.NaN },
+      { type: 'addPlayer', id: 'INF', name: 'INF', seatIndex: Number.POSITIVE_INFINITY },
+    ];
+    const { state } = replay(actions);
+    expect(state.seatOrder).toEqual(['NEG', 'FLT', 'A', 'B', 'HI', 'NAN', 'INF']);
+  });
+
+  it('setSeatOrder rejects unknown ID, duplicate ID, and wrong length', () => {
+    const base = players('A', 'B', 'C');
+    expect(errorCode([...base, { type: 'setSeatOrder', seatOrder: ['A', 'B', 'Z'] }])).toBe('INVALID_SEAT_ORDER');
+    expect(errorCode([...base, { type: 'setSeatOrder', seatOrder: ['A', 'A', 'B'] }])).toBe('INVALID_SEAT_ORDER');
+    expect(errorCode([...base, { type: 'setSeatOrder', seatOrder: ['A', 'B'] }])).toBe('INVALID_SEAT_ORDER');
+  });
+});
+

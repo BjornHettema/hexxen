@@ -138,8 +138,8 @@ export async function newMobilePage(context) {
   return page;
 }
 
-export function assertNoPageErrors(page) {
-  const errors = pageErrorsMap.get(page) ?? [];
+export function assertNoPageErrors(page, ignore) {
+  const errors = (pageErrorsMap.get(page) ?? []).filter((err) => !(ignore && ignore(err)));
   assert(errors.length === 0, `Unexpected browser errors:\n${errors.join('\n')}`);
 }
 

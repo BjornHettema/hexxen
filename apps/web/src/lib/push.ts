@@ -47,6 +47,12 @@ export async function getPushSubscription(): Promise<PushSubData | null> {
   }
 }
 
+function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+}
+
 export async function subscribePush(): Promise<{ ok: true; subscription: PushSubData } | { ok: false; reason: 'unsupported' | 'denied' | 'error' }> {
   if (!pushSupported()) return { ok: false, reason: 'unsupported' };
   try {
@@ -56,13 +62,23 @@ export async function subscribePush(): Promise<{ ok: true; subscription: PushSub
     if (!keyRes.ok) return { ok: false, reason: 'error' };
     const data = (await keyRes.json()) as { enabled?: boolean; publicKey?: string };
     if (!data.enabled || !data.publicKey) return { ok: false, reason: 'error' };
+    const appKey = urlBase64ToUint8Array(data.publicKey);
     const reg = await navigator.serviceWorker.ready;
-    const existing = await reg.pushManager.getSubscription();
+    let existing = await reg.pushManager.getSubscription();
+    if (existing) {
+      const currentKey = existing.options?.applicationServerKey
+        ? new Uint8Array(existing.options.applicationServerKey)
+        : null;
+      if (!currentKey || !sameBytes(currentKey, appKey)) {
+        await existing.unsubscribe();
+        existing = null;
+      }
+    }
     const sub =
       existing ??
       (await reg.pushManager.subscribe({
         userVisibleOnly: true,
-        applicationServerKey: urlBase64ToUint8Array(data.publicKey),
+        applicationServerKey: appKey,
       }));
     const serialized = serializeSub(sub);
     if (!serialized) return { ok: false, reason: 'error' };

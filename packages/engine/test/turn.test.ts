@@ -222,4 +222,16 @@ describe('input validation', () => {
   it('throwing without a round', () => {
     expect(errorCode([...players('A', 'B'), t(4, 1)])).toBe('NO_ROUND');
   });
+
+  it('T7: rejects malformed cockedThrow payloads', () => {
+    expect(errorCode([...AB, { type: 'cockedThrow', cocked: 'bad' } as unknown as Action])).toBe('INVALID_DICE');
+    expect(errorCode([...AB, { type: 'cockedThrow', cocked: [true] } as unknown as Action])).toBe('INVALID_DICE');
+    expect(errorCode([...AB, { type: 'cockedThrow', cocked: [1, false] } as unknown as Action])).toBe('INVALID_DICE');
+    expect(errorCode([...AB, { type: 'cockedThrow', cocked: [false, false] } as unknown as Action])).toBe('INVALID_DICE');
+  });
+
+  it('rejects unknown action type with BAD_STATUS', () => {
+    expect(errorCode([...AB, { type: 'unknownAction' } as unknown as Action])).toBe('BAD_STATUS');
+  });
 });
+

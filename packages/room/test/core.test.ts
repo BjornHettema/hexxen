@@ -639,4 +639,76 @@ describe('turn action sanitization and storage caps', () => {
     expect(ok.changed).toBe(true);
     expect(core.game.round?.order[0]).toBe(HOST);
   });
+
+  it('skips version bump when an active player sends hello with unchanged profile and valid token', () => {
+    const core = new RoomCore(RoomCore.create('HXPX', 100), { now: () => 200, random: () => 0, newId: () => 'g1' });
+    const first = core.handle(null, { t: 'hello', clientId: HOST, profile: profile('Anna', '#d9a441') });
+    expect(first.changed).toBe(true);
+    expect(first.welcome).toBe(true);
+    expect(first.token).toBeTruthy();
+    const versionAfterJoin = core.data.version;
+
+    const repeat = core.handle(null, {
+      t: 'hello',
+      clientId: HOST,
+      profile: profile('Anna', '#d9a441'),
+      token: first.token,
+    });
+    expect(repeat).toEqual({ changed: false, welcome: true, token: first.token });
+    expect(core.data.version).toBe(versionAfterJoin);
+
+    const changed = core.handle(null, {
+      t: 'hello',
+      clientId: HOST,
+      profile: profile('Anna2', '#d9a441'),
+      token: first.token,
+    });
+    expect(changed.changed).toBe(true);
+    expect(changed.welcome).toBe(true);
+    expect(core.data.version).toBe(versionAfterJoin + 1);
+  });
+
+  it('keeps room state unchanged if engine rejects mid-game hello, addGuest, or remove', () => {
+    const photo = 'data:image/webp;base64,UklGRh4AAABXRUJQVlA4TBEAAAAvAAAAAAfQ//73v/+BiOh/AAA=';
+    const core = started();
+    const bas = core.data.players.find((p) => p.id === BAS)!;
+    bas.coasterPhoto = photo;
+    core.handle(BAS, { t: 'addGuest', profile: { ...profile('GuestB', '#5bb37a'), coasterPhoto: photo } });
+    const guestId = core.data.players.find((p) => p.name === 'GuestB')!.id;
+    core.data.actions = Array.from({ length: MAX_ROOM_ACTIONS }, () => ({ type: 'stop' as const }));
+
+    const playersBeforeNew = JSON.parse(JSON.stringify(core.data.players)) as typeof core.data.players;
+    const pendingBefore = [...core.data.pendingSeats];
+    const failNew = core.handle(null, { t: 'hello', clientId: CAS, profile: profile('Cas', '#8a6fd6') });
+    expect(failNew.error?.code).toBe('ENGINE');
+    expect(core.data.players).toEqual(playersBeforeNew);
+    expect(core.data.pendingSeats).toEqual(pendingBefore);
+
+    const failGuest = core.handle(HOST, { t: 'addGuest', profile: profile('Extra', '#e07a5f') });
+    expect(failGuest.error?.code).toBe('ENGINE');
+    expect(core.data.players).toEqual(playersBeforeNew);
+    expect(core.data.pendingSeats).toEqual(pendingBefore);
+
+    const failRemove = core.handle(HOST, { t: 'removePlayer', playerId: BAS });
+    expect(failRemove.error?.code).toBe('ENGINE');
+    expect(core.data.players).toEqual(playersBeforeNew);
+    expect(core.data.kicked).toEqual([]);
+    expect(core.data.players.find((p) => p.id === BAS)?.left).toBe(false);
+    expect(core.data.players.find((p) => p.id === BAS)?.coasterPhoto).toBe(photo);
+    expect(core.data.players.find((p) => p.id === guestId)?.left).toBe(false);
+    expect(core.data.players.find((p) => p.id === guestId)?.coasterPhoto).toBe(photo);
+
+    bas.left = true;
+    const basToken = core.data.tokens?.[BAS];
+    const playersBeforeRejoin = JSON.parse(JSON.stringify(core.data.players)) as typeof core.data.players;
+    const failRejoin = core.handle(null, {
+      t: 'hello',
+      clientId: BAS,
+      profile: profile('BasNew', '#c4473a'),
+      ...(basToken ? { token: basToken } : {}),
+    });
+    expect(failRejoin.error?.code).toBe('ENGINE');
+    expect(core.data.players).toEqual(playersBeforeRejoin);
+  });
 });
+

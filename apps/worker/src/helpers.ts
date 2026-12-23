@@ -50,3 +50,88 @@ export function hydrateRoomFromStorage(
   });
   return { ...room, players };
 }
+
+export interface RateBucket {
+  tokens: number;
+  updatedAt: number;
+}
+
+export function createRateBucket(capacity: number, now = Date.now()): RateBucket {
+  return { tokens: capacity, updatedAt: now };
+}
+
+export function consumeRateToken(
+  bucket: RateBucket,
+  capacity: number,
+  refillPerSec: number,
+  now = Date.now(),
+): boolean {
+  const elapsedSec = Math.max(0, (now - bucket.updatedAt) / 1000);
+  bucket.tokens = Math.min(capacity, bucket.tokens + elapsedSec * refillPerSec);
+  bucket.updatedAt = now;
+  if (bucket.tokens < 1) return false;
+  bucket.tokens -= 1;
+  return true;
+}
+
+export function buildPushPayload(
+  lang: 'nl' | 'en',
+  code: string,
+  turnName: string | null,
+  drinks: { name: string; reason: string }[],
+): { title: string; body: string; tag: string; url: string } | null {
+  const drinkLine = (() => {
+    if (drinks.length === 0) return null;
+    const first = drinks[0]!;
+    if (drinks.length === 1) {
+      if (first.reason === 'witchDouble') {
+        return lang === 'nl' ? `${first.name} drinkt (dubbel gegooid)!` : `${first.name} drinks (double rolled)!`;
+      }
+      if (first.reason === 'everyoneElse') {
+        return lang === 'nl' ? `${first.name} drinkt (31 gegooid)!` : `${first.name} drinks (31 rolled)!`;
+      }
+      if (first.reason === 'witchToast') {
+        return lang === 'nl' ? `Proost op de Heks! ${first.name} drinkt.` : `Toast to the Witch! ${first.name} drinks.`;
+      }
+      if (first.reason === 'lowest') {
+        return lang === 'nl' ? `${first.name} heeft de laagste score!` : `${first.name} has the lowest score!`;
+      }
+      return lang === 'nl' ? `${first.name} moet drinken!` : `${first.name} needs to drink!`;
+    }
+    const count = drinks.length;
+    const names = [...new Set(drinks.map((d) => d.name))];
+    if (names.length === 1) {
+      return lang === 'nl' ? `${first.name} moet ${count} slokken drinken!` : `${first.name} needs to drink ${count} sips!`;
+    }
+    const joined =
+      names.length === 2 ? `${names[0]} & ${names[1]}` : `${names.slice(0, -1).join(', ')} & ${names[names.length - 1]}`;
+    return lang === 'nl' ? `${joined} moeten drinken (${count}×)!` : `${joined} need to drink (${count}×)!`;
+  })();
+
+  if (turnName && drinkLine) {
+    return {
+      title: lang === 'nl' ? `Hexxen — Jouw beurt, ${turnName}!` : `Hexxen — Your turn, ${turnName}!`,
+      body: drinkLine,
+      tag: `hexxen-${code}-turn`,
+      url: `/?room=${code}`,
+    };
+  }
+  if (turnName) {
+    return {
+      title: 'Hexxen',
+      body: lang === 'nl' ? `Jouw beurt, ${turnName}!` : `Your turn, ${turnName}!`,
+      tag: `hexxen-${code}-turn`,
+      url: `/?room=${code}`,
+    };
+  }
+  if (drinkLine) {
+    return {
+      title: lang === 'nl' ? 'Hexxen — Drinken!' : 'Hexxen — Drink up!',
+      body: drinkLine,
+      tag: `hexxen-${code}-drink`,
+      url: `/?room=${code}`,
+    };
+  }
+  return null;
+}
+

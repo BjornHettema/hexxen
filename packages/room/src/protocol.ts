@@ -136,6 +136,7 @@ export type RoomErrorCode =
 export type ServerMessage =
   | { t: 'welcome'; you: string; token?: string; snapshot: RoomSnapshot }
   | { t: 'snapshot'; snapshot: RoomSnapshot; events: GameEvent[] }
+  | { t: 'presence'; connected: string[] }
   | {
       t: 'delta';
       version: number;

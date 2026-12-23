@@ -27,8 +27,7 @@ export function createGame(): GameState {
   };
 }
 
-export function apply(state: GameState, action: Action): ApplyResult {
-  const ctx = new Ctx(clone(state));
+function runAction(ctx: Ctx, action: Action): void {
   switch (action.type) {
     case 'addPlayer':
       ctx.addPlayer(action.id, action.name, action.seatIndex);
@@ -68,18 +67,18 @@ export function apply(state: GameState, action: Action): ApplyResult {
       throw new EngineError('BAD_STATUS', `Unknown action: ${JSON.stringify(never)}`);
     }
   }
+}
+
+export function apply(state: GameState, action: Action): ApplyResult {
+  const ctx = new Ctx(clone(state));
+  runAction(ctx, action);
   return { state: ctx.s, events: ctx.events };
 }
 
 export function replay(actions: readonly Action[], initial: GameState = createGame()): ApplyResult {
-  let state = initial;
-  const events: GameEvent[] = [];
-  for (const action of actions) {
-    const r = apply(state, action);
-    state = r.state;
-    events.push(...r.events);
-  }
-  return { state, events };
+  const ctx = new Ctx(clone(initial));
+  for (const action of actions) runAction(ctx, action);
+  return { state: ctx.s, events: ctx.events };
 }
 
 class Ctx {
@@ -93,7 +92,10 @@ class Ctx {
 
     const status = this.s.round ? 'joining' : 'active';
     this.s.players[id] = { id, name, status };
-    const at = seatIndex === undefined ? this.s.seatOrder.length : clamp(seatIndex, 0, this.s.seatOrder.length);
+    const at =
+      seatIndex === undefined || !Number.isFinite(seatIndex)
+        ? this.s.seatOrder.length
+        : clamp(seatIndex, 0, this.s.seatOrder.length);
     this.s.seatOrder.splice(at, 0, id);
     this.events.push({ type: 'playerAdded', playerId: id, status });
   }
@@ -244,9 +246,6 @@ class Ctx {
   cockedThrow(cocked: [boolean, boolean]): void {
     const round = this.round();
     const turn = round.turn;
-    if (turn.countedThrows >= MAX_COUNTED_THROWS) {
-      throw new EngineError('BAD_STATUS', 'Turn has no throws remaining');
-    }
     if (
       !Array.isArray(cocked) ||
       cocked.length !== 2 ||
@@ -383,7 +382,8 @@ function newTurn(playerId: PlayerId): TurnState {
 }
 
 function clone<T>(value: T): T {
-  return JSON.parse(JSON.stringify(value)) as T;
+  const sc = (globalThis as { structuredClone?: <U>(v: U) => U }).structuredClone;
+  return sc ? sc(value) : (JSON.parse(JSON.stringify(value)) as T);
 }
 
 function pickNextStarter(seats: readonly PlayerId[], participants: readonly PlayerId[], last: PlayerId): PlayerId {

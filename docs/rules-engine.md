@@ -2,7 +2,7 @@
 
 How the app applies the [official rules](rules.md) in detail. Decisions come from the question round of 10 Dec 2026. **The engine (`packages/engine`) follows this document; every rule below gets a test.**
 
-We use the codes (S1, T2, D3 ...) in code comments and tests.
+We use the codes (S1, T2, D3 ...) in tests.
 
 ## Score
 
@@ -44,7 +44,7 @@ We use the codes (S1, T2, D3 ...) in code comments and tests.
 
 - **H1** The Witch title carries over between rounds, until the next 11 is thrown.
 - **H2** If the Witch is absent at the start of a round: their double-sips lapse for that round. The title stays. Meanwhile, an 11 from an active player does appoint a new Witch.
-- **H3** **Fair play:** if a Witch leaves while they have not yet been Witch for 3 rounds (the round of appointment counts), the app shows a warning to the table. No blocking. If the Witch throws 11 again themselves, the original appointment round counts.
+- **H3** **Fair play:** if a Witch leaves while they have not yet been Witch for 3 rounds (the round of appointment counts), the app shows a warning to the table. No blocking. If the Witch throws 11 again themselves, the original appointment round counts. `roundsAsWitch` counts elapsed calendar rounds since appointment (including any rounds the Witch was absent).
 
 ## Rounds and order
 

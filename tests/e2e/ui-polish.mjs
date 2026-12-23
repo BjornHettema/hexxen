@@ -528,7 +528,7 @@ async function testWhatsNewSheet(browser, baseUrl) {
     await page.waitForTimeout(200);
     assert((await page.getByRole('dialog', { name: 'Wat is er nieuw' }).count()) === 0, 'hideWhatsNew must suppress future versions');
 
-    assertNoPageErrors(page);
+    assertNoPageErrors(page, (err) => err.includes('status of 404 (Not Found)'));
   } finally {
     await ctx.close();
   }
@@ -543,7 +543,7 @@ async function runUiPolish(baseUrl) {
 
     await testSheetMechanicsAndProfiles(page, baseUrl);
     await testAndroidBackAndLocalGameMenu(page, baseUrl);
-    assertNoPageErrors(page);
+    assertNoPageErrors(page, (err) => err.includes('status of 404 (Not Found)'));
     await context.close();
 
     await testOnlineLobbyAndGameConfirmSheets(browser, baseUrl);

@@ -50,6 +50,7 @@ export function InviteJoinSheet() {
     });
     void fetch(`/api/rooms/${inviteCode}`, { cache: 'no-store' })
       .then(async (res) => {
+        if (!res.ok && res.status !== 404) throw new Error(String(res.status));
         const data = (await res.json()) as RoomInfo;
         if (!active) return;
         if (data.protocol !== ROOM_PROTOCOL_VERSION || (data.buildId && data.buildId !== __APP_BUILD_ID__)) {

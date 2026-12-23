@@ -78,6 +78,7 @@ export function OnlineHome() {
     setLocalError(null);
     try {
       const res = await fetch(`/api/rooms/${cleanCode}`, { cache: 'no-store' });
+      if (!res.ok && res.status !== 404) throw new Error(String(res.status));
       const info = (await res.json()) as RoomInfo;
       if (
         info.protocol !== ROOM_PROTOCOL_VERSION ||

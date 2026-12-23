@@ -98,6 +98,19 @@ export function parseTurnAction(raw: unknown): Action | null {
   return null;
 }
 
+function sameProfile(a: ProfileSpec, b: ProfileSpec): boolean {
+  return (
+    a.name === b.name &&
+    a.color === b.color &&
+    a.diceStyle === b.diceStyle &&
+    a.pipStyle === b.pipStyle &&
+    a.profileId === b.profileId &&
+    a.coasterId === b.coasterId &&
+    a.coasterShape === b.coasterShape &&
+    a.coasterPhoto === b.coasterPhoto
+  );
+}
+
 export function parseProfile(raw: unknown): ProfileSpec | null {
   if (!raw || typeof raw !== 'object') return null;
   const p = raw as Record<string, unknown>;
@@ -357,10 +370,10 @@ export class RoomCore {
     return { changed: true, events };
   }
 
-  private ensureRoomPlayerCapacity(): boolean {
-    if (this.data.players.length < MAX_ROOM_PLAYERS) return true;
-    this.data.players = this.data.players.filter((p) => !p.left || !!this.engine.players[p.id]);
-    return this.data.players.length < MAX_ROOM_PLAYERS;
+  private candidatePlayers(): RoomPlayer[] | null {
+    if (this.data.players.length < MAX_ROOM_PLAYERS) return this.data.players;
+    const pruned = this.data.players.filter((p) => !p.left || !!this.engine.players[p.id]);
+    return pruned.length < MAX_ROOM_PLAYERS ? pruned : null;
   }
 
   private runEngine(actions: Action[]): GameEvent[] | HandleResult {
@@ -389,6 +402,14 @@ export class RoomCore {
     if (this.data.table.seats[id] === undefined) this.data.table.seats[id] = freeSeat(this.data.table.seats, ids);
   }
 
+  private applyProfile(target: RoomPlayer, profile: ProfileSpec): void {
+    if (profile.profileId === undefined) delete target.profileId;
+    if (profile.coasterPhoto === undefined) delete target.coasterPhoto;
+    if (profile.coasterId === undefined) delete target.coasterId;
+    if (profile.coasterShape === undefined) delete target.coasterShape;
+    Object.assign(target, profile);
+  }
+
   private hello(clientId: unknown, rawProfile: unknown, rawToken?: unknown): HandleResult {
     if (typeof clientId !== 'string' || clientId.length < 8 || clientId.length > 64) {
       return fail('BAD_MESSAGE', 'Invalid client id');
@@ -410,13 +431,17 @@ export class RoomCore {
     const taken = this.takenColors(clientId);
     if (existing && !existing.left) {
       const colorFree = !taken.includes(profile.color);
-      if (profile.coasterPhoto === undefined) delete existing.coasterPhoto;
-      if (profile.coasterId === undefined) delete existing.coasterId;
-      if (profile.coasterShape === undefined) delete existing.coasterShape;
-      Object.assign(existing, { ...profile, color: colorFree ? profile.color : existing.color });
-      if (!this.data.tokens[clientId]) this.data.tokens[clientId] = this.deps.newToken();
+      const nextProfile: ProfileSpec = { ...profile, color: colorFree ? profile.color : existing.color };
+      const hasToken = !!this.data.tokens[clientId];
+      const profileChanged = !sameProfile(existing, nextProfile);
+      if (!profileChanged && hasToken) {
+        return { changed: false, welcome: true, token: this.data.tokens[clientId]! };
+      }
+      this.applyProfile(existing, nextProfile);
+      const token = this.data.tokens[clientId] ?? this.deps.newToken();
+      this.data.tokens[clientId] = token;
       const result = this.touch();
-      return { ...result, welcome: true, token: this.data.tokens[clientId] };
+      return { ...result, welcome: true, token };
     }
     if (this.data.phase === 'ended') return fail('ROOM_ENDED', 'This game has ended');
     if (taken.includes(profile.color)) return fail('COLOR_TAKEN', 'That colour is already taken', taken);
@@ -424,24 +449,24 @@ export class RoomCore {
 
     let events: GameEvent[] = [];
     if (existing) {
-      if (profile.coasterPhoto === undefined) delete existing.coasterPhoto;
-      if (profile.coasterId === undefined) delete existing.coasterId;
-      if (profile.coasterShape === undefined) delete existing.coasterShape;
-      Object.assign(existing, profile, { left: false });
       if (this.data.phase === 'playing' && this.engine.players[clientId]) {
         const r = this.runEngine([{ type: 'rejoin', playerId: clientId }]);
         if (!Array.isArray(r)) return r;
         events = r;
       }
+      this.applyProfile(existing, profile);
+      existing.left = false;
     } else {
-      if (!this.ensureRoomPlayerCapacity()) return fail('ROOM_FULL', 'The room is full');
-      this.data.players.push({ ...profile, id: clientId, ownerId: clientId, guest: false, left: false });
-      this.data.hostId ??= clientId;
+      const basePlayers = this.candidatePlayers();
+      if (!basePlayers) return fail('ROOM_FULL', 'The room is full');
       if (this.data.phase === 'playing') {
         const r = this.runEngine([{ type: 'addPlayer', id: clientId, name: profile.name }]);
         if (!Array.isArray(r)) return r;
         events = r;
       }
+      const nextPlayer: RoomPlayer = { ...profile, id: clientId, ownerId: clientId, guest: false, left: false };
+      this.data.players = basePlayers === this.data.players ? [...basePlayers, nextPlayer] : [...basePlayers, nextPlayer];
+      this.data.hostId ??= clientId;
     }
     if (!this.data.tokens[clientId]) this.data.tokens[clientId] = this.deps.newToken();
     this.seatNewPlayer(clientId);
@@ -457,16 +482,18 @@ export class RoomCore {
     const taken = this.takenColors();
     if (taken.includes(profile.color)) return fail('COLOR_TAKEN', 'That colour is already taken', taken);
     if (this.data.players.filter((p) => !p.left).length >= MAX_PLAYERS) return fail('ROOM_FULL', 'The room is full');
-    if (!this.ensureRoomPlayerCapacity()) return fail('ROOM_FULL', 'The room is full');
+    const basePlayers = this.candidatePlayers();
+    if (!basePlayers) return fail('ROOM_FULL', 'The room is full');
     const id = `guest-${this.deps.newId()}`;
-    this.data.players.push({ ...profile, id, ownerId, guest: true, left: false });
     let events: GameEvent[] = [];
     if (this.data.phase === 'playing') {
       const r = this.runEngine([{ type: 'addPlayer', id, name: profile.name }]);
       if (!Array.isArray(r)) return r;
       events = r;
-      this.data.pendingSeats.push(id);
     }
+    const nextGuest: RoomPlayer = { ...profile, id, ownerId, guest: true, left: false };
+    this.data.players = [...basePlayers, nextGuest];
+    if (this.data.phase === 'playing') this.data.pendingSeats.push(id);
     this.seatNewPlayer(id);
     return this.touch(events);
   }
@@ -597,32 +624,38 @@ export class RoomCore {
     const guests = target.guest
       ? []
       : this.data.players.filter((p) => p.guest && !p.left && p.ownerId === playerId).map((p) => p.id);
-    const events: GameEvent[] = [];
-    for (const id of [playerId, ...guests]) {
-      const r = this.dropPlayer(id);
-      if (!Array.isArray(r)) return r;
-      events.push(...r);
+    const ids = [playerId, ...guests];
+    let events: GameEvent[] = [];
+    if (this.data.phase !== 'lobby') {
+      const quitActions: Action[] = ids
+        .filter((id) => this.engine.players[id] && this.engine.players[id]!.status !== 'absent')
+        .map((id) => ({ type: 'quit', playerId: id }));
+      if (quitActions.length > 0) {
+        const r = this.runEngine(quitActions);
+        if (!Array.isArray(r)) return r;
+        events = r;
+      }
+    }
+    const idSet = new Set(ids);
+    this.data.pendingSeats = this.data.pendingSeats.filter((x) => !idSet.has(x));
+    if (this.data.phase === 'lobby') {
+      this.data.players = this.data.players.filter((p) => !idSet.has(p.id));
+      for (const id of ids) {
+        delete this.data.table.seats[id];
+        delete this.data.tokens?.[id];
+      }
+    } else {
+      for (const id of ids) {
+        const player = this.activePlayer(id);
+        if (player) {
+          player.left = true;
+          delete player.coasterPhoto;
+        }
+      }
     }
     const kick = byHost && !target.guest ? [playerId] : [];
     if (kick.length) this.data.kicked.push(playerId);
     return { ...this.touch(events), ...(kick.length ? { kick } : {}) };
-  }
-
-  private dropPlayer(id: string): GameEvent[] | HandleResult {
-    this.data.pendingSeats = this.data.pendingSeats.filter((x) => x !== id);
-    if (this.data.phase === 'lobby') {
-      this.data.players = this.data.players.filter((p) => p.id !== id);
-      delete this.data.table.seats[id];
-      delete this.data.tokens?.[id];
-      return [];
-    }
-    const player = this.activePlayer(id);
-    if (player) {
-      player.left = true;
-      delete player.coasterPhoto;
-    }
-    if (this.engine.players[id] && this.engine.players[id]!.status !== 'absent') return this.runEngine([{ type: 'quit', playerId: id }]);
-    return [];
   }
 
   private end(): HandleResult {

@@ -83,10 +83,13 @@ let retries = 0;
 let retryTimer: ReturnType<typeof setTimeout> | null = null;
 let connectTimer: ReturnType<typeof setTimeout> | null = null;
 let heartbeat: ReturnType<typeof setInterval> | null = null;
+let wakeTimer: ReturnType<typeof setTimeout> | null = null;
+let lastWakeAt = 0;
 let lastSeen = 0;
 let visibleAt = 0;
 let resyncPending = false;
 let seenLoadedFor: string | null = null;
+let seenLoad: { code: string; promise: Promise<number | undefined> } | null = null;
 let persistedSeenCount = 0;
 let sessionToken: string | null = null;
 const throwListeners = new Set<(playerId: string, frame: ThrowFrame) => void>();
@@ -206,8 +209,10 @@ export const useOnline = create<OnlineStore>((set, get) => {
   const clearTimers = () => {
     if (connectTimer) clearTimeout(connectTimer);
     if (heartbeat) clearInterval(heartbeat);
+    if (wakeTimer) clearTimeout(wakeTimer);
     connectTimer = null;
     heartbeat = null;
+    wakeTimer = null;
   };
 
   const abandon = (s: WebSocket) => {
@@ -304,6 +309,19 @@ export const useOnline = create<OnlineStore>((set, get) => {
     });
   };
 
+  const loadSeenCount = (code: string): Promise<number | undefined> => {
+    if (seenLoad?.code === code) return seenLoad.promise;
+    const promise = idbGet<number>(`seenEvents:${code}`).then((stored) => {
+      if (get().code === code) {
+        seenLoadedFor = code;
+        if (typeof stored === 'number' && stored > 0) persistedSeenCount = stored;
+      }
+      return stored;
+    });
+    seenLoad = { code, promise };
+    return promise;
+  };
+
   const checkMissedOnWelcome = (code: string, totalEvents: number, prevCount: number) => {
     const isHidden = typeof document !== 'undefined' && document.visibilityState !== 'visible';
     if (get().lastEvents.length > 0) {
@@ -328,9 +346,8 @@ export const useOnline = create<OnlineStore>((set, get) => {
       return;
     }
     if (seenLoadedFor !== code) {
-      void idbGet<number>(`seenEvents:${code}`).then((stored) => {
+      void loadSeenCount(code).then((stored) => {
         if (get().code !== code) return;
-        seenLoadedFor = code;
         const latestTotal = get().events.length;
         if (typeof stored === 'number' && stored > 0 && latestTotal > stored) {
           const missed = get().events.slice(stored);
@@ -400,6 +417,11 @@ export const useOnline = create<OnlineStore>((set, get) => {
       set({ dismissed: [...get().dismissed.slice(-30), msg.key] });
       return;
     }
+    if (msg.t === 'presence') {
+      const snap = get().snapshot;
+      if (get().joined && snap) set({ snapshot: { ...snap, connected: msg.connected } });
+      return;
+    }
     if (msg.t === 'poked') {
       const prev = get().pokeState;
       set({
@@ -412,6 +434,7 @@ export const useOnline = create<OnlineStore>((set, get) => {
       });
       return;
     }
+    if (msg.t !== 'error') return;
     const error: OnlineError = msg.takenColors
       ? { code: msg.code, message: msg.message, takenColors: msg.takenColors }
       : { code: msg.code, message: msg.message };
@@ -489,7 +512,17 @@ export const useOnline = create<OnlineStore>((set, get) => {
         gone('NOT_FOUND');
         return;
       }
-      if (!wanted || e.code === 4001) {
+      if (e.code === 4001) {
+        wanted = false;
+        sessionToken = null;
+        persist(null);
+        set({
+          status: 'closed',
+          error: get().error ?? { code: 'KICKED', message: 'You were removed from this room' },
+        });
+        return;
+      }
+      if (!wanted) {
         set({ status: 'closed' });
         return;
       }
@@ -500,6 +533,9 @@ export const useOnline = create<OnlineStore>((set, get) => {
   if (typeof window !== 'undefined') {
     const wake = () => {
       if (!wanted || document.visibilityState !== 'visible') return;
+      const now = Date.now();
+      if (now - lastWakeAt < 500) return;
+      lastWakeAt = now;
       const s = socket;
       if (!s) {
         if (retryTimer) clearTimeout(retryTimer);
@@ -519,7 +555,9 @@ export const useOnline = create<OnlineStore>((set, get) => {
         fail(s);
         return;
       }
-      setTimeout(() => {
+      if (wakeTimer) clearTimeout(wakeTimer);
+      wakeTimer = setTimeout(() => {
+        wakeTimer = null;
         if (socket === s && lastSeen === before) fail(s);
       }, WAKE_PROBE_MS);
     };
@@ -527,8 +565,8 @@ export const useOnline = create<OnlineStore>((set, get) => {
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible') visibleAt = Date.now();
       sendVisibility();
+      wake();
     });
-    document.addEventListener('visibilitychange', wake);
     window.addEventListener('online', wake);
     window.addEventListener('pageshow', wake);
     window.addEventListener('focus', wake);
@@ -584,12 +622,9 @@ export const useOnline = create<OnlineStore>((set, get) => {
       sessionToken = token ?? null;
       const upper = code.toUpperCase();
       seenLoadedFor = null;
+      seenLoad = null;
       persistedSeenCount = 0;
-      void idbGet<number>(`seenEvents:${upper}`).then((stored) => {
-        if (get().code !== upper) return;
-        seenLoadedFor = upper;
-        if (typeof stored === 'number' && stored > 0) persistedSeenCount = stored;
-      });
+      void loadSeenCount(upper);
       set({
         code: upper,
         profile,
@@ -700,6 +735,7 @@ export const useOnline = create<OnlineStore>((set, get) => {
       const code = get().code;
       if (code) void idbDel(`seenEvents:${code}`);
       seenLoadedFor = null;
+      seenLoad = null;
       persistedSeenCount = 0;
       sessionToken = null;
       stopSocket(shouldQuit);

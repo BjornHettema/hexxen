@@ -77,32 +77,52 @@ export interface KvStore {
   put(key: string, value: string): Promise<void>;
 }
 
+let cachedEnvKey: string | null = null;
+let cachedEnvVapid: VapidConfig | null = null;
+let cachedKvVapid = new WeakMap<KvStore, VapidConfig>();
+
+export function resetVapidCache(): void {
+  cachedEnvKey = null;
+  cachedEnvVapid = null;
+  cachedKvVapid = new WeakMap<KvStore, VapidConfig>();
+}
+
 export async function getVapidConfig(
   kv: KvStore | undefined,
   envKeys: { publicKey?: string | undefined; privateJwk?: string | undefined; subject?: string | undefined },
 ): Promise<VapidConfig | null> {
   if (envKeys.publicKey && envKeys.privateJwk) {
+    const key = `${envKeys.publicKey}|${envKeys.privateJwk}|${envKeys.subject ?? ''}`;
+    if (cachedEnvKey === key && cachedEnvVapid) return cachedEnvVapid;
     try {
-      return {
+      const parsed: VapidConfig = {
         publicKey: envKeys.publicKey,
         privateJwk: JSON.parse(envKeys.privateJwk) as JsonWebKey,
         subject: envKeys.subject ?? 'mailto:admin@hexxen.local',
       };
+      cachedEnvKey = key;
+      cachedEnvVapid = parsed;
+      return parsed;
     } catch {
       return null;
     }
   }
   if (!kv) return null;
+  const cached = cachedKvVapid.get(kv);
+  if (cached) return cached;
   const existing = await kv.get('config:vapid');
   if (existing) {
     try {
-      return JSON.parse(existing) as VapidConfig;
+      const parsed = JSON.parse(existing) as VapidConfig;
+      cachedKvVapid.set(kv, parsed);
+      return parsed;
     } catch {
       return null;
     }
   }
   const generated = await generateVapidConfig(envKeys.subject);
   await kv.put('config:vapid', JSON.stringify(generated));
+  cachedKvVapid.set(kv, generated);
   return generated;
 }
 
@@ -161,6 +181,12 @@ export async function sendWebPush(
   vapid: VapidConfig,
   ttlSeconds = 300,
 ): Promise<PushSendResult> {
+  let host = 'unknown';
+  try {
+    host = new URL(sub.endpoint).hostname;
+  } catch {
+    host = 'unknown';
+  }
   try {
     const body = await encryptWebPushPayload(JSON.stringify(payload), sub.keys);
     const jwt = await buildVapidJwt(sub.endpoint, vapid);
@@ -174,10 +200,13 @@ export async function sendWebPush(
         Urgency: 'high',
       },
       body: toArrayBuffer(body),
+      signal: AbortSignal.timeout(5000),
     });
     if (res.status === 404 || res.status === 410) return { ok: false, gone: true, status: res.status };
+    if (!res.ok) console.warn('[hexxen] push failed', res.status, host);
     return { ok: res.ok, status: res.status };
   } catch {
+    console.warn('[hexxen] push error', host);
     return { ok: false };
   }
 }
