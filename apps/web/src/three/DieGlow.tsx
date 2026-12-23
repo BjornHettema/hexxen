@@ -46,7 +46,7 @@ export function DieGlow({ light, visible }: { light: boolean; visible: boolean }
 
   return (
     <group>
-      <sprite ref={sprite} material={haloMat} renderOrder={1} visible={visible} />
+      <sprite ref={sprite} material={haloMat} renderOrder={2} visible={visible} />
       {light && <pointLight ref={lamp} color="#ffb347" intensity={0} distance={1.8} decay={2} />}
     </group>
   );

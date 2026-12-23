@@ -131,9 +131,9 @@ Planned from Bjorn's 21 Dec live feedback inbox (single-phone check + 45-round o
 - [x] **First-throw `32` + chicken out** (#14, 23 Dec 2026): treat leading `32`s as uncounted toward the 2-throw minimum so `[32, stop]`, `[32, 32, stop]`, and `[32, X, stop]` (`X !== 21`) trigger cowardice (`[41, 32, stop]` stays free).
 
 **Batch 2 — 3D coasters & shadows, faceless dice & settings overlay flash:**
-- [ ] **Coaster grounding, shadows & natural placement** (#6): sit coasters flush on the recessed oak deck (`-0.028`) or center mat (`0`), separate cardboard edge material without black transparent halos, tighten shadow frustum, and place coasters/glasses further inward with deterministic natural randomness.
-- [ ] **Eliminate faceless dice** (#12): replace volatile `CanvasTexture` dice faces and stone texture with `Uint8Array`-backed `THREE.DataTexture`, add `polygonOffsetUnits: -4`, and enforce explicit transparent `renderOrder`.
-- [ ] **Settings overlay light-brown flash** (#13): remove `backdrop-filter` from `.sheet-dialog::backdrop`, drop `.menu-subview` fill-mode retention, pause WebGL `<Canvas>` while modal sheets cover the screen, suppress `<EdgeGlows>` & background `autoFocus`, and exclude buttons/labels from `.sheet-scroll` drag-to-dismiss.
+- [x] **Coaster grounding, shadows & natural placement** (#6, 23 Dec 2026): sit coasters flush on the recessed oak deck (`-0.028`) or center mat (`0`), separate cardboard edge material without black transparent halos, tighten shadow frustum, and place coasters/glasses further inward with deterministic natural randomness.
+- [x] **Eliminate faceless dice** (#12, 23 Dec 2026): replace volatile `CanvasTexture` dice faces and stone texture with `Uint8Array`-backed `THREE.DataTexture`, add `polygonOffsetUnits: -4`, and enforce explicit transparent `renderOrder`.
+- [x] **Settings overlay light-brown flash** (#13, 23 Dec 2026): remove `backdrop-filter` from `.sheet-dialog::backdrop`, drop `.menu-subview` fill-mode retention, pause WebGL `<Canvas>` while modal sheets cover the screen, suppress `<EdgeGlows>` & background `autoFocus`, and exclude buttons/labels from `.sheet-scroll` drag-to-dismiss.
 
 **Batch 3 — Online leave, PWA build mismatch, invite popup, offline poke & heads-up push:**
 - [ ] **Fix empty page on leaving online setup/lobby** (#7): send `{ t: 'quit' }` and detach socket callbacks synchronously on leave, make programmatic backward `go()` synchronous in `store/app.ts`, and add a defensive empty-screen redirect guard.

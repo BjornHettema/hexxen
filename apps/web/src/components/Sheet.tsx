@@ -165,7 +165,7 @@ export function Sheet({
 
     if (inScroll && !inDragZone) {
       if (scrollEl && scrollEl.scrollTop > 0) return;
-      if (target?.closest?.('.table-editor, input, textarea, select, [role="slider"]')) return;
+      if (target?.closest?.('.table-editor, button, label, a, input, textarea, select, [role="button"], [role="switch"], [role="slider"]')) return;
     }
 
     dragRef.current = {

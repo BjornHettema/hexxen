@@ -3,6 +3,7 @@ import type { DieFace, DrinkReason } from '@hexxen/engine';
 import type { TableConfig } from '../lib/types.ts';
 import { catchUpReasonKey, joinNames, reasonKey, useT } from '../i18n/index.ts';
 import { useData } from '../store/data.ts';
+import { getSheetDepth } from '../store/app.ts';
 import { arrowAngle } from './direction.ts';
 import type { PlayerLook } from './players.ts';
 import { AlertMark, SipsTankard } from '../components/BrassIcons.tsx';
@@ -264,7 +265,7 @@ export function BigMoment({ big, ctx, onDone }: { big: Big; ctx: Ctx; onDone: ()
             </p>
           )}
           {ready && !waiting && (
-            <button type="button" className="btn primary big" onClick={onDone} autoFocus>
+            <button type="button" className="btn primary big" onClick={onDone} autoFocus={getSheetDepth() === 0}>
               {big.kind === 'water'
                 ? t('big.waterOk')
                 : big.kind === 'lowest' || big.kind === 'coward' || big.kind === 'clumsy' || big.kind === 'catchUpDrinks'

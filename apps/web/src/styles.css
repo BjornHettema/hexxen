@@ -2093,8 +2093,7 @@ html:active-view-transition-type(backward)::view-transition-new(root) {
 }
 
 .sheet-dialog[open]:where(:not([data-closing]))::backdrop {
-  background-color: rgba(8, 5, 3, 0.72);
-  backdrop-filter: blur(4px);
+  background-color: rgba(8, 5, 3, 0.82);
 
   @starting-style {
     background-color: rgba(8, 5, 3, 0);
@@ -2353,7 +2352,7 @@ button.menu-item:not(:disabled):active {
 
 @media (prefers-reduced-motion: no-preference) {
   .menu-subview {
-    animation: menu-subview-in 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation: menu-subview-in 180ms cubic-bezier(0.22, 1, 0.36, 1);
   }
 }
 

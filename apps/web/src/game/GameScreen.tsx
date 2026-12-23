@@ -599,6 +599,7 @@ export function GameScreen({ src }: { src: GameSource }) {
               {...(src.subscribeThrowFrames ? { throwStream: throwStreamRef } : {})}
               {...(src.sendTableLive ? { onTableLive: src.sendTableLive } : {})}
               {...(src.subscribeTableLive ? { watchLive: watchLiveRef, watchSelected } : {})}
+              paused={(menuOpen || exitOpen || confirm !== null || phase === 'pass' || phase === 'roundDone') && phase !== 'rolling'}
             />
           </Suspense>
         </div>
@@ -820,7 +821,7 @@ export function GameScreen({ src }: { src: GameSource }) {
 
       {bigs[0] && bigReady && <BigMoment key={bigs[0].id} big={bigs[0]} ctx={ctx} onDone={() => closeBig(bigs[0]!)} />}
 
-      {glowIds.length > 0 && <EdgeGlows ids={glowIds} ctx={ctx} />}
+      {glowIds.length > 0 && !menuOpen && !exitOpen && <EdgeGlows ids={glowIds} ctx={ctx} />}
 
       {src.online && <OnlineHud src={src} onMenu={() => setMenuOpen(true)} />}
 

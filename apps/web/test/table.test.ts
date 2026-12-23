@@ -174,4 +174,29 @@ describe('glassLayout', () => {
     ]);
     expect(g1).toEqual(g2);
   });
+
+  it('grounds coasters on recessed oak deck or center mat without straddling the mat edge', () => {
+    const roundTb = table({ a: 0, b: 0.5 }, 100);
+    for (const g of glassLayout(roundTb, [{ id: 'a', t: 0 }, { id: 'b', t: 0.5 }])) {
+      expect(g.surfaceY).toBe(0);
+    }
+
+    const rTb = rectTable({ a: 0.1, b: 0.35, c: 0.6, d: 0.85 }, 160, 90);
+    const matR = Math.min(rTb.length / 10, rTb.width / 10) * 0.72 * 0.508;
+    const placed = glassLayout(rTb, [
+      { id: 'a', t: 0.1 },
+      { id: 'b', t: 0.35 },
+      { id: 'c', t: 0.6 },
+      { id: 'd', t: 0.85 },
+    ]);
+    for (const g of placed) {
+      const dist = Math.hypot(g.x, g.z);
+      if (dist <= matR) expect(g.surfaceY).toBe(0);
+      else expect(g.surfaceY).toBe(-0.028);
+      expect(Math.abs(dist - matR)).toBeGreaterThanOrEqual(0.47);
+      expect(Math.hypot(g.coasterDx, g.coasterDz)).toBeGreaterThanOrEqual(0.014);
+    }
+    const yaws = new Set(placed.map((g) => Math.round((g.coasterYaw - g.angle) * 1000)));
+    expect(yaws.size).toBeGreaterThan(1);
+  });
 });

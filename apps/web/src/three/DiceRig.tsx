@@ -872,7 +872,7 @@ function Die({
     >
       <mesh geometry={dieGeometry(style, quality)} material={bodyMaterial(style, quality)} castShadow={shadows} receiveShadow={shadows} />
       {FACES.map((f) => (
-        <mesh key={f.value} position={f.pos} rotation={f.rot} geometry={decalGeometry} material={decalMaterial(f.value, style, pips)} />
+        <mesh key={f.value} position={f.pos} rotation={f.rot} geometry={decalGeometry} material={decalMaterial(f.value, style, pips)} renderOrder={1} />
       ))}
       <DieGlow light={quality === 'high'} visible={selected} />
     </group>

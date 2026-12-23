@@ -58,10 +58,39 @@ function proceduralCoasterTexture(): THREE.CanvasTexture {
   return tex;
 }
 
+const coasterEdgeMat = new THREE.MeshStandardMaterial({ color: '#bfa57a', roughness: 0.92, metalness: 0.02 });
+
 function customCoasterTexture(url: string): THREE.Texture {
   const hit = customCoasterCache.get(url);
   if (hit) return hit;
-  const tex = coasterLoader.load(url);
+  const tex = coasterLoader.load(url, (loaded) => {
+    const img = loaded.image as HTMLImageElement | undefined;
+    if (!img || !img.width || !img.height) return;
+    const S = 256;
+    const c = document.createElement('canvas');
+    c.width = c.height = S;
+    const g = c.getContext('2d', { willReadFrequently: true });
+    if (!g) return;
+    g.fillStyle = '#291e15';
+    g.fillRect(0, 0, S, S);
+    g.drawImage(img, 0, 0, S, S);
+    const data = g.getImageData(0, 0, S, S).data;
+    const pixels = new Uint8Array(data.buffer);
+    c.width = c.height = 0;
+    const next = new THREE.DataTexture(pixels, S, S, THREE.RGBAFormat);
+    next.colorSpace = THREE.SRGBColorSpace;
+    next.flipY = true;
+    next.generateMipmaps = true;
+    next.minFilter = THREE.LinearMipmapLinearFilter;
+    next.magFilter = THREE.LinearFilter;
+    next.needsUpdate = true;
+    const mat = coasterMatCache.get(url);
+    if (mat) {
+      mat.map = next;
+      mat.needsUpdate = true;
+    }
+    customCoasterCache.set(url, next);
+  });
   tex.colorSpace = THREE.SRGBColorSpace;
   customCoasterCache.set(url, tex);
   return tex;
@@ -285,32 +314,35 @@ export function BeerGlasses({
             key={g.seatId}
             type="fixed"
             colliders={false}
-            position={[g.x, 0, g.z]}
+            position={[g.x, g.surfaceY, g.z]}
             userData={{ kind: 'glass', seatId: g.seatId }}
           >
             <CylinderCollider args={[GLASS_HALF_H, GLASS_RADIUS]} position={[0, GLASS_HALF_H, 0]} friction={0.25} restitution={0.45} />
             {high ? (
               <group>
                 <mesh
-                  position={[0, 0.012, 0]}
+                  position={[g.coasterDx, 0.012, g.coasterDz]}
+                  rotation={[0, g.coasterYaw, 0]}
                   geometry={isSquare ? coasterSquareHighGeo : coasterHighGeo}
-                  material={seatCoasterMat}
+                  material={isSquare ? [seatCoasterMat, coasterEdgeMat] : [coasterEdgeMat, seatCoasterMat, coasterEdgeMat]}
+                  castShadow
                   receiveShadow
                 />
-                <mesh position={[0, 0.024 + GLASS_HEIGHT * 0.38, 0]} geometry={beerFillHighGeo} material={beerHighMat} />
-                <mesh position={[0, 0.024 + GLASS_HEIGHT * 0.82, 0]} geometry={foamHighGeo} material={foamMat} />
+                <mesh position={[0, 0.024 + GLASS_HEIGHT * 0.38, 0]} geometry={beerFillHighGeo} material={beerHighMat} castShadow />
+                <mesh position={[0, 0.024 + GLASS_HEIGHT * 0.82, 0]} geometry={foamHighGeo} material={foamMat} castShadow />
                 <mesh
                   position={[0, 0.024 + GLASS_HALF_H, 0]}
                   geometry={glassShellHighGeo}
                   material={glassHighMat}
                   castShadow
-                  renderOrder={2}
+                  renderOrder={3}
                 />
               </group>
             ) : (
               <group>
                 <mesh
-                  position={[0, 0.012, 0]}
+                  position={[g.coasterDx, 0.012, g.coasterDz]}
+                  rotation={[0, g.coasterYaw, 0]}
                   geometry={isSquare ? coasterSquareLowGeo : coasterLowGeo}
                   material={coasterLowMat}
                 />

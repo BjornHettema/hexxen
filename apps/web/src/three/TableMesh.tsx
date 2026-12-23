@@ -2,13 +2,13 @@ import { useMemo } from 'react';
 import * as THREE from 'three';
 import { CuboidCollider, CylinderCollider, RigidBody } from '@react-three/rapier';
 import type { Quality, TableConfig } from '../lib/types.ts';
-import { SEAT_MARKER_INSET, seatWorld } from '../lib/table.ts';
+import { RECT_MAT_HEIGHT, SEAT_MARKER_INSET, seatWorld, tableSurfaceY } from '../lib/table.ts';
 import { roundDecalUrl } from '../lib/artCatalog.ts';
 import type { SeatInfo } from './types.ts';
 
 export const TABLE_TOP_THICKNESS = 0.4;
 export const OUTDOOR_TOP_THICKNESS = 0.14;
-export const MAT_HEIGHT = 0.028;
+export const MAT_HEIGHT = RECT_MAT_HEIGHT;
 export const FLOOR_Y = -7.5;
 
 const textureLoader = new THREE.TextureLoader();
@@ -406,14 +406,17 @@ function SeatMarker({ table, seat, showLabel }: { table: TableConfig; seat: Seat
   const w = seatWorld(table, seat.t);
   const tex = useMemo(() => labelTexture(seat.name, seat.color, seat.isWitch), [seat.name, seat.color, seat.isWitch]);
   const inset = SEAT_MARKER_INSET;
+  const mx = w.x - w.nx * inset;
+  const mz = w.z - w.nz * inset;
+  const sy = tableSurfaceY(table, mx, mz);
   return (
     <group>
-      <mesh position={[w.x - w.nx * inset, 0.012, w.z - w.nz * inset]} rotation={[-Math.PI / 2, 0, 0]}>
+      <mesh position={[mx, sy + 0.012, mz]} rotation={[-Math.PI / 2, 0, 0]}>
         <circleGeometry args={[0.3, 32]} />
         <meshStandardMaterial color={seat.color} roughness={0.8} transparent opacity={0.62} />
       </mesh>
       {seat.isWitch && (
-        <mesh position={[w.x - w.nx * inset, 0.014, w.z - w.nz * inset]} rotation={[-Math.PI / 2, 0, 0]}>
+        <mesh position={[mx, sy + 0.014, mz]} rotation={[-Math.PI / 2, 0, 0]}>
           <ringGeometry args={[0.34, 0.42, 32]} />
           <meshBasicMaterial color="#7d4e8c" />
         </mesh>

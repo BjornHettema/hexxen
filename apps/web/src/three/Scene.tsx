@@ -35,10 +35,11 @@ export interface SceneProps {
   onTableLive?: ((live: TableLive) => void) | undefined;
   watchLive?: MutableRefObject<{ playerId: string; live: TableLive; at: number } | null> | undefined;
   watchSelected?: [boolean, boolean] | undefined;
+  paused?: boolean | undefined;
 }
 
 export default function Scene(props: SceneProps) {
-  const { table, seats, viewerId, quality } = props;
+  const { table, seats, viewerId, quality, paused = false } = props;
   const high = quality === 'high';
   const focus = useRef<Focus>({ point: new THREE.Vector3(), valid: false, spread: 0, streaming: false });
   const splashRef = useRef<((x: number, y: number, z: number) => void) | null>(null);
@@ -61,9 +62,11 @@ export default function Scene(props: SceneProps) {
       : null;
   const { w, h } = extent(table);
   const tableSize = Math.max(w, h) / 10;
+  const shadowHalf = Math.max(8, tableSize * 0.72 + 2.5);
 
   return (
     <Canvas
+      frameloop={paused ? 'never' : 'always'}
       shadows={high}
       dpr={high ? [1, 2] : 1}
       gl={{ antialias: high, powerPreference: 'high-performance' }}
@@ -83,13 +86,14 @@ export default function Scene(props: SceneProps) {
         color="#fff1dc"
         castShadow={high}
         shadow-mapSize={[1024, 1024]}
-        shadow-camera-left={-22}
-        shadow-camera-right={22}
-        shadow-camera-top={22}
-        shadow-camera-bottom={-22}
+        shadow-camera-left={-shadowHalf}
+        shadow-camera-right={shadowHalf}
+        shadow-camera-top={shadowHalf}
+        shadow-camera-bottom={-shadowHalf}
         shadow-camera-near={1}
         shadow-camera-far={60}
-        shadow-bias={-0.0004}
+        shadow-bias={-0.0002}
+        shadow-normalBias={0.012}
       />
       <pointLight position={[0, 6.2, 0]} intensity={high ? 64 : 55} distance={42} decay={1.6} color="#ffb366" />
       {high && <pointLight position={[-6, 4.5, -8]} intensity={18} distance={32} decay={1.8} color="#d4882a" />}

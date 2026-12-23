@@ -173,12 +173,47 @@ export interface GlassPlacement {
   nx: number;
   nz: number;
   angle: number;
+  surfaceY: number;
+  coasterYaw: number;
+  coasterDx: number;
+  coasterDz: number;
 }
 
 export const SEAT_MARKER_INSET = 0.9;
 export const GLASS_MIN_GAP = 0.72;
 export const GLASS_SEAT_GAP = 0.55;
 export const GLASS_RIM_MARGIN = 0.5;
+export const RECT_MAT_HEIGHT = 0.028;
+const COASTER_MAT_CLEARANCE = 0.48;
+
+export function rectMatRadius(table: TableConfig): number {
+  if (table.shape === 'round') return 0;
+  return Math.min(table.length / 10, table.width / 10) * 0.72 * 0.508;
+}
+
+export function tableSurfaceY(table: TableConfig, x: number, z: number): number {
+  if (table.shape === 'round') return 0;
+  return Math.hypot(x, z) <= rectMatRadius(table) ? 0 : -RECT_MAT_HEIGHT;
+}
+
+function hashSeed(text: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+function mulberry32(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
 
 function perimeterWorld(table: TableConfig): number {
   return table.shape === 'round'
@@ -218,50 +253,77 @@ export function glassLayout(
     };
   });
   const perim = perimeterWorld(table);
-  const tangentOffsets = [-0.82, -0.68, -0.98, -1.16, 0.82, 0.68, 0.98, -0.54, 0.54, -1.36, 1.16, 1.36];
-  const insets = [0.72, 0.56, 0.94, 1.18, 1.42];
+  const minHalf = table.shape === 'round' ? table.diameter / 20 : Math.min(table.length, table.width) / 20;
+  const preferredMargin = Math.min(0.88, Math.max(GLASS_RIM_MARGIN, minHalf * 0.24));
+  const matR = rectMatRadius(table);
+  const fallbackOffsets = [-0.86, -0.68, -1.04, -1.22, 0.86, 0.68, 1.04, -0.54, 0.54, -1.36, 1.22, 1.36];
+  const fallbackInsets = [1.08, 0.88, 1.32, 0.72, 1.52, 0.56];
   const placed: GlassPlacement[] = [];
 
   for (const seat of ordered) {
+    const rng = mulberry32(
+      hashSeed(`${table.shape}:${table.diameter}:${table.length}:${table.width}:${seat.id}:${Math.round(seat.t * 10000)}`),
+    );
+    const jitterInset1 = 1.05 + rng() * 0.47;
+    const jitterInset2 = 0.92 + rng() * 0.42;
+    const jitterOffset1 = -(0.6 + rng() * 0.56);
+    const jitterOffset2 = -(0.62 + rng() * 0.62);
+    const coasterShift = 0.015 + rng() * 0.04;
+    const coasterShiftAngle = rng() * Math.PI * 2;
+    const coasterYawJitter = (rng() - 0.5) * 1.1;
+    const coasterDx = Math.cos(coasterShiftAngle) * coasterShift;
+    const coasterDz = Math.sin(coasterShiftAngle) * coasterShift;
+
+    const attempts: Array<{ inset: number; offset: number; margin: number }> = [
+      { inset: jitterInset1, offset: jitterOffset1, margin: preferredMargin },
+      { inset: jitterInset2, offset: jitterOffset2, margin: preferredMargin },
+    ];
+    for (const inset of fallbackInsets) {
+      for (const offset of fallbackOffsets) {
+        attempts.push({ inset, offset, margin: inset >= 0.88 ? preferredMargin : GLASS_RIM_MARGIN });
+      }
+    }
+
     let best: GlassPlacement | null = null;
     let bestScore = -Infinity;
-    let found = false;
 
-    for (const inset of insets) {
-      for (const offset of tangentOffsets) {
-        const tCand = wrap(seat.t + offset / perim);
-        const w = seatWorld(table, tCand);
-        const clamped = clampInsideRim(table, w.x - w.nx * inset, w.z - w.nz * inset, GLASS_RIM_MARGIN);
-        let minSeat = Infinity;
-        for (const m of markers) {
-          const d = Math.hypot(clamped.x - m.x, clamped.z - m.z);
-          if (d < minSeat) minSeat = d;
-        }
-        let minGlass = Infinity;
-        for (const g of placed) {
-          const d = Math.hypot(clamped.x - g.x, clamped.z - g.z);
-          if (d < minGlass) minGlass = d;
-        }
-        const cand: GlassPlacement = {
-          seatId: seat.id,
-          x: clamped.x,
-          z: clamped.z,
-          nx: w.nx,
-          nz: w.nz,
-          angle: Math.atan2(w.nx, w.nz),
-        };
-        if (minSeat >= GLASS_SEAT_GAP && minGlass >= GLASS_MIN_GAP) {
-          best = cand;
-          found = true;
-          break;
-        }
-        const score = Math.min(minSeat / GLASS_SEAT_GAP, minGlass / GLASS_MIN_GAP);
-        if (score > bestScore) {
-          bestScore = score;
-          best = cand;
-        }
+    for (const att of attempts) {
+      const tCand = wrap(seat.t + att.offset / perim);
+      const w = seatWorld(table, tCand);
+      const clamped = clampInsideRim(table, w.x - w.nx * att.inset, w.z - w.nz * att.inset, att.margin);
+      let minSeat = Infinity;
+      for (const m of markers) {
+        const d = Math.hypot(clamped.x - m.x, clamped.z - m.z);
+        if (d < minSeat) minSeat = d;
       }
-      if (found) break;
+      let minGlass = Infinity;
+      for (const g of placed) {
+        const d = Math.hypot(clamped.x - g.x, clamped.z - g.z);
+        if (d < minGlass) minGlass = d;
+      }
+      const straddlesMat = matR > 0 && Math.abs(Math.hypot(clamped.x, clamped.z) - matR) < COASTER_MAT_CLEARANCE;
+      const baseAngle = Math.atan2(w.nx, w.nz);
+      const cand: GlassPlacement = {
+        seatId: seat.id,
+        x: clamped.x,
+        z: clamped.z,
+        nx: w.nx,
+        nz: w.nz,
+        angle: baseAngle,
+        surfaceY: tableSurfaceY(table, clamped.x, clamped.z),
+        coasterYaw: baseAngle + coasterYawJitter,
+        coasterDx,
+        coasterDz,
+      };
+      if (minSeat >= GLASS_SEAT_GAP && minGlass >= GLASS_MIN_GAP && !straddlesMat) {
+        best = cand;
+        break;
+      }
+      const score = Math.min(minSeat / GLASS_SEAT_GAP, minGlass / GLASS_MIN_GAP) - (straddlesMat ? 0.35 : 0);
+      if (score > bestScore) {
+        bestScore = score;
+        best = cand;
+      }
     }
 
     if (best) placed.push(best);

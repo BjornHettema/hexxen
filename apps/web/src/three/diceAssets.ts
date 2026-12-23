@@ -13,7 +13,7 @@ export const STYLE: Record<DiceStyle, { body: string; pip: string; radius: numbe
 };
 
 export const FACES: { axis: THREE.Vector3; value: DieFace; pos: [number, number, number]; rot: [number, number, number] }[] = (() => {
-  const h = DIE_SIZE / 2 + 0.0015;
+  const h = DIE_SIZE / 2 + 0.0025;
   const P = Math.PI;
   return [
     { axis: new THREE.Vector3(0, 1, 0), value: 1, pos: [0, h, 0], rot: [-P / 2, 0, 0] },
@@ -49,16 +49,17 @@ export function readTop(q: { x: number; y: number; z: number; w: number }): { va
   return { value: best.value, flatness: bestY };
 }
 
-const faceCache = new Map<string, THREE.CanvasTexture>();
+const faceCache = new Map<string, THREE.DataTexture>();
 
-export function faceTexture(value: DieFace, style: DiceStyle, pips: PipStyle): THREE.CanvasTexture {
+export function faceTexture(value: DieFace, style: DiceStyle, pips: PipStyle): THREE.DataTexture {
   const key = `${value}-${style}-${pips}`;
   const hit = faceCache.get(key);
   if (hit) return hit;
   const S = 256;
   const c = document.createElement('canvas');
   c.width = c.height = S;
-  const g = c.getContext('2d')!;
+  const g = c.getContext('2d', { willReadFrequently: true })!;
+  g.clearRect(0, 0, S, S);
   const color = STYLE[style].pip;
   if (pips === 'pips') {
     for (const [x, y] of PIP_LAYOUT[value]) {
@@ -84,32 +85,39 @@ export function faceTexture(value: DieFace, style: DiceStyle, pips: PipStyle): T
     g.fillText(String(value), S / 2, S / 2 + S * 0.03);
     if (value === 6) g.fillRect(S * 0.36, S * 0.8, S * 0.28, S * 0.035);
   }
-  const tex = new THREE.CanvasTexture(c);
+  const pixels = new Uint8Array(g.getImageData(0, 0, S, S).data.buffer);
+  c.width = c.height = 0;
+  const tex = new THREE.DataTexture(pixels, S, S, THREE.RGBAFormat);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.flipY = true;
+  tex.generateMipmaps = true;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
   tex.anisotropy = 4;
+  tex.needsUpdate = true;
   faceCache.set(key, tex);
   return tex;
 }
 
-let stoneTex: THREE.CanvasTexture | null = null;
-function stoneTexture(): THREE.CanvasTexture {
+let stoneTex: THREE.DataTexture | null = null;
+function stoneTexture(): THREE.DataTexture {
   if (stoneTex) return stoneTex;
   const S = 256;
-  const c = document.createElement('canvas');
-  c.width = c.height = S;
-  const g = c.getContext('2d')!;
-  const img = g.createImageData(S, S);
+  const data = new Uint8Array(S * S * 4);
   for (let i = 0; i < S * S; i++) {
     const n = 175 + Math.random() * 35 + (Math.random() < 0.02 ? -45 : 0);
-    img.data[i * 4] = n;
-    img.data[i * 4 + 1] = n * 0.97;
-    img.data[i * 4 + 2] = n * 0.9;
-    img.data[i * 4 + 3] = 255;
+    data[i * 4] = n;
+    data[i * 4 + 1] = n * 0.97;
+    data[i * 4 + 2] = n * 0.9;
+    data[i * 4 + 3] = 255;
   }
-  g.putImageData(img, 0, 0);
-  stoneTex = new THREE.CanvasTexture(c);
+  stoneTex = new THREE.DataTexture(data, S, S, THREE.RGBAFormat);
   stoneTex.colorSpace = THREE.SRGBColorSpace;
   stoneTex.wrapS = stoneTex.wrapT = THREE.RepeatWrapping;
+  stoneTex.generateMipmaps = true;
+  stoneTex.minFilter = THREE.LinearMipmapLinearFilter;
+  stoneTex.magFilter = THREE.LinearFilter;
+  stoneTex.needsUpdate = true;
   return stoneTex;
 }
 
@@ -155,6 +163,7 @@ export function decalMaterial(value: DieFace, style: DiceStyle, pips: PipStyle):
     roughness: style === 'casino' ? 0.2 : 0.6,
     polygonOffset: true,
     polygonOffsetFactor: -2,
+    polygonOffsetUnits: -4,
     depthWrite: false,
   });
   decalCache.set(key, m);
