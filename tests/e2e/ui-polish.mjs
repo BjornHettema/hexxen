@@ -235,12 +235,12 @@ async function testAndroidBackAndLocalGameMenu(page, baseUrl) {
     page,
     page.getByRole('dialog', { name: 'Spel verlaten?' }).locator('.sheet-drawer'),
   );
-  assert(await exitSheet.getByRole('button', { name: 'Opslaan & stoppen' }).isVisible(), 'Expected Save & quit option in LocalExitSheet');
-  assert(await exitSheet.getByRole('button', { name: 'Beëindigen & stoppen' }).isVisible(), 'Expected End & quit option in LocalExitSheet');
+  assert(await exitSheet.getByRole('button', { name: 'Later verder' }).isVisible(), 'Expected Continue later option in LocalExitSheet');
+  assert(await exitSheet.getByRole('button', { name: 'Spel beëindigen' }).isVisible(), 'Expected End game option in LocalExitSheet');
   assert((await exitSheet.getByRole('button', { name: 'Annuleren' }).count()) === 0, 'Expected no Cancel button in LocalExitSheet');
-  await exitSheet.getByRole('button', { name: 'Opslaan & stoppen' }).click();
+  await exitSheet.getByRole('button', { name: 'Later verder' }).click();
   const saveConfirm = await waitForSheetSettled(page, 'dialog.sheet-dialog.confirm-sheet[open] .sheet-drawer');
-  await saveConfirm.getByRole('button', { name: 'Opslaan & stoppen' }).click();
+  await saveConfirm.getByRole('button', { name: 'Later verder' }).click();
   await exitSheet.waitFor({ state: 'detached', timeout: 5000 });
   await page.getByRole('button', { name: 'Spelen', exact: true }).waitFor({ state: 'visible', timeout: 5000 });
 
@@ -492,13 +492,32 @@ async function testWhatsNewSheet(browser, baseUrl) {
     await page.waitForTimeout(200);
     assert((await page.getByRole('dialog', { name: 'Wat is er nieuw' }).count()) === 0, 'Fresh install must not auto-open WhatsNewSheet');
 
+    await page.setViewportSize({ width: 361, height: 720 });
     await page.getByRole('button', { name: 'Instellingen' }).click();
     await page.getByRole('button', { name: 'Wat is er nieuw' }).click();
     const manualDrawer = await waitForSheetSettled(page, 'dialog.sheet-dialog[open] .sheet-drawer');
     const manualText = (await manualDrawer.textContent()) ?? '';
     assert(manualText.includes('Versie 0.8'), `Expected Versie 0.8 in WhatsNewSheet, got ${manualText}`);
+    const nlCheckBox = await manualDrawer.locator('.whats-new-optout input[type="checkbox"]').boundingBox();
+    const nlSpanBox = await manualDrawer.locator('.whats-new-optout span').boundingBox();
+    assert(nlCheckBox && nlSpanBox, 'Expected NL WhatsNew opt-out checkbox and label boxes');
+    assert(nlSpanBox.x > nlCheckBox.x, `Expected NL checkbox label to the right of checkbox, got x=${nlSpanBox.x} vs ${nlCheckBox.x}`);
+    assert(nlSpanBox.height <= 26, `Expected single-line NL checkbox label at 361px, got height=${nlSpanBox.height}`);
     await manualDrawer.getByRole('button', { name: 'Begrepen' }).click();
     await manualDrawer.waitFor({ state: 'detached', timeout: 5000 });
+
+    await page.getByRole('button', { name: 'English' }).click();
+    await page.getByRole('button', { name: "What's new" }).click();
+    const enManualDrawer = await waitForSheetSettled(page, 'dialog.sheet-dialog[open] .sheet-drawer');
+    const enCheckBox = await enManualDrawer.locator('.whats-new-optout input[type="checkbox"]').boundingBox();
+    const enSpanBox = await enManualDrawer.locator('.whats-new-optout span').boundingBox();
+    assert(enCheckBox && enSpanBox, 'Expected EN WhatsNew opt-out checkbox and label boxes');
+    assert(enSpanBox.x > enCheckBox.x, `Expected EN checkbox label to the right of checkbox, got x=${enSpanBox.x} vs ${enCheckBox.x}`);
+    assert(enSpanBox.height <= 26, `Expected single-line EN checkbox label at 361px, got height=${enSpanBox.height}`);
+    await enManualDrawer.getByRole('button', { name: 'Got it' }).click();
+    await enManualDrawer.waitFor({ state: 'detached', timeout: 5000 });
+    await page.getByRole('button', { name: 'Nederlands' }).click();
+    await page.setViewportSize({ width: 390, height: 844 });
 
     await seedSettings(page, { seenWhatsNewVersion: '0.7', hideWhatsNew: false });
     await page.goto(`${baseUrl}/?room=ZZZZ`);

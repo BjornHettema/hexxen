@@ -616,7 +616,7 @@ export function GameScreen({ src }: { src: GameSource }) {
   const fallbackLook = { diceStyle: 'standard' as const, pipStyle: 'pips' as const, name: '', color: PLAYER_COLORS[10]! };
   const look = viewer ?? fallbackLook;
   const diceLook = watchView ? (players[streamOwner && streamOwner === current ? current! : watchView.seatId] ?? look) : look;
-  const coward = !!turn && turn.lastScore !== 21 && (turn.countedThrows === 0 || (turn.countedThrows === 1 && turn.lastScore !== 32));
+  const coward = !!turn && turn.validThrows === 1 && turn.lastScore !== 21;
   const round = state.round;
   const myScore = values ? scoreOf(values[0], values[1]) : null;
   const lastToGo = !!round && round.results.length > 0 && round.results.length + round.skipped.length === round.order.length - 1;

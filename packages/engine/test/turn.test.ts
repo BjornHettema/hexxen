@@ -112,27 +112,33 @@ describe('T5: stopping', () => {
     expect(turnEnd(events, 'A')?.coward).toBe(false);
   });
 
-  it('1st throw 32 and stopping: cowardice', () => {
+  it('D2: 1st throw 32 and stopping: cowardice', () => {
     const { events } = replay([...AB, t(3, 2), stop]);
     expect(turnEnd(events, 'A')).toMatchObject({ score: 32, coward: true });
+    expect(drinks(events, 'coward')).toMatchObject([{ playerIds: ['A'], sips: 1 }]);
   });
 
-  it('D2: double 32 and stopping at 0/3 throws: cowardice', () => {
+  it('T5: double 32 and stopping after 2 valid rolls: free', () => {
     const { events } = replay([...AB, t(3, 2), t(3, 2), stop]);
-    expect(turnEnd(events, 'A')).toMatchObject({ score: 32, coward: true });
-    expect(drinks(events, 'coward')).toMatchObject([{ playerIds: ['A'], sips: 1 }]);
+    expect(turnEnd(events, 'A')).toMatchObject({ score: 32, coward: false });
+    expect(drinks(events, 'coward')).toHaveLength(0);
   });
 
-  it('D2: 32 then 54 and stopping at 1/3 throws: cowardice', () => {
+  it('T5: 32 then 54 and stopping after 2 valid rolls: free', () => {
     const { events } = replay([...AB, t(3, 2), t(5, 4), stop]);
-    expect(turnEnd(events, 'A')).toMatchObject({ score: 54, coward: true });
-    expect(drinks(events, 'coward')).toMatchObject([{ playerIds: ['A'], sips: 1 }]);
+    expect(turnEnd(events, 'A')).toMatchObject({ score: 54, coward: false });
+    expect(drinks(events, 'coward')).toHaveLength(0);
   });
 
   it('T5: 32 then 21 and stopping: no penalty', () => {
     const { events } = replay([...AB, t(3, 2), t(2, 1), stop]);
     expect(turnEnd(events, 'A')).toMatchObject({ score: 21, coward: false });
     expect(drinks(events, 'coward')).toHaveLength(0);
+  });
+
+  it('D2: invalid + 32 and stopping after 1 valid throw: cowardice', () => {
+    const { events } = replay([...AB, invalid, t(3, 2), stop]);
+    expect(turnEnd(events, 'A')?.coward).toBe(true);
   });
 
   it('invalid + 1 valid throw and stopping: cowardice', () => {

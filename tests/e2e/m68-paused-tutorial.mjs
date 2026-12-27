@@ -31,10 +31,10 @@ async function startAndPauseLocalGame(page, existing) {
   const exit = page.getByRole('dialog', { name: 'Spel verlaten?' });
   await exit.waitFor({ state: 'visible', timeout: 5000 });
   assert((await exit.getByRole('button', { name: 'Annuleren' }).count()) === 0, 'Expected no Cancel button in LocalExitSheet');
-  await exit.getByRole('button', { name: 'Opslaan & stoppen' }).click();
+  await exit.getByRole('button', { name: 'Later verder' }).click();
   const confirmSave = page.locator('dialog.sheet-dialog.confirm-sheet[open]');
   await confirmSave.waitFor({ state: 'visible', timeout: 5000 });
-  await confirmSave.getByRole('button', { name: 'Opslaan & stoppen' }).click();
+  await confirmSave.getByRole('button', { name: 'Later verder' }).click();
   await exit.waitFor({ state: 'detached', timeout: 5000 });
 }
 
@@ -73,10 +73,10 @@ async function runM68PausedAndTutorial(baseUrl) {
     await menu2.getByRole('button', { name: 'Stoppen met spel' }).click();
     const exit2 = page.getByRole('dialog', { name: 'Spel verlaten?' });
     await exit2.waitFor({ state: 'visible', timeout: 5000 });
-    await exit2.getByRole('button', { name: 'Beëindigen & stoppen' }).click();
+    await exit2.getByRole('button', { name: 'Spel beëindigen' }).click();
     const confirmEnd = page.locator('dialog.sheet-dialog.confirm-sheet[open]');
     await confirmEnd.waitFor({ state: 'visible', timeout: 5000 });
-    await confirmEnd.getByRole('button', { name: 'Beëindigen & stoppen' }).click();
+    await confirmEnd.getByRole('button', { name: 'Spel beëindigen' }).click();
     await confirmEnd.waitFor({ state: 'detached', timeout: 5000 });
 
     assert((await page.getByRole('button', { name: 'Uitleg', exact: true }).count()) === 0, 'Expected no Tutorial button on Home');

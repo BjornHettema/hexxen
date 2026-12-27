@@ -31,12 +31,11 @@ export function WhatsNewSheet({ open, onClose }: { open: boolean; onClose: () =>
             <li key={key}>{t(key)}</li>
           ))}
         </ul>
-        <label className="row" style={{ gap: 10, alignItems: 'center', minHeight: 48, cursor: 'pointer' }}>
+        <label className="whats-new-optout">
           <input
             type="checkbox"
             checked={dontShowAgain}
             onChange={(e) => setDontShowAgain(e.target.checked)}
-            style={{ width: 20, height: 20, accentColor: 'var(--enamel-amber)' }}
           />
           <span className="small">{t('whatsNew.dontShowAgain')}</span>
         </label>

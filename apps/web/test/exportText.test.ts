@@ -125,12 +125,12 @@ describe('formatOverallExport', () => {
       if (lang === 'nl') {
         expect(lines[0]).toContain('Speler');
         expect(lines[0]).toContain('Spl');
-        expect(out).toContain('Meeste slokken op 1 avond');
+        expect(out).toContain('Meeste slokken in 1 spel');
         expect(out).toContain('Spl=Spellen');
       } else {
         expect(lines[0]).toContain('Player');
         expect(lines[0]).toContain('Gms');
-        expect(out).toContain('Most sips in one evening');
+        expect(out).toContain('Most sips in one game');
         expect(out).toContain('Gms=Games');
       }
     }

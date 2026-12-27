@@ -43,11 +43,10 @@ describe('feedFor', () => {
     expect(other.toasts.map((t) => t.kind)).toEqual(['drink', 'drink']);
   });
 
-  it('D2: coward after leading 32 shows popup on thrower phone and toast on watcher phone', () => {
+  it('D2: coward after first-throw 32 stop shows popup on thrower phone and toast on watcher phone', () => {
     const events: GameEvent[] = [
       { type: 'thrown', round: 1, playerId: 'a', dice: [3, 2], score: 32, counted: false, heldValue: null, throwNumber: 1 },
       { type: 'freeThrow', round: 1, playerId: 'a' },
-      { type: 'thrown', round: 1, playerId: 'a', dice: [5, 4], score: 54, counted: true, heldValue: null, throwNumber: 1 },
       drink('coward', ['a'], 'a'),
     ];
     const thrower = feedFor(events, { ...base, online: true, controls: (id) => id === 'a' });

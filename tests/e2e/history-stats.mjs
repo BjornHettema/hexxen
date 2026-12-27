@@ -195,9 +195,10 @@ async function runHistoryStats(baseUrl) {
     await page.getByRole('button', { name: 'Speelgeschiedenis' }).click();
     await page.locator('h1', { hasText: 'Speelgeschiedenis' }).waitFor({ state: 'visible', timeout: 5000 });
 
+    await page.getByRole('tab', { name: 'Spellen' }).waitFor({ state: 'visible', timeout: 5000 });
     const gameItems = page.locator('.history-list .history-item');
     assert((await gameItems.count()) === 2, `Expected 2 history entries, got ${await gameItems.count()}`);
-    await assertTouchTargets(page, 'Evenings tab');
+    await assertTouchTargets(page, 'Games tab');
 
     await gameItems.first().click();
     await page.locator('.location-btn').waitFor({ state: 'visible', timeout: 5000 });

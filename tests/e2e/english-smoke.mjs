@@ -65,6 +65,23 @@ async function runEnglishSmoke(baseUrl) {
       assert(/I'm (Alice|Bob), let's roll!/.test(passText), `Expected English pass button, got "${passText}"`);
       await passBtn.click();
 
+      if (turn === 0) {
+        await page.getByRole('button', { name: 'Menu' }).click();
+        const menuDialog = page.getByRole('dialog', { name: 'Menu' });
+        await menuDialog.waitFor({ state: 'visible', timeout: 5000 });
+        await menuDialog.getByRole('button', { name: 'Quit game' }).click();
+        const exitDialog = page.getByRole('dialog', { name: 'Leave game?' });
+        await exitDialog.waitFor({ state: 'visible', timeout: 5000 });
+        assert(await exitDialog.getByRole('button', { name: 'Continue later' }).isVisible(), 'Expected Continue later button');
+        assert(await exitDialog.getByRole('button', { name: 'End game' }).isVisible(), 'Expected End game button');
+        await exitDialog.getByRole('button', { name: 'Close' }).click();
+        await exitDialog.waitFor({ state: 'detached', timeout: 5000 });
+        if (await menuDialog.isVisible().catch(() => false)) {
+          await menuDialog.getByRole('button', { name: 'Close' }).click();
+          await menuDialog.waitFor({ state: 'detached', timeout: 5000 });
+        }
+      }
+
       const throwBtn = page.locator('.hud-bottom button', { hasText: /^\s*Throw\s*$/ });
       await throwBtn.waitFor({ state: 'visible', timeout: 5000 });
       await throwBtn.click();
