@@ -187,22 +187,27 @@ Split `apps/web/src/game/GameScreen.tsx` (~1,010 LOC) into focused, testable hoo
 
 ---
 
-## 9. Decision Card for Bjorn (6 Short Questions)
+## 9. Locked V1 Decisions (Confirmed 27 Dec 2026)
 
-Reply with short numbers (e.g., `1A 2A 3A 4A 5 hexxen.nl 6 yes`) to unlock V1-A through V1-E:
-
-1. **Q1 — Unified Lobby (`FB-26-2`):** Always start in a local-first Table Lobby (works offline, promotes to a live QR room anytime mid-game, replaces `One phone / Multiple phones`)?
-   - **A (Recommended):** Yes, local-first lobby + mid-game QR promote + `claimSeat`.
-   - **B:** Keep `One phone / Multiple phones` choice screen and only add mid-game promote button inside local games.
-2. **Q2 — Witch 3× Doubles Badge (`FB-26-1` & `FB-26-3`):** How should `witch-triple-double` count doubles?
-   - **A (Recommended):** Thrown **by** the Witch herself (3+ doubles rolled while holding the Witch title in 1 game) — matches your exact wording *"If the witch throws 3 doubles"*.
-   - **B:** **Suffered** by the Witch (3+ Witch-double sips drunk from any player's rolls in 1 game).
-   - Also confirm whether to include the 2 bonus badges (`hat-trick-21`, `iron-witch`) alongside `unlucky-11`, `lucky-triple-32`, `witch-triple-double`, and `centurion-100`.
-3. **Q3 — M4 Real-Dice Tracker:** Confirm V1 launches as **single-phone scorekeeper + extended throw-by-throw input** (no multi-phone tracker or quick mode yet)?
-   - **A (Recommended):** Yes, single-phone extended first.
-   - **B:** Different scope (specify).
-4. **Q4 — `T7` Crooked Die Wording (`P2-01`):** Which text is official in `apps/web/src/content/rules.ts`?
-   - **A (Recommended):** Update `rules.ts` to match the engine (**0 sips, free rethrow of only the crooked die**, keeping `docs/rules-source-nl.md` untouched unless approved).
-   - **B:** Keep 1 sip in `rules.ts` and change the engine.
-5. **Q5 — Custom Domain:** Which domain should we plan for before public launch / `M7` Play Store TWA (e.g. `hexxen.nl`, `hexxen.app`, or stay on `.workers.dev` for friends-only V1)?
-6. **Q6 — Honor 400 Field Check After Landing:** Try the new **Settings -> Preview sounds** (8 cues), **Vibration Test** (3-state diagnostic), and **Keep screen awake** toggle on your Honor 400, and confirm whether `FEEDBACK_ADMIN_KEY` is ready to be set via `wrangler secret put FEEDBACK_ADMIN_KEY`.
+1. **V1 Build Order:**
+   1. **Profile Badge System** (Tarnished Brass & Enamel SVG medallions, 5 badges below).
+   2. **Unified Always-Lobby & Mid-Game QR Join (`FB-26-2`)** — local-first lobby, atomic `POST /api/rooms/promote` with DO SQLite persistence, `{ t: 'claimSeat', playerId }`.
+   3. **Crooked-Die `0`-sip wording fix (`P2-01`)** + **Smart 3D Battery-Saver Mode** (`frameloop="demand"` + `invalidate()`).
+   4. **Round 50 / Round 100 Tavern Milestones** + **Visual Carved-Oak WhatsApp PNG Recap Card** (client-side Canvas + `navigator.share({ files })` with download fallback).
+2. **Profile Badge System Spec:**
+   - **5 Badges:** `unlucky-11` (*Unlucky / Pechvogel*: end turn with `11`, excluding throw-1 coward stops), `lucky-32` (*Lucky / Geluksvogel*: three `32`s in one turn), `witch-cauldron` (*Witch's Cauldron / Heksenketel*: `3` doubles `22–66` thrown by the Witch themselves in one game), `centurion-100` (*Centurion / 100 Slokken*: `100` sips in one game), `iron-witch` (*Iron Witch / IJzeren Heks*: stay Witch for `10` consecutive rounds in one game).
+   - **Surfaces:** Profile Trophy Case (tap player), Online Lobby (`ProfileSpec.badges`), and Game History detail (badges earned in that game). Not shown on Scoreboard or 3D coasters.
+   - **Progression:** One-time unlock with first-earned date; locked silhouettes show unlock requirements.
+   - **Live feedback:** Non-blocking brass top banner + metallic chime.
+   - **Persistence:** Permanent on local profile + synced with `HEX-XXXX` Cloudflare KV player record + retroactive scan of existing History bridged across local `Profile.id` and online KV `playerId`.
+3. **Explicitly Deferred:**
+   - **M4 Real-Dice Tracker** is skipped for now.
+   - Stay on `hexxen.bjornhettema.workers.dev` while testing with friends.
+4. **M7 Play Store Strategy Update:**
+   - Replace Bubblewrap/TWA with **Capacitor** (`@capacitor/core` + `@capacitor/android`) wrapping `apps/web/dist` with native haptics/share plugins, due to 2026 Google Play policy rejections of TWA wrappers during closed-test production reviews.
+5. **Agent Skills Setup:**
+   - Refresh all 5 existing `.agents/skills/hexxen-*` skills to match the current codebase.
+   - Add `.agents/skills/hexxen-badges-identity/SKILL.md`.
+   - Install `threejs-aaa-vfx-builder`, `threejs-debug-profiler`, and `threejs-qa-release` from `majidmanzarpour/threejs-game-skills`.
+6. **Follow-up Ops Note:**
+   - Bjorn still needs to run `npx wrangler secret put FEEDBACK_ADMIN_KEY` once ready to unlock the in-app Feedback Inbox in production.

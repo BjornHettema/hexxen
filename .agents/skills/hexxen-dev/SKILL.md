@@ -1,6 +1,6 @@
 ---
 name: hexxen-dev
-description: Builds, verifies, tests end-to-end, and deploys Hexxen to Cloudflare Workers with strict code hygiene.
+description: Builds, lints, verifies, tests end-to-end, and deploys Hexxen to Cloudflare Workers with strict code hygiene.
 ---
 
 # Hexxen Development, Verification & Deployment
@@ -9,30 +9,31 @@ description: Builds, verifies, tests end-to-end, and deploys Hexxen to Cloudflar
 
 Run from the repository root (`npm >= 22`, npm workspaces `@hexxen/engine`, `@hexxen/room`, `@hexxen/web`, `@hexxen/worker`):
 
+- `npm run lint` — runs `scripts/check-conventions.mjs` (enforces zero comments/JSDoc, NL/EN i18n parity, `@hexxen/engine` purity, and Dutch leak detection).
 - `npm run typecheck` — runs `tsc --noEmit` across all workspaces (`noUnusedLocals`, `noUnusedParameters` in `tsconfig.base.json`).
-- `npm test` — runs Vitest (`vitest run`) across `packages/engine`, `packages/room`, and `apps/web`.
+- `npm test` — runs Vitest (`vitest run`) across `packages/engine`, `packages/room`, `apps/web`, and `apps/worker`.
 - `npm run build` — runs `npm run build -w @hexxen/web` (`tsc --noEmit && vite build`), producing `apps/web/dist` (static assets + PWA service worker).
+- `npx wrangler deploy --dry-run` — validates the Cloudflare Worker bundle without deploying.
 - `npm run dev` — starts the Vite dev server for `@hexxen/web`.
-- `npx wrangler dev --port 8787` — serves `apps/web/dist` via the `ASSETS` binding alongside the `Room` Durable Object (`ROOMS` binding).
-- `npm run test:e2e` — builds `@hexxen/web` and runs the persistent Playwright suite in `tests/e2e/` against `wrangler dev --port 8787`.
+- `npx wrangler dev --port 8787` — serves `apps/web/dist` via the `ASSETS` binding alongside the `Room` Durable Object (`ROOMS` binding) and `PLAYERS` KV binding.
+- `npm run test:e2e` — builds `@hexxen/web` and runs all Playwright suites in `tests/e2e/` against `wrangler dev --port 8787`.
 
 ## End-to-End Suite (`tests/e2e/`)
 
-Playwright checks run headless Chromium in a mobile bar viewport (`390x844`, `nl-NL`) against local `wrangler dev --port 8787`:
+Playwright checks run headless Chromium in mobile viewports (`390x844` / `361x720`, `nl-NL`) against local `wrangler dev --port 8787`, orchestrated by `tests/e2e/run.mjs` (currently 11 suites including `single-phone.mjs`, `rigged-popups.mjs`, `multi-phone.mjs`, `history-stats.mjs`, `ui-polish.mjs`, etc.).
 
-- `tests/e2e/single-phone.mjs` — verifies a full local single-phone round with 3D enabled (`Hoog`) and multi-round play + history persistence in `3D uit` (`off`) mode.
-- `tests/e2e/rigged-popups.mjs` — runs deterministic dice sequences in `3D off` mode by stubbing `crypto.getRandomValues` (for 1-element `Uint32Array` calls in `apps/web/src/lib/random.ts`), asserting popups/toasts for `11` Witch, `21`, `31`, `32` free throw, `44` double, coward + lowest, and Witch double at round end.
-- `tests/e2e/multi-phone.mjs` — connects two isolated browser contexts (host + guest, and joiner) against `wrangler dev`, testing lobby join, turn sync, `11` dismiss relay before the 10s wait timeout, guest turn watch state, and host undo sync.
-- Run individual scripts standalone against a running `wrangler dev --port 8787` (or via `node tests/e2e/run.mjs`) after `npm run build`.
+Run individual scripts standalone against a running `wrangler dev --port 8787` (or via `node tests/e2e/run.mjs`) after `npm run build`.
 
 ## Pre-Push Checklist
 
-1. **Zero comments & zero JSDoc**: Verify no `//`, `/* ... */`, or `/** ... */` comments exist in any modified or added source, test, or `.mjs` file.
-2. **Docs updated**: Update `docs/roadmap.md` (tick completed items with today's date) and `handoff.md` (summarize changes and verification results) before pushing.
-3. **All 4 checks green**:
+1. **Zero comments & zero JSDoc**: Verify no `//`, `/* ... */`, or `/** ... */` comments exist in any source, test, or `.mjs` file under `apps/`, `packages/`, `tests/`, or `scripts/`.
+2. **Docs updated**: Update `docs/roadmap.md` and `handoff.md` before pushing.
+3. **All checks green**:
+   - `npm run lint` -> `[lint] All convention checks passed.`
    - `npm run typecheck` -> exit 0
    - `npm test` -> exit 0
    - `npm run build` -> exit 0
+   - `npx wrangler deploy --dry-run` -> exit 0 (when Worker or room code changes)
    - `npm run test:e2e` -> exit 0 (required for UI, engine, or multiplayer changes)
 4. **Clean git history**: Make small, focused commits with English messages and push directly to `origin main`.
 
@@ -41,5 +42,6 @@ Playwright checks run headless Chromium in a mobile bar viewport (`390x844`, `nl
 `wrangler.jsonc` defines Worker `hexxen` (`apps/worker/src/index.ts`) with:
 - Static assets from `./apps/web/dist` (`ASSETS` binding, `not_found_handling: "single-page-application"`, `run_worker_first: ["/api/*"]`).
 - SQLite Durable Object namespace `ROOMS` (`class_name: "Room"`, migration `v1` `new_sqlite_classes: ["Room"]`).
+- KV namespace `PLAYERS` (`hexxen-players`) for `player:*`, `code:HEX-*`, and `feedback:*` entries.
 
-Every push to `main` triggers Cloudflare Workers Builds auto-deploy to `https://hexxen.bjornhettema.workers.dev`. After pushing, verify the deployment build log and live URL (`Workers & Pages -> hexxen -> Deployments`).
+Every push to `main` triggers Cloudflare Workers Builds auto-deploy to `https://hexxen.bjornhettema.workers.dev`. Note: for future Google Play distribution (`M7`), plan **Capacitor** rather than Bubblewrap/TWA due to 2026 Play Store wrapper rejections.

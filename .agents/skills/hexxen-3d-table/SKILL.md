@@ -1,6 +1,6 @@
 ---
 name: hexxen-3d-table
-description: Guides changes to Hexxen's 3D dice physics state machine, settle/clip recovery, throw assist, trajectory streaming, procedural textures, and quality tiers.
+description: Guides changes to Hexxen's 3D dice physics state machine, settle/clip recovery, throw assist, 19.2 Hz Hermite trajectory streaming, procedural textures, and quality tiers.
 ---
 
 # Hexxen 3D Table, Dice Physics & Performance
@@ -31,11 +31,13 @@ During `roll.current`, `useFrame` checks thresholds every frame (`dt` clamped to
 ## Performance & Offline PWA Rules
 
 - **Single Rapier velocity read**: Read `b.linvel()` and `b.angvel()` at most once per die per frame inside `roll.current` to avoid extra WASM boundary crossings.
-- **Procedural textures only**: Generate all textures via HTML5 Canvas (`faceTexture`, `stoneTexture` in `apps/web/src/three/diceAssets.ts`; `woodTexture`, `labelTexture` in `apps/web/src/three/TableMesh.tsx`). Never fetch external images or skyboxes so offline PWA play works reliably.
+- **Procedural textures only**: Generate all textures via HTML5 Canvas (`DataTexture` / canvas textures in `apps/web/src/three/diceAssets.ts`; `woodTexture`, `labelTexture` in `apps/web/src/three/TableMesh.tsx`). Never fetch external images or skyboxes so offline PWA play works reliably.
 - **Quality tiers (`Quality = 'high' | 'low' | 'off'`)**: Preserve behavior across `Scene.tsx`, `DiceRig.tsx`, `TableMesh.tsx`, and `GameScreen.tsx` (`high` enables shadows, `dpr={[1, 2]}`, antialias, physical casino transmission, and 4-segment rounded dice; `low` drops shadows, uses `dpr={1}`, standard casino material, 2-segment boxes; `off` skips mounting `<Scene />`).
+- **On-demand rendering direction**: Planned V1 battery-saver upgrade uses R3F `frameloop="demand"` + `invalidate()` whenever dice are settled/idle to reduce GPU drain on long bar nights.
+- **Icons**: Use `apps/web/src/components/BrassIcons.tsx` (and `BadgeIcons.tsx` for medallions).
 
-## M3 Step 2 Live Throw Trajectory Streaming
+## Live Throw Trajectory Streaming (`apps/web/src/three/throwStream.ts`)
 
-- **Thrower**: Sample compact quantized poses (position + quaternion per die at ~30 Hz) during `rolling` and relay them as ephemeral `RoomCore` messages (`result.relay`, never stored in DO SQLite).
-- **Watchers**: Replay incoming trajectory frames smoothly inside `watchFrame` in `DiceRig.tsx` from the watcher's own seat camera.
-- **Authoritative outcome**: `@hexxen/engine` `throw` / `invalidThrow` action results remain the single source of truth; the streamed path is purely cosmetic.
+- **Thrower**: Sample compact quantized poses (position + quaternion per die) at **`52 ms` (~19.2 Hz)** during `rolling` and relay them as ephemeral `RoomCore` messages (`result.relay`, rate-limited, never stored in DO SQLite).
+- **Watchers**: `StreamPlayer` replays incoming trajectory frames with **`PLAYOUT_DELAY_MS = 65`**, **`CATCHUP_BUFFER_MS = 160`**, and time-scaled cubic Hermite position interpolation clamped against tabletop dip-below-bounce artifacts.
+- **Authoritative outcome**: `@hexxen/engine` `throw` / `invalidThrow` / `cockedThrow` action results remain the single source of truth; the streamed path is purely cosmetic.

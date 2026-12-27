@@ -1,0 +1,45 @@
+---
+name: hexxen-badges-identity
+description: Guides Hexxen's deterministic Profile Badge System (B1..B5), Profile-to-History identity bridge, HEX-XXXX KV sync, ProfileSpec.badges lobby broadcast, and Tarnished Brass SVG medallions.
+---
+
+# Hexxen Profile Badges & Identity Bridge
+
+## Canonical 5 Badges (`packages/engine/src/badges.ts`)
+
+All badge evaluation is pure, deterministic, and derived strictly from `@hexxen/engine` `GameEvent[]` with zero randomness:
+- `B1` (`unlucky-11` — *Unlucky / Pechvogel*): `turnEnded` with `score === 11 && !coward` (excludes throw-1 coward stops).
+- `B2` (`lucky-32` — *Lucky / Geluksvogel*): 3+ `thrown` events with `score === 32` inside a single turn.
+- `B3` (`witch-cauldron` — *Witch's Cauldron / Heksenketel*): 3+ `drink` events in one game with `reason === 'witchDouble'`, `causedBy !== null`, and `playerIds.includes(causedBy)` (doubles `22–66` thrown by the Witch themselves).
+- `B4` (`centurion-100` — *Centurion / 100 Slokken*): cumulative sips `>= 100` for a player in one game.
+- `B5` (`iron-witch` — *Iron Witch / IJzeren Heks*): active Witch for 10 consecutive completed rounds (`roundEnded.round - appointedInRound + 1 >= 10`, preserving `appointedInRound` if the Witch rolls `11` again).
+
+**Anti-cheese:** A game only awards badges when at least `2` distinct players participate. Badges are one-time unlocks stamped with the earliest known `earnedAt` timestamp.
+
+## Profile-to-History Identity Bridge (`apps/web/src/store/badges.ts`)
+
+Local and online games save different `HistoryPlayer.profileId` values:
+- Local games (`game/source.ts`): `HistoryPlayer.profileId = Profile.id`.
+- Online games (`OnlineHome.tsx`, `InviteJoinSheet.tsx`): `HistoryPlayer.profileId = identity.playerId` (phone-wide Cloudflare KV UUID).
+
+Whenever scanning or reconciling badges for a local `Profile`, bridge all of:
+1. `profile:${Profile.id}`
+2. Linked online identity (`onlineProfileId === Profile.id` -> `profile:${identity.playerId}`)
+3. Saved `playerAliases` (following chains via `resolvePlayerKey`)
+4. Unambiguous `name:${normalizeName(Profile.name)}` (only when no other local profile shares the same normalized name)
+
+## Sync & Wire Protocol
+
+- **Worker KV (`apps/worker/src/index.ts`, `helpers.ts`)**: `PlayerRecord.badges?: Record<string, number>` persists first-earned timestamps under `player:${playerId}`. `POST /api/players/badges` requires matching `playerId` + normalized `HEX-XXXX` `recoveryCode`, sanitizes via `isBadgeId`, and merges keeping earliest timestamps.
+- **Client identity (`apps/web/src/lib/playerIdentity.ts`)**: `registerRemote` and `claimPlayerIdentity` preserve `badges`; `syncPlayerBadges` merges locally and syncs to KV when online.
+- **Online Lobby (`packages/room/src/protocol.ts`, `core.ts`)**: `ProfileSpec.badges?: BadgeId[]` carries unlocked badge IDs, sanitized and ordered by `BADGE_IDS` in `parseProfile`.
+
+## Visual Craft & Surfaces
+
+- **SVG Medallions (`apps/web/src/components/BadgeIcons.tsx`)**: Hand-crafted Tarnished Brass & Enamel SVG medallions with CSS `mask-image` patina weathering, locked dark-oak silhouettes, and optional `.shimmer` highlight (strictly disabled under `@media (prefers-reduced-motion: reduce)`).
+- **Approved UI Surfaces:**
+  1. Profile Trophy Case (`ProfileTrophySheet` opened from `Profiles.tsx`, showing `X / 5`, locked requirements, flavor text, and earned date).
+  2. Online Lobby player rows (`BadgeStrip` in `Lobby.tsx`).
+  3. Game History Detail (`entryBadges(entry)` oak section in `History.tsx`).
+  4. Live non-blocking top banner (`.toast.badge` in `Notifications.tsx` + `badgeChime()` via `eventFeed.ts`).
+- Do **not** render badges on the compact in-game Scoreboard or 3D coasters.
