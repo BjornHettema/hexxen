@@ -5,6 +5,7 @@ import { useData } from '../store/data.ts';
 import { useGame } from '../store/game.ts';
 import { sendTableLive, sendThrowFrame, subscribeTableLive, subscribeThrowFrames, useOnline } from '../store/online.ts';
 import { buildEntry, useHistory } from '../store/history.ts';
+import { reconcileBadgesFromHistory } from '../store/badges.ts';
 import type { TableConfig } from '../lib/types.ts';
 import { playerLooks, type PlayerLook } from './players.ts';
 import { playerPresence } from './presence.ts';
@@ -117,7 +118,10 @@ export function useLocalSource(): GameSource {
         record.actions,
         record.location,
       );
-      if (entry) useHistory.getState().add(entry);
+      if (entry) {
+        useHistory.getState().add(entry);
+        void reconcileBadgesFromHistory();
+      }
       clear();
       return entry?.id ?? null;
     },

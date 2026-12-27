@@ -712,3 +712,44 @@ describe('turn action sanitization and storage caps', () => {
   });
 });
 
+describe('profile badges', () => {
+  it('sanitizes, deduplicates, and orders badges in lobby snapshots and change detection', () => {
+    const parsed = parseProfile({
+      ...profile('Anna', '#d9a441'),
+      badges: ['iron-witch', 'unknown', 'unlucky-11', 'iron-witch', 42],
+    });
+    expect(parsed?.badges).toEqual(['unlucky-11', 'iron-witch']);
+
+    const core = new RoomCore(RoomCore.create('HXKB', 0), {
+      now: () => 1,
+      random: () => 0,
+      newId: () => 'g1',
+      newToken: () => 'tok-1',
+    });
+    const first = core.handle(null, {
+      t: 'hello',
+      clientId: HOST,
+      profile: { ...profile('Anna', '#d9a441'), badges: ['unlucky-11'] },
+    });
+    expect(core.snapshot([HOST]).players[0]?.badges).toEqual(['unlucky-11']);
+
+    const v0 = core.data.version;
+    const same = core.handle(null, {
+      t: 'hello',
+      clientId: HOST,
+      token: first.token,
+      profile: { ...profile('Anna', '#d9a441'), badges: ['unlucky-11'] },
+    });
+    expect(same.changed).toBe(false);
+    expect(core.data.version).toBe(v0);
+
+    const updated = core.handle(null, {
+      t: 'hello',
+      clientId: HOST,
+      token: first.token,
+      profile: { ...profile('Anna', '#d9a441'), badges: ['centurion-100', 'unlucky-11'] },
+    });
+    expect(updated.changed).toBe(true);
+    expect(core.snapshot([HOST]).players[0]?.badges).toEqual(['unlucky-11', 'centurion-100']);
+  });
+});

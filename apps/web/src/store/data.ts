@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { get as idbGet, set as idbSet } from 'idb-keyval';
-import type { LastSetup, Profile, Settings, TableConfig } from '../lib/types.ts';
+import { isBadgeId, type BadgeId } from '@hexxen/engine';
+import type { BadgeMap, LastSetup, Profile, Settings, TableConfig } from '../lib/types.ts';
 import { WHATS_NEW_VERSION } from '../content/whatsNew.ts';
 
 function browserLang(): Settings['lang'] {
@@ -44,6 +45,7 @@ interface DataState {
   load: () => Promise<void>;
   saveProfile: (p: Profile) => void;
   deleteProfile: (id: string) => void;
+  mergeProfileBadges: (profileId: string, badges: BadgeMap) => BadgeId[];
   saveTable: (t: TableConfig) => void;
   deleteTable: (id: string) => void;
   updateSettings: (patch: Partial<Settings>) => void;
@@ -86,7 +88,10 @@ export const useData = create<DataState>((set, get) => ({
   },
 
   saveProfile(p) {
-    const profiles = [...get().profiles.filter((x) => x.id !== p.id), p].sort((a, b) => a.createdAt - b.createdAt);
+    const existing = get().profiles.find((x) => x.id === p.id);
+    const mergedProfile: Profile =
+      existing?.badges && !p.badges ? { ...p, badges: existing.badges } : p;
+    const profiles = [...get().profiles.filter((x) => x.id !== p.id), mergedProfile].sort((a, b) => a.createdAt - b.createdAt);
     set({ profiles });
     void idbSet('profiles', profiles);
   },
@@ -95,6 +100,32 @@ export const useData = create<DataState>((set, get) => ({
     const profiles = get().profiles.filter((x) => x.id !== id);
     set({ profiles });
     void idbSet('profiles', profiles);
+  },
+
+  mergeProfileBadges(profileId, badges) {
+    const target = get().profiles.find((p) => p.id === profileId);
+    if (!target) return [];
+    const current: BadgeMap = { ...(target.badges ?? {}) };
+    const added: BadgeId[] = [];
+    let changed = false;
+    for (const [k, v] of Object.entries(badges)) {
+      if (!isBadgeId(k) || typeof v !== 'number' || !Number.isFinite(v) || v < 0) continue;
+      const ts = Math.floor(v);
+      const prev = current[k];
+      if (prev === undefined) {
+        current[k] = ts;
+        added.push(k);
+        changed = true;
+      } else if (ts > 0 && (prev === 0 || ts < prev)) {
+        current[k] = ts;
+        changed = true;
+      }
+    }
+    if (!changed) return [];
+    const profiles = get().profiles.map((p) => (p.id === profileId ? { ...p, badges: current } : p));
+    set({ profiles });
+    void idbSet('profiles', profiles);
+    return added;
   },
 
   saveTable(t) {

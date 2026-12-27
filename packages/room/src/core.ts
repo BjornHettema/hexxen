@@ -1,4 +1,4 @@
-import { EngineError, apply, nextRoundStarter, replay, type Action, type DieFace, type GameEvent, type GameState } from '@hexxen/engine';
+import { BADGE_IDS, EngineError, apply, isBadgeId, nextRoundStarter, replay, type Action, type BadgeId, type DieFace, type GameEvent, type GameState } from '@hexxen/engine';
 import {
   MAX_PLAYERS,
   ROOM_PROTOCOL_VERSION,
@@ -98,6 +98,16 @@ export function parseTurnAction(raw: unknown): Action | null {
   return null;
 }
 
+function sameBadges(a?: BadgeId[], b?: BadgeId[]): boolean {
+  const la = a ?? [];
+  const lb = b ?? [];
+  if (la.length !== lb.length) return false;
+  for (let i = 0; i < la.length; i++) {
+    if (la[i] !== lb[i]) return false;
+  }
+  return true;
+}
+
 function sameProfile(a: ProfileSpec, b: ProfileSpec): boolean {
   return (
     a.name === b.name &&
@@ -107,7 +117,8 @@ function sameProfile(a: ProfileSpec, b: ProfileSpec): boolean {
     a.profileId === b.profileId &&
     a.coasterId === b.coasterId &&
     a.coasterShape === b.coasterShape &&
-    a.coasterPhoto === b.coasterPhoto
+    a.coasterPhoto === b.coasterPhoto &&
+    sameBadges(a.badges, b.badges)
   );
 }
 
@@ -127,6 +138,16 @@ export function parseProfile(raw: unknown): ProfileSpec | null {
     /^data:image\/(webp|jpeg|png);base64,[A-Za-z0-9+/=]+$/.test(p.coasterPhoto)
       ? p.coasterPhoto
       : undefined;
+  let badges: BadgeId[] | undefined;
+  if (Array.isArray(p.badges)) {
+    const valid = new Set<BadgeId>();
+    for (const item of p.badges) {
+      if (isBadgeId(item)) valid.add(item);
+    }
+    if (valid.size > 0) {
+      badges = BADGE_IDS.filter((id) => valid.has(id));
+    }
+  }
   return {
     name,
     color,
@@ -136,6 +157,7 @@ export function parseProfile(raw: unknown): ProfileSpec | null {
     ...(coasterId ? { coasterId } : {}),
     ...(coasterShape ? { coasterShape } : {}),
     ...(coasterPhoto ? { coasterPhoto } : {}),
+    ...(badges ? { badges } : {}),
   };
 }
 

@@ -1,4 +1,6 @@
-import type { Action } from '@hexxen/engine';
+import type { Action, BadgeId } from '@hexxen/engine';
+
+export type BadgeMap = Partial<Record<BadgeId, number>>;
 
 export type DiceStyle = 'standard' | 'casino' | 'stone';
 export type PipStyle = 'pips' | 'numbers';
@@ -17,6 +19,7 @@ export interface Profile {
   coasterId?: string;
   coasterShape?: CoasterShape;
   coasterPhoto?: string;
+  badges?: BadgeMap;
   createdAt: number;
 }
 

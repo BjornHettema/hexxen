@@ -17,6 +17,7 @@ import { getPushSubscription } from '../lib/push.ts';
 import { autoRefreshForBuildMismatch } from '../lib/reload.ts';
 import { useData } from './data.ts';
 import { buildEntry, useHistory } from './history.ts';
+import { orderedBadgeIds, reconcileBadgesFromHistory } from './badges.ts';
 import { applyDelta, buildHardSync, reconcileSnapshot, sameValue } from './onlineSync.ts';
 
 export type OnlineStatus = 'idle' | 'connecting' | 'open' | 'reconnecting' | 'closed';
@@ -130,6 +131,7 @@ function catchingUp(): boolean {
 
 export function profileSpec(p: Profile, profileId?: string): ProfileSpec {
   const cleanId = profileId?.trim();
+  const badges = orderedBadgeIds(p.badges);
   return {
     name: p.name,
     color: p.color,
@@ -139,6 +141,7 @@ export function profileSpec(p: Profile, profileId?: string): ProfileSpec {
     ...(p.coasterId ? { coasterId: p.coasterId } : {}),
     ...(p.coasterShape ? { coasterShape: p.coasterShape } : {}),
     ...(p.coasterPhoto ? { coasterPhoto: p.coasterPhoto } : {}),
+    ...(badges.length > 0 ? { badges } : {}),
   };
 }
 
@@ -157,7 +160,10 @@ function saveFinished(snapshot: RoomSnapshot): void {
     ...(p.profileId ? { profileId: p.profileId } : {}),
   }));
   const entry = buildEntry(id, 'online', snapshot.createdAt, players, snapshot.actions, snapshot.location);
-  if (entry) useHistory.getState().add(entry);
+  if (entry) {
+    useHistory.getState().add(entry);
+    void reconcileBadgesFromHistory();
+  }
 }
 
 export function roomLink(code: string): string {

@@ -29,6 +29,7 @@ import {
   getPlayerIdentity,
   type PlayerIdentity,
 } from '../lib/playerIdentity.ts';
+import { reconcileBadgesFromHistory } from '../store/badges.ts';
 
 export function PlayerIdentitySection() {
   const t = useT();
@@ -88,6 +89,7 @@ export function PlayerIdentitySection() {
       setIdentity(res.identity);
       setClaimCode('');
       setClaimStatus({ ok: true, message: t('identity.claimSuccess') });
+      void reconcileBadgesFromHistory({ identity: res.identity });
     } else if (res.error === 'OFFLINE') {
       setClaimStatus({ ok: false, message: t('online.error.NETWORK') });
     } else {

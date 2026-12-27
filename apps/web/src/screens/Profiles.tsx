@@ -1,10 +1,14 @@
 import { useState } from 'react';
+import { BADGE_IDS } from '@hexxen/engine';
 import type { Profile } from '../lib/types.ts';
 import { useApp } from '../store/app.ts';
 import { useData } from '../store/data.ts';
+import { orderedBadgeIds } from '../store/badges.ts';
 import { useT } from '../i18n/index.ts';
 import { DieSvg, TopBar } from '../components/ui.tsx';
 import { PlusIcon } from '../components/BrassIcons.tsx';
+import { BadgeStrip } from '../components/BadgeIcons.tsx';
+import { ProfileTrophySheet } from '../components/BadgeTrophyCase.tsx';
 import { ConfirmSheet } from '../components/ConfirmSheet.tsx';
 import { ProfileDialog } from '../components/ProfileDialog.tsx';
 import { PlayerIdentitySection } from './Settings.tsx';
@@ -14,26 +18,46 @@ export function Profiles() {
   const back = useApp((s) => s.back);
   const { profiles, deleteProfile } = useData();
   const [dialog, setDialog] = useState<{ open: boolean; profile: Profile | null }>({ open: false, profile: null });
+  const [trophyProfileId, setTrophyProfileId] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Profile | null>(null);
+  const trophyProfile = trophyProfileId ? (profiles.find((p) => p.id === trophyProfileId) ?? null) : null;
 
   return (
     <main className="screen">
       <TopBar title={t('profiles.title')} onBack={back} />
       {profiles.length === 0 && <p className="muted">{t('profiles.empty')}</p>}
       <ul className="list">
-        {profiles.map((p) => (
-          <li key={p.id} className="player-row">
-            <span className="dot" style={{ background: p.color }} aria-hidden="true" />
-            <span className="grow">{p.name}</span>
-            <DieSvg value={5} style={p.diceStyle} pips={p.pipStyle} size={32} />
-            <button type="button" className="btn ghost small" onClick={() => setDialog({ open: true, profile: p })}>
-              {t('common.edit')}
-            </button>
-            <button type="button" className="btn ghost small danger" onClick={() => setDeleteTarget(p)}>
-              {t('common.delete')}
-            </button>
-          </li>
-        ))}
+        {profiles.map((p) => {
+          const earned = orderedBadgeIds(p.badges);
+          return (
+            <li key={p.id} className="player-row">
+              <button
+                type="button"
+                className="profile-trophy-trigger grow"
+                aria-label={t('badges.openProfile', { name: p.name })}
+                onClick={() => setTrophyProfileId(p.id)}
+              >
+                <span className="dot" style={{ background: p.color }} aria-hidden="true" />
+                <span className="profile-trophy-meta">
+                  <span>{p.name}</span>
+                  <span className="profile-badge-summary">
+                    <BadgeStrip badges={earned} size={18} />
+                    <span className="muted small" style={{ fontVariantNumeric: 'tabular-nums' }}>
+                      {earned.length}/{BADGE_IDS.length}
+                    </span>
+                  </span>
+                </span>
+              </button>
+              <DieSvg value={5} style={p.diceStyle} pips={p.pipStyle} size={32} />
+              <button type="button" className="btn ghost small" onClick={() => setDialog({ open: true, profile: p })}>
+                {t('common.edit')}
+              </button>
+              <button type="button" className="btn ghost small danger" onClick={() => setDeleteTarget(p)}>
+                {t('common.delete')}
+              </button>
+            </li>
+          );
+        })}
       </ul>
       <PlayerIdentitySection />
       <div className="grow" />
@@ -47,6 +71,11 @@ export function Profiles() {
         open={dialog.open}
         profile={dialog.profile}
         onClose={() => setDialog((cur) => ({ ...cur, open: false }))}
+      />
+      <ProfileTrophySheet
+        open={trophyProfile !== null}
+        profile={trophyProfile}
+        onClose={() => setTrophyProfileId(null)}
       />
       <ConfirmSheet
         open={deleteTarget !== null}

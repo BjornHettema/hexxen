@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { DieFace, DrinkReason } from '@hexxen/engine';
+import type { BadgeId, DieFace, DrinkReason } from '@hexxen/engine';
 import type { TableConfig } from '../lib/types.ts';
 import { catchUpReasonKey, joinNames, reasonKey, useT } from '../i18n/index.ts';
 import { useData } from '../store/data.ts';
@@ -7,12 +7,15 @@ import { getSheetDepth } from '../store/app.ts';
 import { arrowAngle } from './direction.ts';
 import type { PlayerLook } from './players.ts';
 import { AlertMark, SipsTankard } from '../components/BrassIcons.tsx';
+import { BadgeMedallion } from '../components/BadgeIcons.tsx';
+import { badgeTitleKey } from '../components/BadgeTrophyCase.tsx';
 import { DiceChips } from './HudParts.tsx';
 import { allTwentyOneFanfare, cluck, drinkTune, drip, party, witchy } from '../lib/sound.ts';
 
 export type Toast =
   | { id: number; kind: 'drink'; reason: DrinkReason; ids: string[]; causedBy: string | null }
-  | { id: number; kind: 'text'; text: string };
+  | { id: number; kind: 'text'; text: string }
+  | { id: number; kind: 'badge'; badgeId: BadgeId; playerId: string };
 
 export interface DrinkBreakdownItem {
   reason: DrinkReason;
@@ -82,6 +85,18 @@ export function Toasts({ toasts, ctx }: { toasts: Toast[]; ctx: Ctx }) {
   return (
     <div className="toasts" role="status" aria-live="polite">
       {toasts.map((toast) => {
+        if (toast.kind === 'badge') {
+          const name = ctx.players[toast.playerId]?.name ?? toast.playerId;
+          const badge = t(badgeTitleKey(toast.badgeId));
+          return (
+            <div key={toast.id} className="toast badge">
+              <BadgeMedallion id={toast.badgeId} unlocked size={28} shimmer />
+              <span>
+                <strong>{t('badges.unlockedToast', { name, badge })}</strong>
+              </span>
+            </div>
+          );
+        }
         if (toast.kind === 'text') {
           return (
             <div key={toast.id} className="toast">

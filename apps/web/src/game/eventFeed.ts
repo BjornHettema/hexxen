@@ -1,14 +1,15 @@
-import type { DieFace, DrinkReason, GameEvent } from '@hexxen/engine';
+import { earnedBadgeEvents, type BadgeId, type DieFace, type DrinkReason, type GameEvent } from '@hexxen/engine';
 import type { Key } from '../i18n/index.ts';
 import type { Big, DrinkBreakdownItem } from './Notifications.tsx';
 
 type RoundEnded = Extract<GameEvent, { type: 'roundEnded' }>;
 
-export type FeedSound = 'coin' | 'slideWhistle' | 'fanfare';
+export type FeedSound = 'coin' | 'slideWhistle' | 'fanfare' | 'badgeChime';
 
 export type FeedToast =
   | { kind: 'drink'; reason: DrinkReason; ids: string[]; causedBy: string | null }
-  | { kind: 'text'; key: Key; playerId: string; n?: number };
+  | { kind: 'text'; key: Key; playerId: string; n?: number }
+  | { kind: 'badge'; badgeId: BadgeId; playerId: string };
 
 export interface Feed {
   bigs: Omit<Big, 'id'>[];
@@ -22,6 +23,8 @@ export interface FeedOptions {
   waterEvery: number;
   controls: (playerId: string) => boolean;
   base?: number;
+  priorEvents?: readonly GameEvent[];
+  hasBadge?: (playerId: string, badgeId: BadgeId) => boolean;
 }
 
 const QUIET_REASONS = new Set<DrinkReason>(['witchToast', 'lowest']);
@@ -180,5 +183,17 @@ export function feedFor(events: readonly GameEvent[], opts: FeedOptions): Feed {
         break;
     }
   });
+  if (opts.priorEvents !== undefined && events.length > 0) {
+    const priorLen = opts.priorEvents.length;
+    const allBadges = earnedBadgeEvents([...opts.priorEvents, ...events]);
+    let unlockedAny = false;
+    for (const item of allBadges) {
+      if (item.eventIndex < priorLen) continue;
+      if (opts.hasBadge?.(item.playerId, item.badgeId)) continue;
+      feed.toasts.push({ kind: 'badge', badgeId: item.badgeId, playerId: item.playerId });
+      unlockedAny = true;
+    }
+    if (unlockedAny) feed.sounds.push('badgeChime');
+  }
   return feed;
 }

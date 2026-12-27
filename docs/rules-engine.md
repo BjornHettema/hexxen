@@ -59,6 +59,16 @@ We use the codes (S1, T2, D3 ...) in tests.
 - **R9** **Skip turn** (host, when a phone drops out): that player gets no score this round and does not count toward the lowest score. If fewer than 2 players finish with a score, nobody drinks for lowest score.
 - **R10** **Quit playing** (by yourself, or kicked by the host): gone immediately, also from following rounds. During your own turn, that turn is skipped; not yet had your turn = no turn this round; already had it = your score still counts for lowest score (**D1**), but you do not receive mid-round drinks (**D3** 31, **D4** Witch toast, **D5** Witch double). A departing Witch gets the fair-play check (H3).
 
+## Badges (Deterministic Event Achievements)
+
+Badges are derived purely from `GameEvent[]` with zero randomness. A game only awards badges when at least 2 distinct players participate.
+
+- **B1** (`unlucky-11` — Unlucky): `turnEnded` with `score === 11 && !coward` (excludes throw-1 coward stops).
+- **B2** (`lucky-32` — Lucky): 3 or more `thrown` events with `score === 32` inside a single turn.
+- **B3** (`witch-cauldron` — Witch's Cauldron): 3 or more `drink` events in one game with `reason === 'witchDouble'`, `causedBy !== null`, and `playerIds.includes(causedBy)` (doubles `22–66` thrown by the Witch themselves).
+- **B4** (`centurion-100` — Centurion): cumulative sips `>= 100` for a player in one game.
+- **B5** (`iron-witch` — Iron Witch): remain the active Witch for 10 consecutive completed rounds (`roundEnded.round - appointedInRound + 1 >= 10`, preserving `appointedInRound` when the Witch rolls `11` again themselves; cleared if the Witch quits or another player rolls `11`).
+
 ## Open questions
 
 None. (A1-A4 of 10 Dec are answered: no throwing tray; A2 → T5/D2, A3 → D7, A4 → R8.)

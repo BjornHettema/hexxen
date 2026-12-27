@@ -6,7 +6,9 @@ import {
   consumeRateToken,
   createRateBucket,
   hydrateRoomFromStorage,
+  mergeBadges,
   randomCode,
+  sanitizeBadges,
   splitRoomForStorage,
 } from '../src/helpers.ts';
 import { generateVapidConfig, getVapidConfig, resetVapidCache, type KvStore } from '../src/push.ts';
@@ -169,3 +171,33 @@ describe('randomCode', () => {
   });
 });
 
+describe('player badges helpers', () => {
+  it('sanitizes valid badge ids and non-negative integer timestamps', () => {
+    expect(
+      sanitizeBadges({
+        'unlucky-11': 1700000000000.9,
+        'lucky-32': 0,
+        'centurion-100': -5,
+        'bad-id': 123,
+        'iron-witch': 'soon',
+      }),
+    ).toEqual({
+      'unlucky-11': 1700000000000,
+      'lucky-32': 0,
+    });
+  });
+
+  it('merges badges keeping the earliest positive timestamp', () => {
+    expect(
+      mergeBadges(
+        { 'unlucky-11': 2000, 'lucky-32': 0, 'centurion-100': 5000 },
+        { 'unlucky-11': 1000, 'lucky-32': 1500, 'iron-witch': 3000 },
+      ),
+    ).toEqual({
+      'unlucky-11': 1000,
+      'lucky-32': 1500,
+      'centurion-100': 5000,
+      'iron-witch': 3000,
+    });
+  });
+});

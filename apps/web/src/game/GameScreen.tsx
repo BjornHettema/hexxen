@@ -1,10 +1,11 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { get as idbGet } from 'idb-keyval';
 import { nextRoundStarter, rankValue, scoreOf, sipsByPlayer, type Action, type DieFace, type GameEvent, type GameState } from '@hexxen/engine';
 import { useApp } from '../store/app.ts';
 import { PLAYER_COLORS, useData } from '../store/data.ts';
 import { useT } from '../i18n/index.ts';
 import { rollDie } from '../lib/random.ts';
-import { clack, coin, fanfare, glassClink, slideWhistle, splash, unlockAudio } from '../lib/sound.ts';
+import { badgeChime, clack, coin, fanfare, glassClink, slideWhistle, splash, unlockAudio } from '../lib/sound.ts';
 import { catchUpDrinksFor, feedFor, type FeedSound } from './eventFeed.ts';
 import { DiceChips, ThrowRing, TopViewIcon } from './HudParts.tsx';
 import { AlertMark, BellIcon, CameraSeatIcon, GamesDice, MenuLinesIcon, TrophyRecord } from '../components/BrassIcons.tsx';
@@ -23,6 +24,7 @@ import { ConfirmSheet } from '../components/ConfirmSheet.tsx';
 import { LocalExitSheet } from '../components/PausedGamesSheet.tsx';
 import { useGame } from '../store/game.ts';
 import { useOnline } from '../store/online.ts';
+import { recordLiveBadges } from '../store/badges.ts';
 
 const Scene = lazy(() => import('../three/Scene.tsx'));
 
@@ -43,7 +45,7 @@ const OWN_PHASES = new Set<Phase>(['pass', 'hand', 'rolling', 'settled', 'turnDo
 
 let toastSeq = 0;
 
-const SOUNDS: Record<FeedSound, () => void> = { coin, fanfare, slideWhistle };
+const SOUNDS: Record<FeedSound, () => void> = { coin, fanfare, slideWhistle, badgeChime };
 const WAIT_KINDS = new Set<Big['kind']>(['witch', 'lowest']);
 const TURN_DONE_MS = 2000;
 
@@ -214,14 +216,40 @@ export function GameScreen({ src }: { src: GameSource }) {
 
   const pokeLeftSec = pokeUntil > pokeNow ? Math.ceil((pokeUntil - pokeNow) / 1000) : 0;
 
+  const onlineProfileIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!src.online) return;
+    void idbGet<string>('onlineProfileId').then((id) => {
+      onlineProfileIdRef.current = id ?? null;
+    });
+  }, [src.online]);
+
   useEffect(() => {
     if (seq === seenSeq.current) return;
     seenSeq.current = seq;
+    const base = Math.max(0, events.length - lastEvents.length);
+    const profiles = useData.getState().profiles;
+    const resolveLocalProfileId = (playerId: string): string | null => {
+      if (!src.online) return profiles.some((p) => p.id === playerId) ? playerId : null;
+      if (src.controls(playerId) && !src.isGuest(playerId)) {
+        const linked = onlineProfileIdRef.current;
+        if (linked && profiles.some((p) => p.id === linked)) return linked;
+        if (profiles.length === 1) return profiles[0]!.id;
+      }
+      return null;
+    };
     const feed = feedFor(lastEvents, {
       online: src.online,
       waterEvery: settings.waterEvery,
       controls: src.controls,
-      base: events.length - lastEvents.length,
+      base,
+      priorEvents: events.slice(0, base),
+      hasBadge: (playerId, badgeId) => {
+        const localId = resolveLocalProfileId(playerId);
+        if (!localId) return false;
+        const profile = profiles.find((p) => p.id === localId);
+        return profile?.badges?.[badgeId] !== undefined;
+      },
     });
     if (feed.lastRound) setLastRound(feed.lastRound);
     if (src.online && typeof document !== 'undefined' && document.visibilityState === 'visible') {
@@ -237,6 +265,12 @@ export function GameScreen({ src }: { src: GameSource }) {
     }
     if (settings.sound) feed.sounds.forEach((name) => SOUNDS[name]());
     for (const x of feed.toasts) {
+      if (x.kind === 'badge') {
+        const localId = resolveLocalProfileId(x.playerId);
+        if (localId) recordLiveBadges(localId, [x.badgeId]);
+        pushToast({ id: ++toastSeq, kind: 'badge', badgeId: x.badgeId, playerId: x.playerId });
+        continue;
+      }
       pushToast(
         x.kind === 'drink'
           ? { ...x, id: ++toastSeq }

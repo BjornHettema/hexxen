@@ -1,4 +1,4 @@
-import type { Action, GameEvent } from '@hexxen/engine';
+import type { Action, BadgeId, GameEvent } from '@hexxen/engine';
 
 export type DiceStyle = 'standard' | 'casino' | 'stone';
 export type PipStyle = 'pips' | 'numbers';
@@ -23,6 +23,7 @@ export interface ProfileSpec {
   coasterId?: string;
   coasterShape?: CoasterShape;
   coasterPhoto?: string;
+  badges?: BadgeId[];
 }
 
 export interface RoomPlayer extends ProfileSpec {

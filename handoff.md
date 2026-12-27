@@ -7,11 +7,11 @@ _Last updated: 27 Dec 2026_
 - **Shipped and live (M0–M6.9 + Review Waves 1–4 + 23 Dec feedback fixes + Stage 1 polish):** https://hexxen.bjornhettema.workers.dev (Cloudflare Worker `hexxen` with static assets and Durable Object rooms; Workers Builds auto-deploys on push to `main`).
 - **Workspace structure:** `packages/engine` (pure deterministic rules engine), `packages/room` (multiplayer protocol + `RoomCore`), `apps/worker` (Worker API, Durable Object `Room`, KV feedback/identity/push), `apps/web` (Vite 8 + React 19 + react-three-fiber + Rapier, NL/EN PWA).
 - **Features live:** single-phone (with up to 5 paused games) and multi-phone online rooms (live ~19.2 Hz cubic-interpolated throw streaming, presence, delta sync, private session tokens, offline Poke, opt-in Web Push), Screen Wake Lock, bar-audible WebAudio master bus + 8-sound preview board, honest 3-state haptic diagnostic, Carved Oak & Tarnished Brass 2D/3D UI, round outdoor beer table + decals, custom Photo Coasters, opt-in 8-step 3D tutorial, cross-game History/Stats with ASCII WhatsApp export, in-app Feedback dialog & fail-closed admin inbox, and `"What's new"` release sheet (`v0.8`).
-- **Quality & CI:** `npm run lint` (`scripts/check-conventions.mjs`: zero comments, NL/EN i18n parity, engine purity, Dutch-leak check), `npm run typecheck`, `npm test` (268 Vitest tests), `npm run build:vite` + `wrangler deploy --dry-run`, and 11 Playwright E2E suites (incl. `english-smoke.mjs` & `361×720` Honor 400 checks) wired in `.github/workflows/ci.yml`.
+- **Quality & CI:** `npm run lint` (`scripts/check-conventions.mjs`: zero comments, NL/EN i18n parity, engine purity, Dutch-leak check), `npm run typecheck`, `npm test` (284 Vitest tests), `npm run build:vite` + `wrangler deploy --dry-run`, and 12 Playwright E2E suites (incl. `badges.mjs`, `english-smoke.mjs`, & `361×720` Honor 400 checks) wired in `.github/workflows/ci.yml`.
 - **Open items / notes:**
   - Bjorn must set `FEEDBACK_ADMIN_KEY` in Cloudflare Worker secrets for the production Feedback Inbox (`P1-01`).
-  - `P2-01` (`T7` crooked-die wording contradiction between `docs/rules-engine.md` and `apps/web/src/content/rules.ts`) is parked until Bjorn decides.
-  - 3 new 26 Dec Christmas session ideas from room `FVHU` are captured in `docs/roadmap.md` Inbox and architected in `docs/v1-plan.md` (awaiting Bjorn's Q1–Q5 answers).
+  - V1 build order locked in `docs/v1-plan.md`: (1) Profile Badge System **Done**, (2) Unified Always-Lobby & Mid-Game QR Join (`FB-26-2`), (3) `P2-01` `T7` wording fix + `frameloop="demand"` battery saver, (4) Round 50/100 milestones + Visual Carved-Oak WhatsApp PNG Recap Card.
+  - M4 Real-Dice Tracker is deferred; future Google Play (`M7`) switched from TWA to Capacitor.
   - Vibration across Android devices with system haptics on remains a separate low-priority investigation track.
   - The Rapier wasm bundle is still inlined inside `vendor-rapier` (~762 KB gzip); `vendor-three` and `vendor-rapier` are split into dedicated chunks with `CacheFirst` runtime caching for art/icons.
 
@@ -248,9 +248,20 @@ _Last updated: 27 Dec 2026_
 - **V1 Master Plan (`docs/v1-plan.md`):** synthesized full 22-item feedback triage, V1.1–V1.5 architecture (Unified Table Lobby & mid-game QR promote, retroactive event badges & Round 50/100 progression, M4 Real-Dice Tracker, external Rapier `.wasm`, `P1-05`, custom domain, and `M7` Play Store TWA), and 6-Question Decision Card.
 - **Verification:** `npm run lint` PASS, `npm run typecheck` (4/4 workspaces clean), `npm test` (122 engine + 43 room + 94 web + 9 worker = 268 Vitest tests), `npm run build` (39 precache entries, 6238.71 KiB, `version.json` excluded, zero warnings), `npx wrangler deploy --dry-run` (75.64 KiB / 18.84 KiB gzip), and all 11 Playwright E2E suites green (`CHROMIUM_PATH=/usr/bin/google-chrome`).
 
+## 27 Dec 2026: V1 Research Dossier, Skills Refresh & Profile Badge System
+
+- **Research & locked V1 plan (`6fbff60`):** saved `docs/v1-research.md`, updated `docs/v1-plan.md` with Bjorn's locked decisions (Badges -> Unified Always-Lobby `FB-26-2` -> `P2-01` + `frameloop="demand"` battery saver -> Round 50/100 milestones + Visual Carved-Oak WhatsApp PNG Recap Card; M4 deferred; Capacitor over TWA for future `M7`), refreshed all 5 `.agents/skills/hexxen-*` skills, added `.agents/skills/hexxen-badges-identity/SKILL.md`, and installed `threejs-aaa-vfx-builder`, `threejs-debug-profiler`, and `threejs-qa-release` from `majidmanzarpour/threejs-game-skills`.
+- **Profile Badge System (`B1..B5`):**
+  - `docs/rules-engine.md`, `packages/engine/src/badges.ts`, `index.ts`, `test/badges.test.ts`: pure deterministic evaluator for `unlucky-11`, `lucky-32`, `witch-cauldron`, `centurion-100`, and `iron-witch` (requires `>= 2` players, excludes coward `11` stops, preserves `appointedInRound` on self-`11`).
+  - `packages/room/src/protocol.ts`, `core.ts`, `test/core.test.ts`: sanitized canonical `ProfileSpec.badges?: BadgeId[]` in lobby snapshots.
+  - `apps/worker/src/helpers.ts`, `index.ts`, `test/worker.test.ts`: `PlayerRecord.badges`, register/claim preservation, and `POST /api/players/badges` verified against `HEX-XXXX` recovery code.
+  - `apps/web/src/lib/types.ts`, `playerIdentity.ts`, `sound.ts`, `store/data.ts`, `store/badges.ts`, `store/online.ts`, `game/eventFeed.ts`, `game/source.ts`, `App.tsx`, `screens/Settings.tsx`: Profile-to-History identity bridge (local `Profile.id`, linked/single-profile KV UUID, `playerAliases`, unambiguous normalized name), retroactive scan, `syncPlayerBadges`, `badgeChime()`, and `priorEvents`/`hasBadge` live toast gating.
+  - `apps/web/src/components/BadgeIcons.tsx`, `BadgeTrophyCase.tsx`, `screens/Profiles.tsx`, `screens/Lobby.tsx`, `screens/History.tsx`, `game/Notifications.tsx`, `game/GameScreen.tsx`, `styles.css`, `i18n/index.ts`: Tarnished Brass & Enamel SVG medallions with CSS `mask-image` patina and reduced-motion-safe shimmer across Profile Trophy Case (`X/5`, locked silhouettes, dates), Online Lobby, History detail, and live non-blocking top banner.
+  - Tests: `apps/web/test/badges.test.ts`, `apps/web/test/eventFeed.test.ts`, and `tests/e2e/badges.mjs` registered in `tests/e2e/run.mjs`.
+- **Verification:** `npm run lint` PASS, `npm run typecheck` (4/4 workspaces clean), `npm test` (129 engine + 44 room + 100 web + 11 worker = **284 Vitest tests**), `npm run build` (40 precache entries, 6259.60 KiB), `npx wrangler deploy --dry-run` (78.93 KiB / 19.55 KiB gzip), and all **12/12 Playwright E2E suites PASS** (`CHROMIUM_PATH=/opt/ms-playwright/chromium-1255/chrome-linux64/chrome`).
+
 ## Next step
 
-- **Action needed from Bjorn:**
-  1. Set `FEEDBACK_ADMIN_KEY` in Cloudflare Worker secrets (`npx wrangler secret put FEEDBACK_ADMIN_KEY`) so the fail-closed Feedback Inbox works in production (`P1-01`).
-  2. Reply to the 6-Question Decision Card in `docs/v1-plan.md` (Section 9) to unlock V1-A through V1-E (starting with `GameScreen` hook extraction, `P1-05`, `P2-01` wording alignment, `FB-26-2` Unified Table Lobby, `FB-26-1`/`FB-26-3` event badges, and M4 Real-Dice Tracker).
-  3. On Honor 400: audition **Settings → Preview sounds** (8 cues), run the 3-state **Vibration Test**, and check **Keep screen awake**.
+- Build **V1 Step 2: Unified Always-Lobby & Mid-Game QR Join (`FB-26-2`)** — local-first Table Lobby, atomic `POST /api/rooms/promote` with DO SQLite persistence, and `{ t: 'claimSeat', playerId }`.
+- Follow with **V1 Step 3 (`P2-01` `T7` wording fix + `frameloop="demand"` battery saver)** and **V1 Step 4 (Round 50/100 milestones + Visual Carved-Oak WhatsApp PNG Recap Card)**.
+- **Action needed from Bjorn:** run `npx wrangler secret put FEEDBACK_ADMIN_KEY` once ready for the production Feedback Inbox (`P1-01`).

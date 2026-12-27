@@ -18,7 +18,9 @@ import {
   consumeRateToken,
   createRateBucket,
   hydrateRoomFromStorage,
+  mergeBadges,
   randomCode,
+  sanitizeBadges,
   splitRoomForStorage,
   type RateBucket,
 } from './helpers.ts';
@@ -56,6 +58,7 @@ interface PlayerRecord {
   playerId: string;
   displayName: string;
   recoveryCode: string;
+  badges?: Record<string, number>;
   createdAt: number;
   updatedAt: number;
 }
@@ -126,12 +129,20 @@ async function handleRegisterPlayer(request: Request, env: Env): Promise<Respons
   }
   if (!recoveryCode) return Response.json({ error: 'No free recovery code' }, { status: 503 });
   const now = Date.now();
-  const record: PlayerRecord = { playerId, displayName, recoveryCode, createdAt: now, updatedAt: now };
+  const badges = sanitizeBadges(body.badges);
+  const record: PlayerRecord = {
+    playerId,
+    displayName,
+    recoveryCode,
+    ...(Object.keys(badges).length > 0 ? { badges } : {}),
+    createdAt: now,
+    updatedAt: now,
+  };
   await Promise.all([
     env.PLAYERS.put(`player:${playerId}`, JSON.stringify(record)),
     env.PLAYERS.put(`code:${recoveryCode}`, playerId),
   ]);
-  return Response.json(record);
+  return Response.json({ ...record, badges });
 }
 
 async function handleClaimPlayer(request: Request, env: Env): Promise<Response> {
@@ -145,12 +156,40 @@ async function handleClaimPlayer(request: Request, env: Env): Promise<Response> 
   if (rawRecord) {
     try {
       const record = JSON.parse(rawRecord) as PlayerRecord;
-      return Response.json(record);
+      return Response.json({ ...record, badges: sanitizeBadges(record.badges) });
     } catch {
-      return Response.json({ playerId, displayName: '', recoveryCode: code, createdAt: 0, updatedAt: 0 });
+      return Response.json({ playerId, displayName: '', recoveryCode: code, badges: {}, createdAt: 0, updatedAt: 0 });
     }
   }
-  return Response.json({ playerId, displayName: '', recoveryCode: code, createdAt: 0, updatedAt: 0 });
+  return Response.json({ playerId, displayName: '', recoveryCode: code, badges: {}, createdAt: 0, updatedAt: 0 });
+}
+
+async function handleSyncPlayerBadges(request: Request, env: Env): Promise<Response> {
+  if (!env.PLAYERS) return Response.json({ error: 'Player registry unavailable' }, { status: 503 });
+  const body = await readJsonBody(request);
+  const playerId = typeof body.playerId === 'string' ? body.playerId.trim() : '';
+  const code = normalizeRecoveryCode(body.recoveryCode ?? body.code);
+  if (!playerId || !code) return Response.json({ error: 'Invalid player or recovery code' }, { status: 400 });
+  const mappedId = await env.PLAYERS.get(`code:${code}`);
+  if (!mappedId || mappedId !== playerId) return Response.json({ error: 'Unauthorized' }, { status: 401 });
+  const rawRecord = await env.PLAYERS.get(`player:${playerId}`);
+  if (!rawRecord) return Response.json({ error: 'Player not found' }, { status: 404 });
+  let record: PlayerRecord;
+  try {
+    record = JSON.parse(rawRecord) as PlayerRecord;
+  } catch {
+    return Response.json({ error: 'Corrupt player record' }, { status: 500 });
+  }
+  const incoming = sanitizeBadges(body.badges);
+  const merged = mergeBadges(record.badges, incoming);
+  const updatedAt = Date.now();
+  const next: PlayerRecord = {
+    ...record,
+    badges: merged,
+    updatedAt,
+  };
+  await env.PLAYERS.put(`player:${playerId}`, JSON.stringify(next));
+  return Response.json({ badges: merged, updatedAt });
 }
 
 function sanitizeContext(raw: unknown): Record<string, string | number | boolean> {
@@ -232,6 +271,10 @@ export default {
 
     if (url.pathname === '/api/players/claim' && request.method === 'POST') {
       return handleClaimPlayer(request, env);
+    }
+
+    if (url.pathname === '/api/players/badges' && request.method === 'POST') {
+      return handleSyncPlayerBadges(request, env);
     }
 
     if (url.pathname === '/api/push/vapid-key' && request.method === 'GET') {

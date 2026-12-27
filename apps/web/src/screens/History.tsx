@@ -11,8 +11,11 @@ import {
   type StatsFilter,
 } from '../store/stats.ts';
 import { formatEveningExport, formatOverallExport } from '../lib/exportText.ts';
+import { entryBadges } from '../store/badges.ts';
 import { joinNames, useT, type Key } from '../i18n/index.ts';
 import { TopBar } from '../components/ui.tsx';
+import { BadgeMedallion } from '../components/BadgeIcons.tsx';
+import { badgeTitleKey } from '../components/BadgeTrophyCase.tsx';
 import { ConfirmSheet } from '../components/ConfirmSheet.tsx';
 import { Sheet } from '../components/Sheet.tsx';
 import {
@@ -246,6 +249,14 @@ function Detail({ entry, fresh, onDelete }: { entry: HistoryEntry; fresh: boolea
   const [confirming, setConfirming] = useState(false);
   const [sort, setSort] = useState<{ key: DetailSortKey; dir: 'asc' | 'desc' }>({ key: 'sips', dir: 'desc' });
   const rows = sortDetailRows(entry.players, sort.key, sort.dir);
+  const earnedMap = useMemo(() => entryBadges(entry), [entry]);
+  const badgeRows = useMemo(
+    () =>
+      entry.players
+        .map((p) => ({ player: p, badges: earnedMap[p.id] ?? [] }))
+        .filter((x) => x.badges.length > 0),
+    [entry.players, earnedMap],
+  );
 
   const pick = (key: DetailSortKey) =>
     setSort((cur) =>
@@ -325,6 +336,29 @@ function Detail({ entry, fresh, onDelete }: { entry: HistoryEntry; fresh: boolea
           {t('history.sortHint')}
         </p>
       </section>
+      {badgeRows.length > 0 && (
+        <section className="oak-section">
+          <span className="kicker">{t('badges.historyTitle')}</span>
+          <div className="well stack" style={{ gap: 10 }}>
+            {badgeRows.map(({ player, badges }) => (
+              <div key={player.id} className="history-badge-row">
+                <div className="row" style={{ gap: 8 }}>
+                  <span className="dot" style={{ background: player.color }} aria-hidden="true" />
+                  <strong>{player.name}</strong>
+                </div>
+                <div className="history-badge-list">
+                  {badges.map((badgeId) => (
+                    <span key={badgeId} className="history-badge-chip">
+                      <BadgeMedallion id={badgeId} unlocked size={24} />
+                      <span className="small">{t(badgeTitleKey(badgeId))}</span>
+                    </span>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
       <ShareExportButton label={t('history.export')} getText={() => formatEveningExport(entry, lang)} />
       <button type="button" className="btn danger block" onClick={() => setConfirming(true)}>
         <TrashIcon size={18} />

@@ -210,4 +210,28 @@ describe('feedFor', () => {
     });
     expect(catchUpDrinksFor(events, (id) => id === 'x')).toBeNull();
   });
+
+  it('emits badge toast and badgeChime only for newly unlocked badges not already owned or in priorEvents', () => {
+    const prior: GameEvent[] = [
+      { type: 'roundStarted', round: 1, order: ['a', 'b'] },
+      { type: 'turnStarted', round: 1, playerId: 'a' },
+      { type: 'turnEnded', round: 1, playerId: 'a', score: 11, coward: false, reason: 'stopped' },
+      { type: 'turnStarted', round: 1, playerId: 'b' },
+    ];
+    const fresh: GameEvent[] = [
+      { type: 'turnEnded', round: 1, playerId: 'b', score: 11, coward: false, reason: 'stopped' },
+    ];
+    const feed = feedFor(fresh, { ...base, priorEvents: prior });
+    expect(feed.toasts).toContainEqual({ kind: 'badge', badgeId: 'unlucky-11', playerId: 'b' });
+    expect(feed.toasts.some((t) => t.kind === 'badge' && t.playerId === 'a')).toBe(false);
+    expect(feed.sounds).toContain('badgeChime');
+
+    const alreadyOwned = feedFor(fresh, {
+      ...base,
+      priorEvents: prior,
+      hasBadge: (id, badge) => id === 'b' && badge === 'unlucky-11',
+    });
+    expect(alreadyOwned.toasts.some((t) => t.kind === 'badge')).toBe(false);
+    expect(alreadyOwned.sounds).not.toContain('badgeChime');
+  });
 });

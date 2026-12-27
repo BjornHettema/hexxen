@@ -1,3 +1,4 @@
+import { isBadgeId } from '@hexxen/engine';
 import type { RoomData } from '@hexxen/room';
 
 const enc = new TextEncoder();
@@ -150,6 +151,36 @@ export function randomCode(
   while (out.length < length) {
     const b = nextByte();
     if (b < limit) out += alphabet[b % size];
+  }
+  return out;
+}
+
+export function sanitizeBadges(raw: unknown): Record<string, number> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const out: Record<string, number> = {};
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    if (!isBadgeId(k)) continue;
+    if (typeof v !== 'number' || !Number.isFinite(v) || v < 0) continue;
+    out[k] = Math.floor(v);
+  }
+  return out;
+}
+
+export function mergeBadges(
+  a?: Record<string, number>,
+  b?: Record<string, number>,
+): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const src of [a, b]) {
+    if (!src) continue;
+    for (const [k, v] of Object.entries(src)) {
+      if (!isBadgeId(k) || typeof v !== 'number' || !Number.isFinite(v) || v < 0) continue;
+      const ts = Math.floor(v);
+      const prev = out[k];
+      if (prev === undefined || (ts > 0 && (prev === 0 || ts < prev))) {
+        out[k] = ts;
+      }
+    }
   }
   return out;
 }

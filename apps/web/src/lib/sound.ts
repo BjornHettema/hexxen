@@ -339,3 +339,14 @@ export function splash(): void {
   src.connect(bp).connect(gain).connect(getMasterBus(ac));
   src.start(now);
 }
+
+export function badgeChime(): void {
+  const ac = running();
+  if (!ac) return;
+  const now = ac.currentTime;
+  voice(ac, { type: 'triangle', t0: now, freq: 659, dur: 0.24, peak: 0.14, attack: 0.008, hold: 0.06, tail: 0.1 });
+  voice(ac, { type: 'sine', t0: now, freq: 1318, dur: 0.2, peak: 0.07, attack: 0.005, tail: 0.08 });
+  voice(ac, { type: 'triangle', t0: now + 0.11, freq: 988, dur: 0.42, peak: 0.16, attack: 0.008, hold: 0.12, tail: 0.16 });
+  voice(ac, { type: 'sine', t0: now + 0.11, freq: 1976, dur: 0.34, peak: 0.065, attack: 0.005, tail: 0.12 });
+}
+

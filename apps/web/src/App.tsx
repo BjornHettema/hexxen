@@ -18,6 +18,7 @@ import { InviteJoinSheet } from './components/InviteJoinSheet.tsx';
 import { WhatsNewSheet } from './components/WhatsNewSheet.tsx';
 import { WHATS_NEW_VERSION } from './content/whatsNew.ts';
 import { useHistory } from './store/history.ts';
+import { reconcileBadgesFromHistory } from './store/badges.ts';
 import { GameScreen } from './game/GameScreen.tsx';
 import { useLocalSource, useOnlineSource } from './game/source.ts';
 
@@ -73,9 +74,10 @@ export function App() {
   useEffect(() => {
     const linked = readRoomParam();
     initNavigation();
-    void useData.getState().load();
+    void Promise.all([useData.getState().load(), useHistory.getState().load()]).then(() => {
+      void reconcileBadgesFromHistory();
+    });
     void useGame.getState().load();
-    void useHistory.getState().load();
     void useOnline
       .getState()
       .init()

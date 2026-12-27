@@ -10,6 +10,7 @@ import { RoomTableEditor } from '../components/RoomTable.tsx';
 import { ColorPicker, GuestForm } from '../components/GuestForm.tsx';
 import { LocationField } from '../components/LocationField.tsx';
 import { BellIcon, CloseIcon, LinkIcon, LocationPin } from '../components/BrassIcons.tsx';
+import { BadgeStrip } from '../components/BadgeIcons.tsx';
 import { isIosNonStandalone, pushSupported, subscribePush } from '../lib/push.ts';
 import { playerPresence } from '../game/presence.ts';
 import { errorText } from './OnlineHome.tsx';
@@ -223,7 +224,10 @@ export function Lobby() {
             return (
               <li key={p.id} className={pState ?? ''}>
                 <span className="dot" aria-hidden="true" style={{ background: p.color }} />
-                <span className="grow">{p.name}</span>
+                <span className="grow row" style={{ gap: 6, minWidth: 0 }}>
+                  <span>{p.name}</span>
+                  <BadgeStrip badges={p.badges} size={18} />
+                </span>
                 {(badges.length > 0 || pState) && (
                   <span className="muted small">
                     {badges.join(' · ')}
