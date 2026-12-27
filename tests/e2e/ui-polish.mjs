@@ -520,15 +520,15 @@ async function testWhatsNewSheet(browser, baseUrl) {
 
     const wakeToggle = page.getByRole('switch', { name: 'Scherm aan houden' });
     await wakeToggle.waitFor({ state: 'visible', timeout: 5000 });
-    const wakeBefore = await wakeToggle.getAttribute('aria-checked');
+    const wakeBefore = await wakeToggle.isChecked();
     await wakeToggle.click();
-    assert((await wakeToggle.getAttribute('aria-checked')) !== wakeBefore, 'Expected Wake Lock toggle to flip state');
+    assert((await wakeToggle.isChecked()) !== wakeBefore, 'Expected Wake Lock toggle to flip state');
     await wakeToggle.click();
 
     await page.getByRole('button', { name: 'Geluiden beluisteren' }).click();
     const previewBtns = page.locator('.sound-preview-grid button');
     assert((await previewBtns.count()) === 8, `Expected 8 sound preview buttons, got ${await previewBtns.count()}`);
-    await assertTouchTargets(page, 'Settings with sound preview board');
+    await assertLayoutInvariants(page, 'Settings with sound preview board');
     await previewBtns.first().click();
     await page.getByRole('button', { name: 'Geluiden verbergen' }).click();
     await page.getByRole('button', { name: 'Test', exact: true }).click();

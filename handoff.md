@@ -1,16 +1,17 @@
 # Handoff
 
-_Last updated: 23 Dec 2026_
+_Last updated: 27 Dec 2026_
 
 ## Status
 
-- **Shipped and live (M0–M6.9 + Review Waves 1–4):** https://hexxen.bjornhettema.workers.dev (Cloudflare Worker `hexxen` with static assets and Durable Object rooms; Workers Builds auto-deploys on push to `main`).
+- **Shipped and live (M0–M6.9 + Review Waves 1–4 + 23 Dec feedback fixes + Stage 1 polish):** https://hexxen.bjornhettema.workers.dev (Cloudflare Worker `hexxen` with static assets and Durable Object rooms; Workers Builds auto-deploys on push to `main`).
 - **Workspace structure:** `packages/engine` (pure deterministic rules engine), `packages/room` (multiplayer protocol + `RoomCore`), `apps/worker` (Worker API, Durable Object `Room`, KV feedback/identity/push), `apps/web` (Vite 8 + React 19 + react-three-fiber + Rapier, NL/EN PWA).
-- **Features live:** single-phone (with up to 5 paused games) and multi-phone online rooms (live ~30 Hz throw streaming, presence, delta sync, private session tokens, offline Poke, opt-in Web Push), Carved Oak & Tarnished Brass 2D/3D UI, round outdoor beer table + decals, custom Photo Coasters, opt-in 8-step 3D tutorial, cross-evening History/Stats with ASCII WhatsApp export, in-app Feedback dialog & fail-closed admin inbox, and `"What's new"` release sheet (`v0.8`).
-- **Quality & CI:** `npm run lint` (`scripts/check-conventions.mjs`: zero comments, NL/EN i18n parity, engine purity, Dutch-leak check), `npm run typecheck`, `npm test`, `npm run build:vite` + `wrangler deploy --dry-run`, and 11 Playwright E2E suites (incl. `english-smoke.mjs`) wired in `.github/workflows/ci.yml`.
+- **Features live:** single-phone (with up to 5 paused games) and multi-phone online rooms (live ~19.2 Hz cubic-interpolated throw streaming, presence, delta sync, private session tokens, offline Poke, opt-in Web Push), Screen Wake Lock, bar-audible WebAudio master bus + 8-sound preview board, honest 3-state haptic diagnostic, Carved Oak & Tarnished Brass 2D/3D UI, round outdoor beer table + decals, custom Photo Coasters, opt-in 8-step 3D tutorial, cross-game History/Stats with ASCII WhatsApp export, in-app Feedback dialog & fail-closed admin inbox, and `"What's new"` release sheet (`v0.8`).
+- **Quality & CI:** `npm run lint` (`scripts/check-conventions.mjs`: zero comments, NL/EN i18n parity, engine purity, Dutch-leak check), `npm run typecheck`, `npm test` (268 Vitest tests), `npm run build:vite` + `wrangler deploy --dry-run`, and 11 Playwright E2E suites (incl. `english-smoke.mjs` & `361×720` Honor 400 checks) wired in `.github/workflows/ci.yml`.
 - **Open items / notes:**
   - Bjorn must set `FEEDBACK_ADMIN_KEY` in Cloudflare Worker secrets for the production Feedback Inbox (`P1-01`).
   - `P2-01` (`T7` crooked-die wording contradiction between `docs/rules-engine.md` and `apps/web/src/content/rules.ts`) is parked until Bjorn decides.
+  - 3 new 26 Dec Christmas session ideas from room `FVHU` are captured in `docs/roadmap.md` Inbox and architected in `docs/v1-plan.md` (awaiting Bjorn's Q1–Q5 answers).
   - Vibration across Android devices with system haptics on remains a separate low-priority investigation track.
   - The Rapier wasm bundle is still inlined inside `vendor-rapier` (~762 KB gzip); `vendor-three` and `vendor-rapier` are split into dedicated chunks with `CacheFirst` runtime caching for art/icons.
 
@@ -231,9 +232,25 @@ _Last updated: 23 Dec 2026_
 - Lightweight `tests/e2e/run.mjs` upgrade (skipped `P5-04`/`P5-07` rewrite/renames): runs all 11 suites without aborting on first failure, prints timed PASS/FAIL summary, sets `E2E_ARTIFACTS_DIR`, and builds via `build:vite`.
 - Verification: `npm run lint` PASS, `npm run typecheck` (4/4 workspaces clean), `npm test` (121 engine + 43 room + 84 web + 9 worker = 257 Vitest tests), `npm run build` (39 precache entries, 6233.69 KiB, zero warnings), `npx wrangler deploy --dry-run` (75.69 KiB / 18.85 KiB gzip), and all 11 Playwright E2E suites green (`CHROMIUM_PATH=/usr/bin/google-chrome`).
 
+## 27 Dec 2026: KV Feedback Audit, 23 Dec Bug Fixes, Stage 1 Polish & V1 Master Plan
+
+- **Read-only Cloudflare KV audit (`hexxen-players`, `feedback:`):** collected all `22` live items without modifying or deleting production keys (`14` from 21 Dec already shipped in M6.9, `4` bugs from 23 Dec fixed today, `4` badge/unified-lobby ideas from 21 & 26 Dec triaged into `docs/v1-plan.md`). Confirmed `FEEDBACK_ADMIN_KEY` is still unset in Cloudflare Worker secrets.
+- **23 Dec bug fixes (`fa52338`):**
+  - `FB-23-2` (`docs/rules-engine.md`, `packages/engine/src/game.ts`, `packages/engine/test/turn.test.ts`, `apps/web/src/game/GameScreen.tsx`, `apps/web/test/eventFeed.test.ts`): reconciled `T5`/`D2` so `32` counts as a physical valid roll toward the 2-roll stop minimum (`turn.validThrows === 1 && turn.lastScore !== 21`; `[32, stop]` is cowardice, `[32, X, stop]` is free).
+  - `FB-23-1` (`apps/web/src/components/WhatsNewSheet.tsx`, `styles.css`, `i18n/index.ts`, `tests/e2e/ui-polish.mjs`): added nowrap `.whats-new-optout` layout + shorter NL/EN copy + `361×720` Honor 400 bounding-box assertions.
+  - `FB-23-3` (`apps/web/src/i18n/index.ts`, `apps/web/test/exportText.test.ts`, `tests/e2e/history-stats.mjs`): renamed History `"Evenings"`/`"Avonden"` labels to `"Games"`/`"Spellen"` and `"one game"`/`"één spel"`.
+  - `FB-23-4` (`apps/web/src/i18n/index.ts`, `tests/e2e/m68-paused-tutorial.mjs`, `ui-polish.mjs`, `english-smoke.mjs`): renamed `LocalExitSheet` actions to **Continue later** / **End game** (NL **Later verder** / **Spel beëindigen**).
+- **Forward Advisory Stage 1 (`a1e0d29`):**
+  - Screen Wake Lock (`apps/web/src/lib/wakeLock.ts`, `types.ts`, `store/data.ts`, `App.tsx`, `Settings.tsx`, `test/wakeLock.test.ts`): keeps screen awake on `game`, `onlineGame`, `lobby`, and `tutorial` with Settings toggle (default On) and visibility recovery.
+  - WebAudio master bus & 8-sound preview board (`apps/web/src/lib/sound.ts`, `Settings.tsx`, `styles.css`): `185 Hz` high-pass + `DynamicsCompressorNode` + `1.12` makeup gain + `220/233 Hz` `witchy()` reinforcement + collapsible 8-cue test grid.
+  - Honest 3-state haptic diagnostic (`apps/web/src/lib/haptics.ts`, `Settings.tsx`, `test/haptics.test.ts`): `testHapticPulse()` distinguishes `sent`, `blocked`, and `unsupported`, plus `70 ms` direct toggle confirmation pulse.
+  - `19.2 Hz` smoothly interpolated streaming (`apps/web/src/three/throwStream.ts`, `test/throwStream.test.ts`): `FRAME_INTERVAL_MS = 52`, `PLAYOUT_DELAY_MS = 65`, `CATCHUP_BUFFER_MS = 160`, zero-allocation cubic Hermite position interpolation with tabletop floor-clamp (~37% fewer DO WebSocket relay frames).
+- **V1 Master Plan (`docs/v1-plan.md`):** synthesized full 22-item feedback triage, V1.1–V1.5 architecture (Unified Table Lobby & mid-game QR promote, retroactive event badges & Round 50/100 progression, M4 Real-Dice Tracker, external Rapier `.wasm`, `P1-05`, custom domain, and `M7` Play Store TWA), and 6-Question Decision Card.
+- **Verification:** `npm run lint` PASS, `npm run typecheck` (4/4 workspaces clean), `npm test` (122 engine + 43 room + 94 web + 9 worker = 268 Vitest tests), `npm run build` (39 precache entries, 6238.71 KiB, `version.json` excluded, zero warnings), `npx wrangler deploy --dry-run` (75.64 KiB / 18.84 KiB gzip), and all 11 Playwright E2E suites green (`CHROMIUM_PATH=/usr/bin/google-chrome`).
+
 ## Next step
 
 - **Action needed from Bjorn:**
-  1. Set `FEEDBACK_ADMIN_KEY` in Cloudflare Worker secrets so the fail-closed Feedback Inbox works in production (`P1-01`).
-  2. Decide `P2-01` (`T7` crooked-die wording contradiction between `docs/rules-engine.md` and `apps/web/src/content/rules.ts`).
-- When Bjorn approves next features: begin **Forward Advisory Stage 1** (Screen Wake Lock, WebAudio compressor + 8-sound preview board, haptic diagnostic, 18–20 Hz interpolated `throwFrame` streaming) in `docs/roadmap.md`.
+  1. Set `FEEDBACK_ADMIN_KEY` in Cloudflare Worker secrets (`npx wrangler secret put FEEDBACK_ADMIN_KEY`) so the fail-closed Feedback Inbox works in production (`P1-01`).
+  2. Reply to the 6-Question Decision Card in `docs/v1-plan.md` (Section 9) to unlock V1-A through V1-E (starting with `GameScreen` hook extraction, `P1-05`, `P2-01` wording alignment, `FB-26-2` Unified Table Lobby, `FB-26-1`/`FB-26-3` event badges, and M4 Real-Dice Tracker).
+  3. On Honor 400: audition **Settings → Preview sounds** (8 cues), run the 3-state **Vibration Test**, and check **Keep screen awake**.
