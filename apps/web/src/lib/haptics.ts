@@ -69,6 +69,13 @@ export function canHaptic(): boolean {
   return canVibrate() || isIos();
 }
 
+export type HapticTestOutcome = 'sent' | 'blocked' | 'unsupported';
+
+export function testHapticPulse(): HapticTestOutcome {
+  if (!canHaptic()) return 'unsupported';
+  return haptic([300, 120, 300], true) ? 'sent' : 'blocked';
+}
+
 export const HAPTIC = {
   nextPlayer: [160, 90, 160],
   big: [250, 120, 320],

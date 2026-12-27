@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import type { DiePose, ThrowFrame } from '@hexxen/room';
 
-export const FRAME_INTERVAL_MS = 33;
-export const PLAYOUT_DELAY_MS = 55;
-export const CATCHUP_BUFFER_MS = 140;
+export const FRAME_INTERVAL_MS = 52;
+export const PLAYOUT_DELAY_MS = 65;
+export const CATCHUP_BUFFER_MS = 160;
 export const CATCHUP_RATE = 1.35;
 
 export interface DecodedPose {
@@ -92,6 +92,8 @@ export class StreamPlayer {
     { p: new THREE.Vector3(), q: new THREE.Quaternion() },
     { p: new THREE.Vector3(), q: new THREE.Quaternion() },
   ];
+  private tanA = new THREE.Vector3();
+  private tanB = new THREE.Vector3();
 
   setPlayer(playerId: string | null): void {
     this.expectedPlayerId = playerId;
@@ -225,7 +227,43 @@ export class StreamPlayer {
         this.outPoses[i].q.copy(pa.q);
         dice[i] = this.outPoses[i];
       } else {
-        this.outPoses[i].p.lerpVectors(pa.p, pb.p, alpha);
+        const fPrev = idx > 0 ? a.frames[idx - 1]! : null;
+        const pPrev = fPrev ? (fPrev.dice[i] ?? a.basePoses[i]) : null;
+        const fNext = idx + 2 < a.frames.length ? a.frames[idx + 2]! : null;
+        const pNext = fNext ? (fNext.dice[i] ?? pb) : null;
+        const hasPrev = !!(fPrev && pPrev && fPrev.at < fa.at);
+        const hasNext = !!(fNext && pNext && fNext.at > fb.at);
+
+        if (span > 0 && (hasPrev || hasNext)) {
+          if (hasPrev && fPrev && pPrev) {
+            const dtPrev = fb.at - fPrev.at;
+            this.tanA.subVectors(pb.p, pPrev.p).multiplyScalar(span / dtPrev);
+          } else {
+            this.tanA.subVectors(pb.p, pa.p);
+          }
+          if (hasNext && fNext && pNext) {
+            const dtNext = fNext.at - fa.at;
+            this.tanB.subVectors(pNext.p, pa.p).multiplyScalar(span / dtNext);
+          } else {
+            this.tanB.subVectors(pb.p, pa.p);
+          }
+          const t2 = alpha * alpha;
+          const t3 = t2 * alpha;
+          const h00 = 2 * t3 - 3 * t2 + 1;
+          const h10 = t3 - 2 * t2 + alpha;
+          const h01 = -2 * t3 + 3 * t2;
+          const h11 = t3 - t2;
+          const outP = this.outPoses[i].p;
+          outP.set(
+            h00 * pa.p.x + h10 * this.tanA.x + h01 * pb.p.x + h11 * this.tanB.x,
+            h00 * pa.p.y + h10 * this.tanA.y + h01 * pb.p.y + h11 * this.tanB.y,
+            h00 * pa.p.z + h10 * this.tanA.z + h01 * pb.p.z + h11 * this.tanB.z,
+          );
+          const minY = Math.min(pa.p.y, pb.p.y);
+          if (outP.y < minY) outP.y = minY;
+        } else {
+          this.outPoses[i].p.lerpVectors(pa.p, pb.p, alpha);
+        }
         this.outPoses[i].q.slerpQuaternions(pa.q, pb.q, alpha).normalize();
         dice[i] = this.outPoses[i];
       }

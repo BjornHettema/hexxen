@@ -517,6 +517,21 @@ async function testWhatsNewSheet(browser, baseUrl) {
     await enManualDrawer.getByRole('button', { name: 'Got it' }).click();
     await enManualDrawer.waitFor({ state: 'detached', timeout: 5000 });
     await page.getByRole('button', { name: 'Nederlands' }).click();
+
+    const wakeToggle = page.getByRole('switch', { name: 'Scherm aan houden' });
+    await wakeToggle.waitFor({ state: 'visible', timeout: 5000 });
+    const wakeBefore = await wakeToggle.getAttribute('aria-checked');
+    await wakeToggle.click();
+    assert((await wakeToggle.getAttribute('aria-checked')) !== wakeBefore, 'Expected Wake Lock toggle to flip state');
+    await wakeToggle.click();
+
+    await page.getByRole('button', { name: 'Geluiden beluisteren' }).click();
+    const previewBtns = page.locator('.sound-preview-grid button');
+    assert((await previewBtns.count()) === 8, `Expected 8 sound preview buttons, got ${await previewBtns.count()}`);
+    await assertTouchTargets(page, 'Settings with sound preview board');
+    await previewBtns.first().click();
+    await page.getByRole('button', { name: 'Geluiden verbergen' }).click();
+    await page.getByRole('button', { name: 'Test', exact: true }).click();
     await page.setViewportSize({ width: 390, height: 844 });
 
     await seedSettings(page, { seenWhatsNewVersion: '0.7', hideWhatsNew: false });

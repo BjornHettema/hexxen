@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import {
   CATCHUP_BUFFER_MS,
   CATCHUP_RATE,
+  FRAME_INTERVAL_MS,
   PLAYOUT_DELAY_MS,
   StreamPlayer,
   decodePose,
@@ -241,5 +242,45 @@ describe('throwStream', () => {
     player.step(Number.NaN);
     const s = player.sample();
     expect(Number.isFinite(s!.dice[0]!.p.x)).toBe(true);
+  });
+
+  it('uses 52 ms (~19.2 Hz) cadence for reduced relay volume', () => {
+    expect(FRAME_INTERVAL_MS).toBe(52);
+  });
+
+  it('interpolates parabolic flight with cubic Hermite curve closer than linear lerp', () => {
+    const player = new StreamPlayer();
+    player.setPlayer('p1');
+    const q = new THREE.Quaternion();
+    const yAt = (tSec: number) => 1 + 4 * tSec - 5 * tSec * tSec;
+    const msList = [0, 52, 104, 156];
+    for (const ms of msList) {
+      const tSec = ms / 1000;
+      player.push('p1', {
+        throwId: 1,
+        at: ms,
+        dice: [encodePose({ x: tSec, y: yAt(tSec), z: 0 }, q), null],
+      });
+    }
+    player.step(0.078);
+    const s = player.sample()!;
+    const exactY = yAt(0.078);
+    const linearMidY = (yAt(0.052) + yAt(0.104)) / 2;
+    expect(Math.abs(s.dice[0]!.p.y - exactY)).toBeLessThan(Math.abs(linearMidY - exactY));
+    expect(s.dice[0]!.p.y).toBeCloseTo(exactY, 2);
+  });
+
+  it('clamps Hermite overshoot so bounce segments do not dip below lower sample y', () => {
+    const player = new StreamPlayer();
+    player.setPlayer('p1');
+    const q = new THREE.Quaternion();
+    player.push('p1', { throwId: 1, at: 0, dice: [encodePose({ x: 0, y: 1.5, z: 0 }, q), null] });
+    player.push('p1', { throwId: 1, at: 100, dice: [encodePose({ x: 0.2, y: 0.16, z: 0 }, q), null] });
+    player.push('p1', { throwId: 1, at: 200, dice: [encodePose({ x: 0.4, y: 0.16, z: 0 }, q), null] });
+    player.push('p1', { throwId: 1, at: 300, dice: [encodePose({ x: 0.6, y: 1.5, z: 0 }, q), null] });
+
+    player.step(0.15);
+    const s = player.sample()!;
+    expect(s.dice[0]!.p.y).toBeGreaterThanOrEqual(0.16);
   });
 });

@@ -14,6 +14,7 @@ export const DEFAULT_SETTINGS: Settings = {
   sipCounter: true,
   sound: true,
   haptics: true,
+  wakeLock: true,
   waterEvery: 5,
   selectMode: 'keep',
   pushAlerts: false,

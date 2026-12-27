@@ -50,6 +50,7 @@ export interface Settings {
   waterEvery: 0 | 3 | 5 | 10;
   sound: boolean;
   haptics: boolean;
+  wakeLock: boolean;
   selectMode: 'keep' | 'reroll';
   pushAlerts: boolean;
   seenWhatsNewVersion?: string;

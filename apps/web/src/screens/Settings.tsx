@@ -9,7 +9,18 @@ import { FeedbackDialog } from '../components/FeedbackDialog.tsx';
 import { FeedbackAdminDialog } from '../components/FeedbackAdminDialog.tsx';
 import { ConfirmSheet } from '../components/ConfirmSheet.tsx';
 import { WhatsNewSheet } from '../components/WhatsNewSheet.tsx';
-import { browserName, canHaptic, haptic } from '../lib/haptics.ts';
+import { browserName, haptic, testHapticPulse } from '../lib/haptics.ts';
+import {
+  cluck,
+  coin,
+  drinkTune,
+  drip,
+  fanfare,
+  party,
+  slideWhistle,
+  unlockAudio,
+  witchy,
+} from '../lib/sound.ts';
 import { isIosNonStandalone, pushSupported, subscribePush, unsubscribePush } from '../lib/push.ts';
 import { reloadApp } from '../lib/reload.ts';
 import {
@@ -303,7 +314,23 @@ export function SettingsBody() {
           />
         </div>
         <Switch label={t('settings.sound')} checked={settings.sound} onChange={(sound) => updateSettings({ sound })} />
-        <Switch label={t('settings.haptics')} checked={settings.haptics} onChange={(haptics) => updateSettings({ haptics })} />
+        <SoundPreviewBoard />
+        <Switch
+          label={t('settings.wakeLock')}
+          checked={settings.wakeLock}
+          onChange={(wakeLock) => updateSettings({ wakeLock })}
+        />
+        <p className="muted small" style={{ margin: 0 }}>
+          {t('settings.wakeLockHint')}
+        </p>
+        <Switch
+          label={t('settings.haptics')}
+          checked={settings.haptics}
+          onChange={(haptics) => {
+            updateSettings({ haptics });
+            if (haptics) haptic(70, true);
+          }}
+        />
         <p className="muted small" style={{ margin: 0 }}>
           {t('settings.hapticsHint')}
         </p>
@@ -311,6 +338,52 @@ export function SettingsBody() {
       </section>
       <PushAlertsSection />
     </>
+  );
+}
+
+const SOUND_PREVIEWS = [
+  { key: 'settings.soundPreview.witch', play: witchy },
+  { key: 'settings.soundPreview.twentyOne', play: fanfare },
+  { key: 'settings.soundPreview.thirtyOne', play: party },
+  { key: 'settings.soundPreview.thirtyTwo', play: coin },
+  { key: 'settings.soundPreview.lowest', play: drinkTune },
+  { key: 'settings.soundPreview.coward', play: cluck },
+  { key: 'settings.soundPreview.clumsy', play: slideWhistle },
+  { key: 'settings.soundPreview.water', play: drip },
+] as const;
+
+function SoundPreviewBoard() {
+  const t = useT();
+  const [open, setOpen] = useState(false);
+
+  return (
+    <div className="stack">
+      <button
+        type="button"
+        className="btn small"
+        aria-expanded={open}
+        onClick={() => setOpen((cur) => !cur)}
+      >
+        {open ? t('settings.soundPreviewHide') : t('settings.soundPreviewToggle')}
+      </button>
+      {open && (
+        <div className="sound-preview-grid">
+          {SOUND_PREVIEWS.map((item) => (
+            <button
+              key={item.key}
+              type="button"
+              className="btn small"
+              onClick={() => {
+                unlockAudio();
+                item.play();
+              }}
+            >
+              {t(item.key)}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -373,8 +446,14 @@ function HapticsTest() {
         type="button"
         className="btn small"
         onClick={() => {
-          const ok = canHaptic() && haptic([300, 120, 300], true);
-          setResult(`${ok ? t('settings.hapticsSent') : t('settings.hapticsUnsupported')} (${browserName()})`);
+          const outcome = testHapticPulse();
+          const key =
+            outcome === 'sent'
+              ? 'settings.hapticsSent'
+              : outcome === 'blocked'
+                ? 'settings.hapticsBlocked'
+                : 'settings.hapticsUnsupported';
+          setResult(`${t(key)} (${browserName()})`);
         }}
       >
         {t('settings.hapticsTest')}

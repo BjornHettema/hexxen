@@ -3,6 +3,31 @@ let last = 0;
 let lastClink = 0;
 const clackBuffers = new WeakMap<AudioContext, AudioBuffer>();
 const splashBuffers = new WeakMap<AudioContext, AudioBuffer>();
+const masterBuses = new WeakMap<AudioContext, AudioNode>();
+
+function getMasterBus(ac: AudioContext): AudioNode {
+  const hit = masterBuses.get(ac);
+  if (hit) return hit;
+  if (typeof ac.createDynamicsCompressor !== 'function') {
+    masterBuses.set(ac, ac.destination);
+    return ac.destination;
+  }
+  const hp = ac.createBiquadFilter();
+  hp.type = 'highpass';
+  hp.frequency.value = 185;
+  hp.Q.value = 0.707;
+  const comp = ac.createDynamicsCompressor();
+  comp.threshold.value = -16;
+  comp.knee.value = 12;
+  comp.ratio.value = 4;
+  comp.attack.value = 0.003;
+  comp.release.value = 0.16;
+  const makeup = ac.createGain();
+  makeup.gain.value = 1.12;
+  hp.connect(comp).connect(makeup).connect(ac.destination);
+  masterBuses.set(ac, hp);
+  return hp;
+}
 
 function getClackBuffer(ac: AudioContext): AudioBuffer {
   const hit = clackBuffers.get(ac);
@@ -71,7 +96,7 @@ function voice(ac: AudioContext, v: Voice): OscillatorNode {
     if (v.filter.q !== undefined) f.Q.value = v.filter.q;
     out = out.connect(f);
   }
-  out.connect(g).connect(ac.destination);
+  out.connect(g).connect(getMasterBus(ac));
   o.start(v.t0);
   o.stop(v.t0 + v.dur + (v.tail ?? 0.03));
   return o;
@@ -107,7 +132,7 @@ export function clack(volume: number): void {
   bp.Q.value = 3;
   const gain = ac.createGain();
   gain.gain.value = v * 0.9;
-  src.connect(bp).connect(gain).connect(ac.destination);
+  src.connect(bp).connect(gain).connect(getMasterBus(ac));
   src.start(now);
 }
 
@@ -125,6 +150,8 @@ export function witchy(): void {
   const now = ac.currentTime;
   tone(ac, 110, now, 1.3, 0.06, 'triangle');
   tone(ac, 116.5, now, 1.3, 0.06, 'triangle');
+  tone(ac, 220, now, 1.3, 0.045, 'triangle');
+  tone(ac, 233, now, 1.3, 0.045, 'triangle');
   const glide = voice(ac, { type: 'sine', t0: now, freq: 988, to: 415, glide: 1.1, dur: 1.2, peak: 0.12, attack: 0.12, hold: 0.9, tail: 0.05 });
   const lfo = ac.createOscillator();
   const depth = ac.createGain();
@@ -309,6 +336,6 @@ export function splash(): void {
   gain.gain.setValueAtTime(0.001, now);
   gain.gain.exponentialRampToValueAtTime(0.28, now + 0.02);
   gain.gain.exponentialRampToValueAtTime(0.001, now + 0.21);
-  src.connect(bp).connect(gain).connect(ac.destination);
+  src.connect(bp).connect(gain).connect(getMasterBus(ac));
   src.start(now);
 }

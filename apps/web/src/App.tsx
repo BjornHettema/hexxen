@@ -13,6 +13,7 @@ import { SettingsScreen } from './screens/Settings.tsx';
 import { Rules } from './screens/Rules.tsx';
 import { PlayChoice } from './screens/PlayChoice.tsx';
 import { checkBuildFreshness } from './lib/reload.ts';
+import { useScreenWakeLock } from './lib/wakeLock.ts';
 import { InviteJoinSheet } from './components/InviteJoinSheet.tsx';
 import { WhatsNewSheet } from './components/WhatsNewSheet.tsx';
 import { WHATS_NEW_VERSION } from './content/whatsNew.ts';
@@ -59,12 +60,15 @@ export function App() {
   const loaded = useData((s) => s.loaded);
   const gameLoaded = useGame((s) => s.loaded);
   const lang = useData((s) => s.settings.lang);
+  const wakeLock = useData((s) => s.settings.wakeLock);
   const hideWhatsNew = useData((s) => !!s.settings.hideWhatsNew);
   const seenWhatsNewVersion = useData((s) => s.settings.seenWhatsNewVersion);
   const roomCode = useOnline((s) => (s.code && s.status !== 'closed' ? s.code : null));
   const roomPhase = useOnline((s) => (s.joined ? (s.snapshot?.phase ?? null) : null));
   const onlineIdle = useOnline((s) => s.status === 'idle' && !s.code && !s.snapshot && !s.error);
   const [onlineReady, setOnlineReady] = useState(false);
+
+  useScreenWakeLock(wakeLock && (screen === 'game' || screen === 'onlineGame' || screen === 'lobby' || screen === 'tutorial'));
 
   useEffect(() => {
     const linked = readRoomParam();
