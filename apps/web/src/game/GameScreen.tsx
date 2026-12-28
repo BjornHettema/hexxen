@@ -111,6 +111,7 @@ export function GameScreen({ src }: { src: GameSource }) {
   const pendingHold = useRef<DieFace | null>(null);
   const throwStreamRef = useRef<StreamPlayer | null>(null);
   const watchLiveRef = useRef<{ playerId: string; live: TableLive; at: number } | null>(null);
+  const sceneWakeRef = useRef<(() => void) | null>(null);
   const throwId = useRef(0);
   const seenSeq = useRef(seq);
   const seenTurn = useRef(turnKey(state));
@@ -405,12 +406,15 @@ export function GameScreen({ src }: { src: GameSource }) {
       if (live.mode === 'hand') {
         watchLiveRef.current = { playerId, live, at: Date.now() };
         setWatchSelected([false, false]);
+        sceneWakeRef.current?.();
       } else if (live.mode === 'settled' && live.selected) {
         setWatchSelected([live.selected[0], live.selected[1]]);
+        sceneWakeRef.current?.();
       } else if (live.mode === 'rolling' && live.cue && settings.sound) {
         if (live.cue === 'clack') clack(0.55);
         else if (live.cue === 'glassClink') glassClink(0.6);
         else if (live.cue === 'splash') splash();
+        sceneWakeRef.current?.();
       }
     });
   }, [src.subscribeTableLive, settings.sound]);
@@ -425,6 +429,7 @@ export function GameScreen({ src }: { src: GameSource }) {
       if (stream.push(playerId, frame, active)) {
         watchLiveRef.current = null;
         setStreamOwner((cur) => (cur === active ? cur : active));
+        sceneWakeRef.current?.();
       }
     });
   }, [src.subscribeThrowFrames]);
@@ -692,6 +697,7 @@ export function GameScreen({ src }: { src: GameSource }) {
               {...(src.sendTableLive ? { onTableLive: src.sendTableLive } : {})}
               {...(src.subscribeTableLive ? { watchLive: watchLiveRef, watchSelected } : {})}
               paused={(menuOpen || exitOpen || confirm !== null || phase === 'pass' || phase === 'roundDone') && phase !== 'rolling'}
+              wakeRef={sceneWakeRef}
               onContextLost={() => setGlLost(true)}
               onContextRestored={() => {
                 setGlLost(false);

@@ -37,7 +37,7 @@ export const RULES: Record<'nl' | 'en', RulesDoc> = {
         heading: "Bijzondere regels",
         items: [
           { text: "Als een speler na zijn eerste worp alsnog besluit te stoppen op een getal anders dan 21, moet deze een slok nemen uit lafheid. Indien dit de laagste score blijkt, drinkt de speler alsnog 1 extra slok." },
-          { text: "Een speler die een of beide dobbelstenen van tafel werpt, of op andere wijze een ongeldige worp (bijvoorbeeld een schuin liggende steen) maakt, dient 1 slok te nemen uit incapabelheid." },
+          { text: "Een speler die een of beide dobbelstenen van tafel (of in een glas) werpt, dient 1 slok te nemen uit incapabelheid en gooit opnieuw. Ligt een steen schuin op tafel, dan kost dat 0 slokken en wordt alleen de schuine steen gratis opnieuw geworpen." },
           { text: "Tijdens het spel wordt fair play als norm gehanteerd. Het is niet de bedoeling dat een Heks de tafel tactisch verlaat kort na benoeming, of andere soortgelijke trucjes. De acceptabele norm voor het minimaal aantal spelrondes voor een nieuw benoemde Heks is 3." },
           { text: "Als de Heks voor de start van een ronde tussentijds (of permanent) afwezig raakt van het spel, zijn geworpen dubbels niet voor rekening van deze Heks. Er kan in de tussentijd wel een nieuwe Heks benoemd worden door de actieve spelers bij een 11-worp." },
           { text: "Er is geen limiet op geworpen 32's in 1 beurt. De '1x 1 steen vasthouden' regel reset niet." },
@@ -81,7 +81,7 @@ export const RULES: Record<'nl' | 'en', RulesDoc> = {
         heading: "Special rules",
         items: [
           { text: "If a player decides to stop after their first throw on anything other than 21, they must take a sip for chickening out. If it turns out to be the lowest score, they drink 1 extra sip on top." },
-          { text: "A player who throws one or both dice off the table, or otherwise makes an invalid throw (for example a die lying at a slant), must take 1 sip for incompetence." },
+          { text: "A player who throws one or both dice off the table (or into a glass) must take 1 sip for incompetence and throws again. If a die lands crooked on the table, it costs 0 sips and only the crooked die is re-thrown for free." },
           { text: "Fair play is the norm. A Witch is not supposed to tactically leave the table shortly after being appointed, or pull similar tricks. The accepted minimum for a newly appointed Witch is 3 rounds." },
           { text: "If the Witch becomes absent before the start of a round (temporarily or permanently), doubles thrown are not on this Witch. In the meantime, the active players can still appoint a new Witch on an 11." },
           { text: "There is no limit on 32s thrown in one turn. The 'hold 1 die once' rule does not reset." },

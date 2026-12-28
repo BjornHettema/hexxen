@@ -1,6 +1,6 @@
 import { Suspense, useCallback, useEffect, useMemo, useRef, type MutableRefObject } from 'react';
 import * as THREE from 'three';
-import { Canvas } from '@react-three/fiber';
+import { Canvas, useThree } from '@react-three/fiber';
 import { Physics } from '@react-three/rapier';
 import type { TableLive, ThrowFrame } from '@hexxen/room';
 import type { DiceStyle, PipStyle, Quality, TableConfig } from '../lib/types.ts';
@@ -36,12 +36,56 @@ export interface SceneProps {
   watchLive?: MutableRefObject<{ playerId: string; live: TableLive; at: number } | null> | undefined;
   watchSelected?: [boolean, boolean] | undefined;
   paused?: boolean | undefined;
+  wakeRef?: MutableRefObject<(() => void) | null> | undefined;
   onContextLost?: (() => void) | undefined;
   onContextRestored?: (() => void) | undefined;
 }
 
+function SceneWakeBridge({
+  wakeRef,
+  props,
+}: {
+  wakeRef?: MutableRefObject<(() => void) | null> | undefined;
+  props: SceneProps;
+}) {
+  const { invalidate } = useThree();
+  useEffect(() => {
+    if (!wakeRef) return;
+    wakeRef.current = invalidate;
+    return () => {
+      if (wakeRef.current === invalidate) wakeRef.current = null;
+    };
+  }, [wakeRef, invalidate]);
+
+  useEffect(() => {
+    if (!props.paused) invalidate();
+  }, [
+    invalidate,
+    props.paused,
+    props.table,
+    props.seats,
+    props.viewerId,
+    props.camMode,
+    props.phase,
+    props.inHand[0],
+    props.inHand[1],
+    props.selected[0],
+    props.selected[1],
+    props.watchSelected?.[0],
+    props.watchSelected?.[1],
+    props.diceStyle,
+    props.pipStyle,
+    props.quality,
+    props.throwCmd?.id,
+    props.watch?.key,
+    props.watch?.focusId,
+  ]);
+
+  return null;
+}
+
 export default function Scene(props: SceneProps) {
-  const { table, seats, viewerId, quality, paused = false, onContextLost, onContextRestored } = props;
+  const { table, seats, viewerId, quality, paused = false, wakeRef, onContextLost, onContextRestored } = props;
   const high = quality === 'high';
   const focus = useRef<Focus>({ point: new THREE.Vector3(), valid: false, spread: 0, streaming: false });
   const splashRef = useRef<((x: number, y: number, z: number) => void) | null>(null);
@@ -84,7 +128,7 @@ export default function Scene(props: SceneProps) {
 
   return (
     <Canvas
-      frameloop={paused ? 'never' : 'always'}
+      frameloop={paused ? 'never' : 'demand'}
       shadows={high}
       dpr={high ? [1, 2] : 1}
       gl={{ antialias: high, powerPreference: 'high-performance' }}
@@ -109,6 +153,7 @@ export default function Scene(props: SceneProps) {
         };
       }}
     >
+      <SceneWakeBridge wakeRef={wakeRef} props={props} />
       <color attach="background" args={[high ? '#120d0a' : '#0d0906']} />
       <fog attach="fog" args={['#120d0a', high ? 26 : 30, high ? 84 : 90]} />
       <WarmLanternEnvironment enabled={high} />

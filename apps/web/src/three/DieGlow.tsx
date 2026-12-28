@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
-import { useFrame } from '@react-three/fiber';
+import { useFrame, useThree } from '@react-three/fiber';
 import { DIE_SIZE } from './diceAssets.ts';
 
 let haloTexture: THREE.CanvasTexture | null = null;
@@ -23,6 +23,7 @@ function halo(): THREE.CanvasTexture {
 }
 
 export function DieGlow({ light, visible }: { light: boolean; visible: boolean }) {
+  const { invalidate } = useThree();
   const haloMat = useMemo(
     () =>
       new THREE.SpriteMaterial({
@@ -39,12 +40,17 @@ export function DieGlow({ light, visible }: { light: boolean; visible: boolean }
 
   useEffect(() => () => haloMat.dispose(), [haloMat]);
 
+  useEffect(() => {
+    if (visible) invalidate();
+  }, [visible, invalidate]);
+
   useFrame((state) => {
     if (!visible) return;
     const pulse = 0.5 + 0.5 * Math.sin(state.clock.elapsedTime * 4);
     haloMat.opacity = 0.55 + 0.2 * pulse;
     sprite.current?.scale.setScalar(DIE_SIZE * (2.3 + 0.15 * pulse));
     if (lamp.current) lamp.current.intensity = 1.2 + 0.6 * pulse;
+    state.invalidate();
   });
 
   return (

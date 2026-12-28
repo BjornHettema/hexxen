@@ -1,4 +1,4 @@
-import { useRef, type MutableRefObject } from 'react';
+import { useEffect, useRef, type MutableRefObject } from 'react';
 import * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
 import type { Focus, ScenePhase, WorldSeat } from './types.ts';
@@ -22,12 +22,16 @@ export function CameraRig({
   tableSize: number;
   focus: MutableRefObject<Focus>;
 }) {
-  const { camera } = useThree();
+  const { camera, invalidate } = useThree();
   const look = useRef(new THREE.Vector3());
   const up = useRef(new THREE.Vector3(0, 1, 0));
   const first = useRef(true);
 
-  useFrame((_, dtRaw) => {
+  useEffect(() => {
+    invalidate();
+  }, [invalidate, phase, mode, viewer, tableSize]);
+
+  useFrame((state, dtRaw) => {
     const dt = Math.min(dtRaw, 0.05);
     const top = mode === 'top';
     const back = 1.8;
@@ -73,6 +77,14 @@ export function CameraRig({
     up.current.lerp(upT, k).normalize();
     camera.up.copy(up.current);
     camera.lookAt(look.current);
+
+    if (
+      camera.position.distanceToSquared(posT) > 1e-5 ||
+      look.current.distanceToSquared(lookT) > 1e-5 ||
+      up.current.distanceToSquared(upT) > 1e-5
+    ) {
+      state.invalidate();
+    }
   });
 
   return null;

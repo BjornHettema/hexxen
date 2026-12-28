@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, type MutableRefObject } from 'react';
 import * as THREE from 'three';
-import { useFrame } from '@react-three/fiber';
+import { useFrame, useThree } from '@react-three/fiber';
 import { CylinderCollider, RigidBody } from '@react-three/rapier';
 import type { Quality, TableConfig } from '../lib/types.ts';
 import { glassLayout } from '../lib/table.ts';
@@ -91,7 +91,7 @@ function proceduralCoasterTexture(): THREE.CanvasTexture {
 
 const coasterEdgeMat = new THREE.MeshStandardMaterial({ color: '#bfa57a', roughness: 0.92, metalness: 0.02 });
 
-function coasterMaterialFor(url?: string): THREE.MeshStandardMaterial {
+function coasterMaterialFor(url?: string, onLoad?: () => void): THREE.MeshStandardMaterial {
   if (!url) {
     if (!defaultCoasterMat) {
       defaultCoasterMat = new THREE.MeshStandardMaterial({
@@ -145,6 +145,7 @@ function coasterMaterialFor(url?: string): THREE.MeshStandardMaterial {
     latest.mat.needsUpdate = true;
     latest.tex.dispose();
     latest.tex = next;
+    onLoad?.();
   });
   initialTex.colorSpace = THREE.SRGBColorSpace;
   const mat = new THREE.MeshStandardMaterial({ map: initialTex, roughness: 0.74, metalness: 0.08 });
@@ -214,6 +215,7 @@ function FoamSplashBurst({
 }: {
   triggerRef: MutableRefObject<((x: number, y: number, z: number) => void) | null>;
 }) {
+  const { invalidate } = useThree();
   const meshRefs = useRef<(THREE.Mesh | null)[]>(Array.from({ length: DROPLET_COUNT }, () => null));
   const pool = useRef<DropletState[]>(
     Array.from({ length: DROPLET_COUNT }, () => ({
@@ -252,14 +254,16 @@ function FoamSplashBurst({
           m.scale.setScalar(1);
         }
       }
+      invalidate();
     };
     return () => {
       triggerRef.current = null;
     };
-  }, [triggerRef]);
+  }, [triggerRef, invalidate]);
 
-  useFrame((_, dtRaw) => {
+  useFrame((state, dtRaw) => {
     const dt = Math.min(dtRaw, 1 / 30);
+    let anyActive = false;
     for (let i = 0; i < DROPLET_COUNT; i++) {
       const d = pool.current[i]!;
       if (!d.active) continue;
@@ -270,6 +274,7 @@ function FoamSplashBurst({
         if (m) m.visible = false;
         continue;
       }
+      anyActive = true;
       d.vy -= 14 * dt;
       d.px += d.vx * dt;
       d.py += d.vy * dt;
@@ -280,6 +285,7 @@ function FoamSplashBurst({
         m.scale.setScalar(s);
       }
     }
+    if (anyActive) state.invalidate();
   });
 
   return (
@@ -312,12 +318,13 @@ export function BeerGlasses({
   coasterUrl?: string;
   splashRef: MutableRefObject<((x: number, y: number, z: number) => void) | null>;
 }) {
+  const { invalidate } = useThree();
   const high = quality === 'high';
   const placements = useMemo(() => glassLayout(table, seats), [table, seats]);
   const seatMap = useMemo(() => new Map(seats.map((s) => [s.id, s])), [seats]);
   const witchIds = useMemo(() => new Set(seats.filter((s) => s.isWitch).map((s) => s.id)), [seats]);
 
-  const fallbackCoasterMat = useMemo(() => coasterMaterialFor(coasterUrl), [coasterUrl]);
+  const fallbackCoasterMat = useMemo(() => coasterMaterialFor(coasterUrl, () => invalidate()), [coasterUrl, invalidate]);
   const coasterLowMat = useMemo(() => new THREE.MeshStandardMaterial({ color: '#291e15', roughness: 0.9 }), []);
   const glassHighMat = useMemo(
     () =>
@@ -367,7 +374,7 @@ export function BeerGlasses({
         const isWitch = witchIds.has(g.seatId);
         const seat = seatMap.get(g.seatId);
         const seatCoasterUrl = seat?.coasterPhoto ?? (seat?.coasterId ? resolveCoasterUrl(seat.coasterId) : coasterUrl);
-        const seatCoasterMat = seatCoasterUrl ? coasterMaterialFor(seatCoasterUrl) : fallbackCoasterMat;
+        const seatCoasterMat = seatCoasterUrl ? coasterMaterialFor(seatCoasterUrl, () => invalidate()) : fallbackCoasterMat;
         const isSquare = seat?.coasterShape === 'roundedSquare';
         const candleOffsetX = g.nz * 0.38;
         const candleOffsetZ = -g.nx * 0.38;

@@ -379,7 +379,7 @@ export function DiceRig(props: DiceRigProps) {
 
     const time = state.clock.elapsedTime;
     if (P.phase === 'watch' && P.watch) {
-      watchFrame(P.watch, dt, time);
+      watchFrame(P.watch, dt, state.invalidate);
       return;
     }
     settledKey.current = -1;
@@ -445,6 +445,7 @@ export function DiceRig(props: DiceRigProps) {
         scripted.current = null;
         P.onRolled({ values: sc.values, thrown: sc.thrown, offTable: false, cocked: [false, false], inGlass: false });
       }
+      state.invalidate();
       return;
     }
     if (sc && P.phase !== 'rolling') scripted.current = null;
@@ -630,9 +631,12 @@ export function DiceRig(props: DiceRigProps) {
         }
       }
     }
+    if (P.phase === 'hand' || P.phase === 'idle' || P.phase === 'rolling' || roll.current !== null || scripted.current !== null) {
+      state.invalidate();
+    }
   });
 
-  const watchFrame = (w: WatchInfo, dt: number, time: number) => {
+  const watchFrame = (w: WatchInfo, dt: number, invalidate: () => void) => {
     roll.current = null;
     if (lastWatchPlayer.current !== w.playerId) {
       lastWatchPlayer.current = w.playerId;
@@ -644,6 +648,7 @@ export function DiceRig(props: DiceRigProps) {
     const info = stream?.peek() ?? null;
     const hasNewStream = !!info && info.seq !== settledStreamSeq.current;
     let hop = false;
+    let needMore = false;
 
     if (w.key !== settledKey.current) {
       if (!w.thrown) {
@@ -657,6 +662,7 @@ export function DiceRig(props: DiceRigProps) {
           drainTime.current = 0;
         }
         drainTime.current += dt;
+        needMore = true;
         if (info.finished || drainTime.current >= 0.15) {
           const finalSample = stream.sample();
           const rest: [StreamRest, StreamRest] = [0, 1].map((i) => {
@@ -722,6 +728,7 @@ export function DiceRig(props: DiceRigProps) {
           focus.point.set(fx, HALF, fz);
           focus.spread = 1.8;
         }
+        invalidate();
         return;
       }
     }
@@ -756,6 +763,12 @@ export function DiceRig(props: DiceRigProps) {
         h.v.set(0, 0, 0);
         b.setNextKinematicTranslation(h.p);
         b.setNextKinematicRotation(h.q);
+        if (
+          h.p.distanceToSquared(liveHandPose.current[i]) > 1e-5 ||
+          Math.abs(h.q.dot(liveHandQuat.current[i])) < 0.9999
+        ) {
+          needMore = true;
+        }
         return;
       }
       if (w.values) {
@@ -766,21 +779,25 @@ export function DiceRig(props: DiceRigProps) {
           if (hop) h.v.y += 9 + i * 2;
         }
       } else {
-        target.set(w.seat.x * 0.82 + px * side * 0.32, 1.5 + Math.sin(time * 2 + i * 1.3) * 0.05, w.seat.z * 0.82 + pz * side * 0.32);
+        target.set(w.seat.x * 0.82 + px * side * 0.32, 1.5, w.seat.z * 0.82 + pz * side * 0.32);
       }
       accel.copy(target).sub(h.p).multiplyScalar(SPRING_K * 0.6).addScaledVector(h.v, -SPRING_C * 1.2);
       h.v.addScaledVector(accel, dt);
       if (h.v.length() > 60) h.v.setLength(60);
       h.p.addScaledVector(h.v, dt);
-      if (w.values) {
-        const yaw = r && r.onTable ? r.yaw : yaws.current[i];
-        h.q.slerp(faceUp(w.values[i], yaw, restQ), 1 - Math.exp(-dt * 7));
-      } else {
-        const angle = 1.2 * dt;
-        h.q.premultiply(dq.setFromAxisAngle(IDLE_AXIS, angle)).normalize();
-      }
+      const yaw = w.values && r && r.onTable ? r.yaw : yaws.current[i];
+      const desiredFace: DieFace = w.values ? w.values[i] : i === 0 ? 6 : 5;
+      faceUp(desiredFace, yaw, restQ);
+      h.q.slerp(restQ, 1 - Math.exp(-dt * 7));
       b.setNextKinematicTranslation(h.p);
       b.setNextKinematicRotation(h.q);
+      if (
+        h.p.distanceToSquared(target) > 1e-5 ||
+        h.v.lengthSq() > 1e-4 ||
+        Math.abs(h.q.dot(restQ)) < 0.9999
+      ) {
+        needMore = true;
+      }
     });
     const focus = p.current.focus.current;
     focus.valid = true;
@@ -797,6 +814,7 @@ export function DiceRig(props: DiceRigProps) {
       focus.point.set(fx, HALF, fz);
       focus.spread = 1.8;
     }
+    if (needMore) invalidate();
   };
 
   const onHit = (i: 0 | 1, payload: CollisionEnterPayload) => {

@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
+import { useThree } from '@react-three/fiber';
 import { CuboidCollider, CylinderCollider, RigidBody } from '@react-three/rapier';
 import type { Quality, TableConfig } from '../lib/types.ts';
 import { RECT_MAT_HEIGHT, SEAT_MARKER_INSET, seatWorld, tableSurfaceY } from '../lib/table.ts';
@@ -19,10 +20,10 @@ let cachedOakRough: THREE.CanvasTexture | null = null;
 let cachedOutdoorTop: THREE.CanvasTexture | null = null;
 const decalCache = new Map<string, THREE.Texture>();
 
-function decalTexture(url: string): THREE.Texture {
+function decalTexture(url: string, onLoad?: () => void): THREE.Texture {
   const hit = decalCache.get(url);
   if (hit) return hit;
-  const tex = textureLoader.load(url);
+  const tex = textureLoader.load(url, () => onLoad?.());
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 8;
   decalCache.set(url, tex);
@@ -68,9 +69,9 @@ function outdoorTopTexture(): THREE.CanvasTexture {
   return tex;
 }
 
-function oakAlbedoTexture(): THREE.Texture {
+function oakAlbedoTexture(onLoad?: () => void): THREE.Texture {
   if (cachedOakAlbedo) return cachedOakAlbedo;
-  const tex = textureLoader.load('/art/table-oak-albedo.webp');
+  const tex = textureLoader.load('/art/table-oak-albedo.webp', () => onLoad?.());
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.anisotropy = 8;
@@ -78,9 +79,9 @@ function oakAlbedoTexture(): THREE.Texture {
   return tex;
 }
 
-function centerInlayTexture(): THREE.Texture {
+function centerInlayTexture(onLoad?: () => void): THREE.Texture {
   if (cachedCenterInlay) return cachedCenterInlay;
-  const tex = textureLoader.load('/art/table-center-inlay.webp');
+  const tex = textureLoader.load('/art/table-center-inlay.webp', () => onLoad?.());
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 8;
   cachedCenterInlay = tex;
@@ -276,6 +277,7 @@ export function TableMesh({
   quality: Quality;
   viewerId: string;
 }) {
+  const { invalidate } = useThree();
   const high = quality === 'high';
   const T = TABLE_TOP_THICKNESS;
   const isRound = table.shape === 'round';
@@ -287,7 +289,7 @@ export function TableMesh({
 
   const woodBundle = useMemo(() => {
     if (isRound) return null;
-    const map = oakAlbedoTexture().clone();
+    const map = oakAlbedoTexture(() => invalidate()).clone();
     map.needsUpdate = true;
     map.wrapS = map.wrapT = THREE.RepeatWrapping;
     const rx = Math.max(1.5, L / 5.2);
@@ -317,7 +319,7 @@ export function TableMesh({
       metalness: 0.05,
     });
     return { mat, map, relief, rough };
-  }, [isRound, high, L, W]);
+  }, [isRound, high, L, W, invalidate]);
 
   useEffect(() => {
     if (!woodBundle) return;
@@ -346,13 +348,13 @@ export function TableMesh({
   const inlayMat = useMemo(
     () =>
       new THREE.MeshStandardMaterial({
-        map: centerInlayTexture(),
+        map: centerInlayTexture(() => invalidate()),
         transparent: true,
         depthWrite: true,
         roughness: 0.64,
         metalness: 0.18,
       }),
-    [],
+    [invalidate],
   );
 
   useEffect(
@@ -373,7 +375,7 @@ export function TableMesh({
     () =>
       chosenDecalUrl
         ? new THREE.MeshStandardMaterial({
-            map: decalTexture(chosenDecalUrl),
+            map: decalTexture(chosenDecalUrl, () => invalidate()),
             transparent: true,
             depthWrite: false,
             polygonOffset: true,
@@ -382,7 +384,7 @@ export function TableMesh({
             metalness: 0.08,
           })
         : null,
-    [chosenDecalUrl],
+    [chosenDecalUrl, invalidate],
   );
 
   useEffect(() => () => roundDecalMat?.dispose(), [roundDecalMat]);
