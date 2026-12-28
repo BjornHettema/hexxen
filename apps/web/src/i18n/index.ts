@@ -490,6 +490,12 @@ const nl = {
   'badges.iron-witch.title': 'IJzeren Heks',
   'badges.iron-witch.req': 'Blijf 10 rondes op rij Heks in één spel.',
   'badges.iron-witch.flavor': 'Niemand kreeg die hoed nog van je hoofd.',
+  'badges.high-roller.title': 'High Roller',
+  'badges.high-roller.req': 'Eindig 3 rondes op rij op 21.',
+  'badges.high-roller.flavor': 'Drie keer 21 op rij — wie heeft deze stenen gewogen?',
+  'badges.need-glasses.title': 'Glazen nodig?',
+  'badges.need-glasses.req': 'Gooi 3 keer van tafel in één ronde.',
+  'badges.need-glasses.flavor': 'Brillenglazen welteverstaan — geen extra bierglazen.',
   'common.loading': 'Laden…',
 } as const;
 
@@ -983,6 +989,12 @@ const en: Record<Key, string> = {
   'badges.iron-witch.title': 'Iron Witch',
   'badges.iron-witch.req': 'Stay Witch for 10 consecutive rounds in one game.',
   'badges.iron-witch.flavor': 'Nobody could pry that hat off your head.',
+  'badges.high-roller.title': 'High Roller',
+  'badges.high-roller.req': 'End 3 consecutive rounds on 21.',
+  'badges.high-roller.flavor': 'Three 21s in a row — did someone weight these dice?',
+  'badges.need-glasses.title': 'Need Glasses?',
+  'badges.need-glasses.req': 'Throw off the table 3 times in one round.',
+  'badges.need-glasses.flavor': 'Eyeglasses, that is — definitely not more beer glasses.',
   'common.loading': 'Loading…',
 };
 

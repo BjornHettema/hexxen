@@ -3073,7 +3073,7 @@ button.menu-item:not(:disabled):active {
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   vertical-align: middle;
 }
 

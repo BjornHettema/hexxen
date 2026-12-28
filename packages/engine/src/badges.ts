@@ -5,7 +5,9 @@ export type BadgeId =
   | 'lucky-32'
   | 'witch-cauldron'
   | 'centurion-100'
-  | 'iron-witch';
+  | 'iron-witch'
+  | 'high-roller'
+  | 'need-glasses';
 
 export const BADGE_IDS: readonly BadgeId[] = [
   'unlucky-11',
@@ -13,6 +15,8 @@ export const BADGE_IDS: readonly BadgeId[] = [
   'witch-cauldron',
   'centurion-100',
   'iron-witch',
+  'high-roller',
+  'need-glasses',
 ];
 
 const BADGE_SET = new Set<string>(BADGE_IDS);
@@ -30,7 +34,14 @@ export interface EarnedBadgeEvent {
 export function earnedBadgeEvents(events: readonly GameEvent[]): EarnedBadgeEvent[] {
   const participants = new Set<PlayerId>();
   for (const e of events) {
-    if (e.type === 'playerAdded' || e.type === 'turnStarted' || e.type === 'turnEnded' || e.type === 'thrown') {
+    if (
+      e.type === 'playerAdded' ||
+      e.type === 'turnStarted' ||
+      e.type === 'turnEnded' ||
+      e.type === 'thrown' ||
+      e.type === 'invalidThrow' ||
+      e.type === 'cockedThrow'
+    ) {
       participants.add(e.playerId);
     } else if (e.type === 'roundStarted') {
       for (const id of e.order) participants.add(id);
@@ -54,14 +65,25 @@ export function earnedBadgeEvents(events: readonly GameEvent[]): EarnedBadgeEven
   let activeTurn32s = 0;
   const witchOwnDoubles = new Map<PlayerId, number>();
   const totalSips = new Map<PlayerId, number>();
+  const streak21 = new Map<PlayerId, number>();
+  const roundInvalids = new Map<PlayerId, number>();
 
   for (let i = 0; i < events.length; i++) {
     const e = events[i]!;
     switch (e.type) {
+      case 'roundStarted':
+        roundInvalids.clear();
+        break;
       case 'turnStarted':
         activeTurnPlayer = e.playerId;
         activeTurn32s = 0;
         break;
+      case 'invalidThrow': {
+        const next = (roundInvalids.get(e.playerId) ?? 0) + 1;
+        roundInvalids.set(e.playerId, next);
+        if (next >= 3) award(e.playerId, 'need-glasses', i);
+        break;
+      }
       case 'thrown':
         if (e.score === 32) {
           if (activeTurnPlayer !== e.playerId) {
@@ -99,11 +121,24 @@ export function earnedBadgeEvents(events: readonly GameEvent[]): EarnedBadgeEven
           if (next >= 100) award(id, 'centurion-100', i);
         }
         break;
-      case 'roundEnded':
+      case 'roundEnded': {
         if (witch && e.round - witch.appointedInRound + 1 >= 10) {
           award(witch.playerId, 'iron-witch', i);
         }
+        const hit21 = new Set<PlayerId>();
+        for (const r of e.results) {
+          if (r.score === 21) hit21.add(r.playerId);
+        }
+        for (const id of streak21.keys()) {
+          if (!hit21.has(id)) streak21.set(id, 0);
+        }
+        for (const id of hit21) {
+          const next = (streak21.get(id) ?? 0) + 1;
+          streak21.set(id, next);
+          if (next >= 3) award(id, 'high-roller', i);
+        }
         break;
+      }
       default:
         break;
     }

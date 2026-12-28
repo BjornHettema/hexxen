@@ -1,11 +1,11 @@
 ---
 name: hexxen-badges-identity
-description: Guides Hexxen's deterministic Profile Badge System (B1..B5), Profile-to-History identity bridge, HEX-XXXX KV sync, ProfileSpec.badges lobby broadcast, and Tarnished Brass SVG medallions.
+description: Guides Hexxen's deterministic Profile Badge System (B1..B7), Profile-to-History identity bridge, HEX-XXXX KV sync, ProfileSpec.badges lobby broadcast, and Tarnished Brass SVG medallions.
 ---
 
 # Hexxen Profile Badges & Identity Bridge
 
-## Canonical 5 Badges (`packages/engine/src/badges.ts`)
+## Canonical 7 Badges (`packages/engine/src/badges.ts`)
 
 All badge evaluation is pure, deterministic, and derived strictly from `@hexxen/engine` `GameEvent[]` with zero randomness:
 - `B1` (`unlucky-11` — *Unlucky / Pechvogel*): `turnEnded` with `score === 11 && !coward` (excludes throw-1 coward stops).
@@ -13,6 +13,8 @@ All badge evaluation is pure, deterministic, and derived strictly from `@hexxen/
 - `B3` (`witch-cauldron` — *Witch's Cauldron / Heksenketel*): 3+ `drink` events in one game with `reason === 'witchDouble'`, `causedBy !== null`, and `playerIds.includes(causedBy)` (doubles `22–66` thrown by the Witch themselves).
 - `B4` (`centurion-100` — *Centurion / 100 Slokken*): cumulative sips `>= 100` for a player in one game.
 - `B5` (`iron-witch` — *Iron Witch / IJzeren Heks*): active Witch for 10 consecutive completed rounds (`roundEnded.round - appointedInRound + 1 >= 10`, preserving `appointedInRound` if the Witch rolls `11` again).
+- `B6` (`high-roller` — *High Roller / High Roller*): end 3 consecutive completed rounds on `21` (reset on any non-`21` or absent/skipped round).
+- `B7` (`need-glasses` — *Need Glasses? / Glazen nodig?*): 3+ `invalidThrow` events by the same player inside a single round (reset on `roundStarted`).
 
 **Anti-cheese:** A game only awards badges when at least `2` distinct players participate. Badges are one-time unlocks stamped with the earliest known `earnedAt` timestamp.
 
@@ -38,7 +40,7 @@ Whenever scanning or reconciling badges for a local `Profile`, bridge all of:
 
 - **SVG Medallions (`apps/web/src/components/BadgeIcons.tsx`)**: Hand-crafted Tarnished Brass & Enamel SVG medallions with CSS `mask-image` patina weathering, locked dark-oak silhouettes, and optional `.shimmer` highlight (strictly disabled under `@media (prefers-reduced-motion: reduce)`).
 - **Approved UI Surfaces:**
-  1. Profile Trophy Case (`ProfileTrophySheet` opened from `Profiles.tsx`, showing `X / 5`, locked requirements, flavor text, and earned date).
+  1. Profile Trophy Case (`ProfileTrophySheet` opened from `Profiles.tsx`, showing `X / 7`, locked requirements, flavor text, and earned date).
   2. Online Lobby player rows (`BadgeStrip` in `Lobby.tsx`).
   3. Game History Detail (`entryBadges(entry)` oak section in `History.tsx`).
   4. Live non-blocking top banner (`.toast.badge` in `Notifications.tsx` + `badgeChime()` via `eventFeed.ts`).

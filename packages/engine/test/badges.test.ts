@@ -84,4 +84,78 @@ describe('badges', () => {
     ];
     expect(earnedBadgeEvents(events)).toEqual([]);
   });
+
+  it('B6: ending 3 consecutive rounds on 21 unlocks high-roller and resets on non-21 or skipped rounds', () => {
+    const events: GameEvent[] = [
+      { type: 'roundStarted', round: 1, order: ['a', 'b'] },
+      {
+        type: 'roundEnded',
+        round: 1,
+        results: [
+          { playerId: 'a', score: 21, coward: false },
+          { playerId: 'b', score: 21, coward: false },
+        ],
+        lowest: ['a', 'b'],
+      },
+      {
+        type: 'roundEnded',
+        round: 2,
+        results: [
+          { playerId: 'a', score: 21, coward: false },
+          { playerId: 'b', score: 54, coward: false },
+        ],
+        lowest: ['b'],
+      },
+      {
+        type: 'roundEnded',
+        round: 3,
+        results: [{ playerId: 'b', score: 21, coward: false }],
+        lowest: [],
+      },
+      {
+        type: 'roundEnded',
+        round: 4,
+        results: [
+          { playerId: 'a', score: 21, coward: false },
+          { playerId: 'b', score: 21, coward: false },
+        ],
+        lowest: [],
+      },
+      {
+        type: 'roundEnded',
+        round: 5,
+        results: [
+          { playerId: 'a', score: 21, coward: false },
+          { playerId: 'b', score: 21, coward: false },
+        ],
+        lowest: [],
+      },
+      {
+        type: 'roundEnded',
+        round: 6,
+        results: [
+          { playerId: 'a', score: 55, coward: false },
+          { playerId: 'b', score: 21, coward: false },
+        ],
+        lowest: ['a'],
+      },
+    ];
+    expect(earnedBadgeEvents(events)).toEqual([{ playerId: 'b', badgeId: 'high-roller', eventIndex: 5 }]);
+    expect(badgesByPlayer(events)).toEqual({ b: ['high-roller'] });
+  });
+
+  it('B7: three invalidThrows in one round unlocks need-glasses on the 3rd miss and resets next round', () => {
+    const events: GameEvent[] = [
+      { type: 'roundStarted', round: 1, order: ['a', 'b'] },
+      { type: 'invalidThrow', round: 1, playerId: 'a' },
+      { type: 'invalidThrow', round: 1, playerId: 'a' },
+      { type: 'roundStarted', round: 2, order: ['b', 'a'] },
+      { type: 'invalidThrow', round: 2, playerId: 'a' },
+      { type: 'invalidThrow', round: 2, playerId: 'b' },
+      { type: 'invalidThrow', round: 2, playerId: 'b' },
+      { type: 'invalidThrow', round: 2, playerId: 'b' },
+    ];
+    expect(earnedBadgeEvents(events)).toEqual([{ playerId: 'b', badgeId: 'need-glasses', eventIndex: 7 }]);
+    expect(badgesByPlayer(events)).toEqual({ b: ['need-glasses'] });
+  });
 });

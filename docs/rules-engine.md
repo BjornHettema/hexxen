@@ -68,6 +68,8 @@ Badges are derived purely from `GameEvent[]` with zero randomness. A game only a
 - **B3** (`witch-cauldron` — Witch's Cauldron): 3 or more `drink` events in one game with `reason === 'witchDouble'`, `causedBy !== null`, and `playerIds.includes(causedBy)` (doubles `22–66` thrown by the Witch themselves).
 - **B4** (`centurion-100` — Centurion): cumulative sips `>= 100` for a player in one game.
 - **B5** (`iron-witch` — Iron Witch): remain the active Witch for 10 consecutive completed rounds (`roundEnded.round - appointedInRound + 1 >= 10`, preserving `appointedInRound` when the Witch rolls `11` again themselves; cleared if the Witch quits or another player rolls `11`).
+- **B6** (`high-roller` — High Roller): end 3 consecutive completed rounds on `21` (`roundEnded` where the player's entry in `results` has `score === 21` for 3 consecutive `roundEnded` events; any `roundEnded` where the player finishes with `score !== 21` or is absent/skipped from `results` resets their streak to `0`).
+- **B7** (`need-glasses` — Need Glasses?): 3 or more `invalidThrow` events by the same player inside a single round (reset on `roundStarted`).
 
 ## Open questions
 

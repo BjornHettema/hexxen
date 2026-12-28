@@ -15,6 +15,8 @@ const ENAMEL: Record<BadgeId, { center: string; edge: string; accent: string }> 
   'witch-cauldron': { center: '#4c2c6b', edge: '#221332', accent: '#d8b4f8' },
   'centurion-100': { center: '#6b4714', edge: '#2d1c07', accent: '#ffd980' },
   'iron-witch': { center: '#353e4a', edge: '#181c22', accent: '#c9d6e5' },
+  'high-roller': { center: '#1a4a44', edge: '#0c2421', accent: '#ffd978' },
+  'need-glasses': { center: '#5a3a18', edge: '#261708', accent: '#f3d99b' },
 };
 
 function Motif({ id, unlocked, accent }: { id: BadgeId; unlocked: boolean; accent: string }) {
@@ -87,6 +89,41 @@ function Motif({ id, unlocked, accent }: { id: BadgeId; unlocked: boolean; accen
           <path d="M11 30.5 Q24 34 37 30.5" strokeWidth="2.3" />
           <path d="M19.5 23 H28.5" strokeWidth="1.8" />
           <path d="M24 33 L20 35.5 M24 33 L28 35.5" strokeWidth="1.6" />
+        </g>
+      );
+    case 'high-roller':
+      return (
+        <g stroke={stroke} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" fill="none">
+          <path d="M15.5 21 L14 14 L19.5 18 L24 12 L28.5 18 L34 14 L32.5 21 Z" fill={unlocked ? 'rgba(255,217,120,0.22)' : 'none'} />
+          <path d="M15.5 21 H32.5" strokeWidth="2" />
+          <path d="M13.5 29.5 L15.2 27.8 L16.9 29.5 L15.2 31.2 Z" fill={fill} stroke="none" />
+          <path d="M31.1 29.5 L32.8 27.8 L34.5 29.5 L32.8 31.2 Z" fill={fill} stroke="none" />
+          <text
+            x="24"
+            y="33.5"
+            textAnchor="middle"
+            fontSize="11.5"
+            fontWeight="800"
+            fontFamily="Georgia, serif"
+            fill={fill}
+            stroke="none"
+          >
+            21
+          </text>
+        </g>
+      );
+    case 'need-glasses':
+      return (
+        <g stroke={stroke} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" fill="none">
+          <path d="M12 22 L9.5 20.5" strokeWidth="1.9" />
+          <path d="M36 22 L38.5 20.5" strokeWidth="1.9" />
+          <path d="M21 23 Q24 20.5 27 23" strokeWidth="2" />
+          <rect x="12" y="18.5" width="9" height="12.5" rx="2.5" fill={unlocked ? 'rgba(243,217,155,0.22)' : 'none'} />
+          <rect x="27" y="18.5" width="9" height="12.5" rx="2.5" fill={unlocked ? 'rgba(243,217,155,0.22)' : 'none'} />
+          <path d="M12.5 21.5 H20.5" strokeWidth="2" />
+          <path d="M27.5 21.5 H35.5" strokeWidth="2" />
+          <path d="M13 18.5 Q16.5 15.8 20 18.5" fill={unlocked ? fill : 'none'} strokeWidth="1.5" />
+          <path d="M28 18.5 Q31.5 15.8 35 18.5" fill={unlocked ? fill : 'none'} strokeWidth="1.5" />
         </g>
       );
   }
