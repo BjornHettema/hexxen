@@ -145,11 +145,11 @@ async function setupRoom(browser, baseUrl, options) {
   await hostPage.goto(baseUrl);
   if (options.qualityOff) await setQualityOff(hostPage);
   await hostPage.getByRole('button', { name: 'Spelen' }).click();
-  await hostPage.getByRole('button', { name: 'Meerdere telefoons' }).click();
-  await hostPage.getByRole('button', { name: /Speler aanmaken/ }).click();
+  await hostPage.getByRole('button', { name: /Nieuwe speler/ }).click();
   await hostPage.getByLabel('Naam').fill('Anna');
-  await hostPage.getByRole('button', { name: 'Opslaan' }).click();
-  await hostPage.getByRole('button', { name: 'Nieuw spel hosten' }).click();
+  await hostPage.getByRole('button', { name: 'Opslaan', exact: true }).click();
+  await hostPage.locator('.sheet-drawer').waitFor({ state: 'detached', timeout: 5000 });
+  await hostPage.getByRole('button', { name: 'Andere telefoons uitnodigen' }).click();
 
   const codeLocator = hostPage.locator('.room-code');
   await codeLocator.waitFor({ state: 'visible', timeout: 10000 });
@@ -160,11 +160,12 @@ async function setupRoom(browser, baseUrl, options) {
   if (options.qualityOff) await setQualityOff(joinPage);
   await joinPage.locator('#home-code').fill(code);
   await joinPage.getByRole('button', { name: 'Meedoen' }).click();
-  await joinPage.getByRole('button', { name: /Speler aanmaken/ }).click();
-  await joinPage.getByLabel('Naam').fill('Bram');
-  await joinPage.getByRole('button', { name: 'Blauw', exact: true }).click();
-  await joinPage.getByRole('button', { name: 'Opslaan' }).click();
-  await joinPage.getByRole('button', { name: 'Meedoen' }).click();
+  const inviteSheet = joinPage.locator('dialog.sheet-dialog.invite-sheet[open]');
+  await inviteSheet.waitFor({ state: 'visible', timeout: 5000 });
+  await inviteSheet.getByLabel('Naam').fill('Bram');
+  await inviteSheet.getByRole('button', { name: 'Blauw', exact: true }).click();
+  await inviteSheet.getByRole('button', { name: 'Meedoen in lobby' }).click();
+  await inviteSheet.waitFor({ state: 'detached', timeout: 5000 });
 
   await hostPage.locator('strong', { hasText: 'Spelers (2)' }).waitFor({ state: 'visible', timeout: 10000 });
   await joinPage.locator('strong', { hasText: 'Spelers (2)' }).waitFor({ state: 'visible', timeout: 10000 });

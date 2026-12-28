@@ -171,7 +171,7 @@ export async function setQualityOff(page) {
 export async function createProfile(page, name) {
   await page.getByRole('button', { name: /Nieuwe speler/ }).click();
   await page.getByLabel('Naam').fill(name);
-  await page.getByRole('button', { name: 'Opslaan' }).click();
+  await page.getByRole('button', { name: 'Opslaan', exact: true }).click();
 }
 
 export async function dismissBig(page, buttonPattern, headingPattern) {

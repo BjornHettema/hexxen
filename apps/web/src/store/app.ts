@@ -149,7 +149,7 @@ function onPopState(event: PopStateEvent): void {
   if (historyTrail.length === 0) {
     historyTrail = [{ screen: target.screen, historyId: target.historyId }];
   }
-  if (cur.screen === 'lobby' && (target.screen === 'online' || target.screen === 'home')) {
+  if (cur.screen === 'lobby' && (target.screen === 'online' || target.screen === 'home' || target.screen === 'play')) {
     useOnline.getState().leave();
   }
   runViewTransition('backward', () => {
@@ -345,8 +345,8 @@ export const useApp = create<AppState>((set, get) => ({
       return;
     }
 
-    const isLobbyToGame = screen === 'onlineGame' && cur.screen === 'lobby';
-    if (isLobbyToGame) {
+    const isReplaceToOnlineGame = screen === 'onlineGame' && (cur.screen === 'lobby' || cur.screen === 'game');
+    if (isReplaceToOnlineGame) {
       historyTrail = [...historyTrail.slice(0, currentIdx), { screen, historyId: null }];
       const commitReplace = () => replaceNavState(makeNavState(currentIdx, screen, null, 0));
       if (totalSheets > 0 && typeof history !== 'undefined') {

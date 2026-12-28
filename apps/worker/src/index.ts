@@ -316,6 +316,27 @@ export default {
       return Response.json({ error: 'No free room code' }, { status: 503 });
     }
 
+    if (url.pathname === '/api/rooms/promote' && request.method === 'POST') {
+      const rawText = await request.text();
+      if (rawText.length > 262_144) {
+        return Response.json({ error: 'Payload too large' }, { status: 413 });
+      }
+      let body: Record<string, unknown>;
+      try {
+        const parsed = JSON.parse(rawText);
+        body = parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : {};
+      } catch {
+        return Response.json({ error: 'Invalid JSON' }, { status: 400 });
+      }
+      for (let attempt = 0; attempt < 8; attempt++) {
+        const code = randomCode(CODE_ALPHABET, 4);
+        const res = await env.ROOMS.getByName(code).promote(code, body);
+        if (res.ok) return Response.json({ code: res.code, token: res.token });
+        if (res.reason === 'invalid') return Response.json({ error: res.error }, { status: 400 });
+      }
+      return Response.json({ error: 'No free room code' }, { status: 503 });
+    }
+
     const match = url.pathname.match(/^\/api\/rooms\/([A-Za-z]{4})(\/ws)?$/);
     if (match) {
       const code = match[1]!.toUpperCase();
@@ -388,10 +409,53 @@ export class Room extends DurableObject<Env> {
     return true;
   }
 
+  async promote(
+    code: string,
+    rawBody: Record<string, unknown>,
+  ): Promise<
+    | { ok: true; code: string; token: string }
+    | { ok: false; reason: 'taken' }
+    | { ok: false; reason: 'invalid'; error: string }
+  > {
+    if (this.core) return { ok: false, reason: 'taken' };
+    const promoted = RoomCore.promote({
+      code,
+      hostClientId: rawBody.hostClientId as string,
+      phase: rawBody.phase as 'lobby' | 'playing',
+      host: rawBody.host as { id: string; profile: RoomData['players'][number] },
+      ...(Array.isArray(rawBody.guests)
+        ? { guests: rawBody.guests as { id: string; profile: RoomData['players'][number] }[] }
+        : {}),
+      table: rawBody.table as RoomData['table'],
+      ...(typeof rawBody.location === 'string' ? { location: rawBody.location } : {}),
+      ...(Array.isArray(rawBody.actions) ? { actions: rawBody.actions as RoomData['actions'] } : {}),
+    });
+    if ('error' in promoted) return { ok: false, reason: 'invalid', error: promoted.error };
+    const { room, coasters } = splitRoomForStorage(promoted.data);
+    const coastersJson = JSON.stringify(coasters);
+    const writes: Promise<void>[] = [
+      this.ctx.storage.put('room', room),
+      this.ctx.storage.setAlarm(Date.now() + ROOM_TTL_MS),
+    ];
+    if (Object.keys(coasters).length > 0) {
+      writes.push(this.ctx.storage.put('coasters', coasters));
+    }
+    await Promise.all(writes);
+    this.core = new RoomCore(promoted.data);
+    this.pushSubs = {};
+    this.pokeMap.clear();
+    this.lastCoastersJson = coastersJson;
+    return { ok: true, code, token: promoted.hostToken };
+  }
+
   async info(): Promise<Omit<RoomInfo, 'protocol' | 'buildId'>> {
     if (!this.core) return { exists: false };
+    const hostId = this.core.data.hostId;
     const active = this.core.data.players.filter((p) => !p.left);
-    const host = active.find((p) => p.id === this.core!.data.hostId) ?? active[0];
+    const host = active.find((p) => !p.guest && (p.id === hostId || p.ownerId === hostId)) ?? active[0];
+    const claimableSeats = active
+      .filter((p) => p.guest && p.ownerId === hostId)
+      .map((p) => ({ id: p.id, name: p.name, color: p.color }));
     return {
       exists: true,
       phase: this.core.data.phase,
@@ -399,6 +463,7 @@ export class Room extends DurableObject<Env> {
       ...(host?.name ? { hostName: host.name } : {}),
       ...(this.core.data.location ? { location: this.core.data.location } : {}),
       takenColors: active.map((p) => p.color),
+      ...(claimableSeats.length > 0 ? { claimableSeats } : {}),
     };
   }
 
@@ -448,7 +513,9 @@ export class Room extends DurableObject<Env> {
     }
     if (msgType === 'poke') {
       if (!attachment.clientId || this.core.data.phase !== 'playing') return;
-      const poker = this.core.data.players.find((p) => p.id === attachment.clientId && !p.left);
+      const poker = this.core.data.players.find(
+        (p) => !p.left && !p.guest && (p.id === attachment.clientId || p.ownerId === attachment.clientId),
+      );
       if (!poker) return;
       const round = this.core.game.round;
       const targetId = round

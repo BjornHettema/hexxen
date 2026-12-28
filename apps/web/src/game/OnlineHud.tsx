@@ -5,12 +5,14 @@ import { useT } from '../i18n/index.ts';
 import { RoomTableEditor } from '../components/RoomTable.tsx';
 import { GuestForm } from '../components/GuestForm.tsx';
 import { LocationField } from '../components/LocationField.tsx';
+import { RoomInviteSheet } from '../components/RoomInviteSheet.tsx';
 import { Sheet } from '../components/Sheet.tsx';
 import { ConfirmSheet } from '../components/ConfirmSheet.tsx';
 import {
   CameraSeatIcon,
   ChevronRightIcon,
   CloseIcon,
+  LinkIcon,
   MenuLinesIcon,
   SkipIcon,
   TableTopIcon,
@@ -32,7 +34,7 @@ export function OnlineHud({
   const t = useT();
   const go = useApp((s) => s.go);
   const showHistory = useApp((s) => s.showHistory);
-  const { status, snapshot, error, leave } = useOnline();
+  const { status, snapshot, error, inviteOpen, setInviteOpen, leave } = useOnline();
   const [stuck, setStuck] = useState(false);
   const trying = status === 'connecting' || status === 'reconnecting';
 
@@ -83,6 +85,9 @@ export function OnlineHud({
           <CameraSeatIcon size={18} />
           {t('online.placeChair')}
         </button>
+      )}
+      {snapshot && !terminal && (
+        <RoomInviteSheet open={inviteOpen} code={snapshot.code} onClose={() => setInviteOpen(false)} />
       )}
       {terminal && (
         <section className="pass-screen room-over" style={{ '--player': 'var(--enamel-amber)' } as CSSProperties} aria-labelledby="online-over">
@@ -137,7 +142,7 @@ export function TableDialog({ open, onClose }: { open: boolean; onClose: () => v
 export function useOnlineMenu(src: GameSource, onDone: () => void, onOpenTable: () => void): GameMenuOnlineProps | null {
   const t = useT();
   const go = useApp((s) => s.go);
-  const { snapshot, clientId, error, send, leave } = useOnline();
+  const { snapshot, clientId, error, send, leave, setInviteOpen } = useOnline();
   const [pendingAction, setPendingAction] = useState<'end' | 'leave' | null>(null);
   const [kickTarget, setKickTarget] = useState<{ id: string; name: string } | null>(null);
   const [locDraft, setLocDraft] = useState(snapshot?.location ?? '');
@@ -161,10 +166,29 @@ export function useOnlineMenu(src: GameSource, onDone: () => void, onOpenTable: 
   if (!src.online || !snapshot) return null;
 
   const current = src.state?.round?.turn.playerId ?? null;
-  const others = snapshot.players.filter((p) => !p.left && p.id !== clientId && (src.isHost || (p.guest && p.ownerId === clientId)));
+  const others = snapshot.players.filter((p) => {
+    if (p.left) return false;
+    const isMe = !p.guest && (p.id === clientId || p.ownerId === clientId);
+    if (isMe) return false;
+    return src.isHost || (p.guest && p.ownerId === clientId);
+  });
 
   const roomGroupItems = (
     <>
+      {snapshot.phase !== 'ended' && (
+        <button
+          type="button"
+          className="menu-item"
+          onClick={() => {
+            onDone();
+            setInviteOpen(true);
+          }}
+        >
+          <LinkIcon size={18} />
+          <span className="grow">{t('online.inviteQr')}</span>
+          <ChevronRightIcon size={16} />
+        </button>
+      )}
       {src.isHost && current && (
         <button
           type="button"

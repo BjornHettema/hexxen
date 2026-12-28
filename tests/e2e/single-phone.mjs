@@ -74,11 +74,9 @@ async function runSinglePhone(baseUrl) {
 
     await page.goto(baseUrl);
     await page.getByRole('button', { name: 'Spelen' }).click();
-    await page.getByRole('button', { name: /Eén telefoon/ }).click();
 
     await createProfile(page, 'Anna');
     await createProfile(page, 'Bram');
-    await page.getByRole('button', { name: 'Verder' }).click();
     await page.getByRole('button', { name: 'Start het spel' }).click();
 
     await page.locator('.pass-screen button.primary').click();
@@ -113,8 +111,6 @@ async function runSinglePhone(baseUrl) {
 
     await setQualityOff(page);
     await page.getByRole('button', { name: 'Spelen' }).click();
-    await page.getByRole('button', { name: /Eén telefoon/ }).click();
-    await page.getByRole('button', { name: 'Verder' }).click();
     await page.getByRole('button', { name: 'Start het spel' }).click();
 
     await page.locator('.pass-screen button.primary').click();

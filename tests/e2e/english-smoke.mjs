@@ -47,14 +47,12 @@ async function runEnglishSmoke(baseUrl) {
     await page.getByRole('button', { name: 'Back', exact: true }).click();
 
     await page.getByRole('button', { name: 'Play', exact: true }).click();
-    await page.getByRole('button', { name: /One phone/i }).click();
     await page.getByRole('button', { name: /New player/i }).click();
     await page.getByLabel('Name').fill('Alice');
-    await page.getByRole('button', { name: 'Save' }).click();
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
     await page.getByRole('button', { name: /New player/i }).click();
     await page.getByLabel('Name').fill('Bob');
-    await page.getByRole('button', { name: 'Save' }).click();
-    await page.getByRole('button', { name: 'Next', exact: true }).click();
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
     await page.getByLabel('Location').fill('Red Lion');
     await page.getByRole('button', { name: 'Start the game' }).click();
 

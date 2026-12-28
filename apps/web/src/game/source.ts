@@ -161,6 +161,7 @@ export function useOnlineSource(): GameSource {
     return map;
   }, [snapshot?.players]);
   const isHost = !!clientId && snapshot?.hostId === clientId;
+  const myPlayer = snapshot?.players.find((p) => !p.left && !p.guest && p.ownerId === clientId);
   const starter = state ? nextRoundStarter(state, snapshot ? seatOrderOf(snapshot.table, state.seatOrder) : undefined) : null;
   const starterOwner = starter ? owners.get(starter) : undefined;
   const startRole = starterOwner && !starterOwner.left && starterOwner.ownerId === clientId ? 'starter' : isHost ? 'host' : 'none';
@@ -182,7 +183,7 @@ export function useOnlineSource(): GameSource {
     pokeState,
     table,
     players,
-    me: clientId,
+    me: myPlayer?.id ?? clientId,
     isHost,
     canUndo: isHost && onlineCanUndo(snapshot),
     latest: () => useOnline.getState().state,

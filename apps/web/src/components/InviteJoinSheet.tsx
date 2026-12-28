@@ -32,6 +32,7 @@ export function InviteJoinSheet() {
   const [loading, setLoading] = useState(false);
   const [fetchError, setFetchError] = useState(false);
   const [profileId, setProfileId] = useState<string | null>(null);
+  const [claimSeatId, setClaimSeatId] = useState<string | null>(null);
   const [guestName, setGuestName] = useState('');
   const [guestColor, setGuestColor] = useState<string>(PLAYER_COLORS[0]!);
   const [busy, setBusy] = useState(false);
@@ -43,21 +44,33 @@ export function InviteJoinSheet() {
     setLoading(true);
     setFetchError(false);
     setInfo(null);
-    void idbGet<string>('onlineProfileId').then((id) => {
-      if (!active) return;
-      if (id && useData.getState().profiles.some((p) => p.id === id)) setProfileId(id);
-      else setProfileId((cur) => cur ?? useData.getState().profiles[0]?.id ?? null);
-    });
-    void fetch(`/api/rooms/${inviteCode}`, { cache: 'no-store' })
-      .then(async (res) => {
+    setClaimSeatId(null);
+    setGuestName('');
+    void Promise.all([
+      idbGet<string>('onlineProfileId').catch(() => undefined),
+      fetch(`/api/rooms/${inviteCode}`, { cache: 'no-store' }),
+    ])
+      .then(async ([savedId, res]) => {
         if (!res.ok && res.status !== 404) throw new Error(String(res.status));
         const data = (await res.json()) as RoomInfo;
         if (!active) return;
         if (data.protocol !== ROOM_PROTOCOL_VERSION || (data.buildId && data.buildId !== __APP_BUILD_ID__)) {
           if (autoRefreshForBuildMismatch(inviteCode)) return;
         }
+        const allProfiles = useData.getState().profiles;
+        const resolvedProfileId =
+          savedId && allProfiles.some((p) => p.id === savedId) ? savedId : (allProfiles[0]?.id ?? null);
+        setProfileId(resolvedProfileId);
         setInfo(data);
         if (data.takenColors?.length) setGuestColor(firstFreeColor(data.takenColors));
+        const seats = data.claimableSeats ?? [];
+        if (seats.length > 0) {
+          const activeProf = resolvedProfileId ? allProfiles.find((p) => p.id === resolvedProfileId) ?? null : null;
+          const matched = activeProf
+            ? seats.find((s) => s.name.trim().toLowerCase() === activeProf.name.trim().toLowerCase())
+            : null;
+          if (matched) setClaimSeatId(matched.id);
+        }
         setLoading(false);
       })
       .catch(() => {
@@ -77,7 +90,24 @@ export function InviteJoinSheet() {
   const close = () => setInviteCode(null);
   const unavailable = !!fetchError || (info !== null && (!info.exists || info.phase === 'ended'));
   const selectedProfile = profiles.find((p) => p.id === profileId) ?? null;
-  const canJoin = !loading && !unavailable && !busy && (profiles.length > 0 ? !!selectedProfile : guestName.trim().length > 0);
+  const claimableSeats = info?.claimableSeats ?? [];
+  const chosenSeat = claimSeatId ? claimableSeats.find((s) => s.id === claimSeatId) ?? null : null;
+  const canJoin =
+    !loading &&
+    !unavailable &&
+    !busy &&
+    (profiles.length > 0 ? !!selectedProfile : guestName.trim().length > 0);
+
+  const pickSeat = (seatId: string | null) => {
+    setClaimSeatId(seatId);
+    if (seatId && profiles.length === 0) {
+      const seat = claimableSeats.find((s) => s.id === seatId);
+      if (seat && !guestName.trim()) setGuestName(seat.name);
+      if (seat) setGuestColor(seat.color);
+    } else if (!seatId && info?.takenColors?.length) {
+      setGuestColor(firstFreeColor(info.takenColors));
+    }
+  };
 
   const onJoin = async () => {
     if (!inviteCode || !canJoin) return;
@@ -87,7 +117,7 @@ export function InviteJoinSheet() {
       const created: Profile = {
         id: crypto.randomUUID(),
         name: guestName.trim().slice(0, 24),
-        color: guestColor,
+        color: chosenSeat ? chosenSeat.color : guestColor,
         diceStyle: 'standard',
         pipStyle: 'pips',
         createdAt: Date.now(),
@@ -98,7 +128,8 @@ export function InviteJoinSheet() {
     void idbSet('onlineProfileId', targetProfile.id);
     const identity = await ensurePlayerIdentity(targetProfile.name).catch(() => null);
     if (useOnline.getState().joined) onlineLeave(true);
-    onlineJoin(inviteCode, profileSpec(targetProfile, identity?.playerId ?? targetProfile.id));
+    const spec = profileSpec(targetProfile, identity?.playerId ?? targetProfile.id);
+    onlineJoin(inviteCode, spec, undefined, claimSeatId ?? undefined);
     setBusy(false);
     setInviteCode(null);
     go('lobby');
@@ -149,6 +180,48 @@ export function InviteJoinSheet() {
             )}
           </div>
 
+          {!unavailable && claimableSeats.length > 0 && (
+            <div className="oak-section">
+              <span className="kicker">{t('online.pickSeat')}</span>
+              <div className="stack" role="radiogroup" aria-label={t('online.pickSeat')} style={{ gap: 6 }}>
+                {claimableSeats.map((seat) => {
+                  const active = claimSeatId === seat.id;
+                  return (
+                    <button
+                      key={seat.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      className="btn small block"
+                      style={{
+                        justifyContent: 'flex-start',
+                        ...(active ? { borderColor: seat.color, boxShadow: `0 0 0 2px ${seat.color}` } : {}),
+                      }}
+                      onClick={() => pickSeat(seat.id)}
+                    >
+                      <span className="dot" aria-hidden="true" style={{ background: seat.color }} />
+                      <span>{t('online.claimSeat', { name: seat.name })}</span>
+                    </button>
+                  );
+                })}
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={claimSeatId === null}
+                  className="btn small block"
+                  style={{
+                    justifyContent: 'flex-start',
+                    ...(claimSeatId === null ? { borderColor: 'var(--enamel-amber)' } : {}),
+                  }}
+                  onClick={() => pickSeat(null)}
+                >
+                  <PlusIcon size={16} />
+                  <span>{t('online.joinAsNew')}</span>
+                </button>
+              </div>
+            </div>
+          )}
+
           {!unavailable && (
             profiles.length > 0 ? (
               <div className="oak-section">
@@ -185,12 +258,18 @@ export function InviteJoinSheet() {
                     onChange={(e) => setGuestName(e.target.value)}
                   />
                 </label>
-                <ColorPicker
-                  taken={info?.takenColors ?? []}
-                  label={t('profiles.color')}
-                  selected={guestColor}
-                  onPick={setGuestColor}
-                />
+                {!claimSeatId && (
+                  <ColorPicker
+                    taken={info?.takenColors ?? []}
+                    label={t('profiles.color')}
+                    selected={guestColor}
+                    onPick={setGuestColor}
+                  />
+                )}
+                <button type="button" className="btn small" onClick={() => setProfileDialogOpen(true)}>
+                  <PlusIcon size={16} />
+                  {t('profiles.new')}
+                </button>
               </div>
             )
           )}
@@ -202,7 +281,7 @@ export function InviteJoinSheet() {
           ) : (
             <div className="stack" style={{ gap: 8 }}>
               <button type="button" className="btn primary big block" disabled={!canJoin} onClick={() => void onJoin()}>
-                {t('online.inviteJoin')}
+                {chosenSeat ? t('online.claimSeat', { name: chosenSeat.name }) : t('online.inviteJoin')}
               </button>
               <button type="button" className="btn big block" onClick={close}>
                 {t('online.inviteDismiss')}

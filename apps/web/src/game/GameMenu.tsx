@@ -11,6 +11,7 @@ import {
   ChevronRightIcon,
   CloseIcon,
   FeedbackIcon,
+  LinkIcon,
   ReloadIcon,
   RulesBook,
   SettingsGear,
@@ -42,6 +43,13 @@ export interface GameMenuProps {
   canUndo: boolean;
   showUndo?: boolean | undefined;
   online?: GameMenuOnlineProps | null | undefined;
+  localInvite?:
+    | {
+        busy: boolean;
+        error: string | null;
+        onTrigger: () => void;
+      }
+    | undefined;
   quit?: { title?: string | undefined; label: string; confirm: string; run: () => void; direct?: boolean | undefined } | null | undefined;
   feedbackContext?: FeedbackContext | undefined;
 }
@@ -55,6 +63,7 @@ export function GameMenu({
   canUndo,
   showUndo = true,
   online,
+  localInvite,
   quit,
   feedbackContext,
 }: GameMenuProps) {
@@ -163,6 +172,22 @@ export function GameMenu({
                   <span className="menu-quick-label">{t('home.settings')}</span>
                 </button>
               </div>
+
+              {!online && localInvite && (
+                <div className="menu-group">
+                  <div className="menu-group-title kicker">{t('menu.tableGroup')}</div>
+                  <button type="button" className="menu-item" disabled={localInvite.busy} onClick={localInvite.onTrigger}>
+                    <LinkIcon size={18} />
+                    <span className="grow">{localInvite.busy ? t('online.connecting') : t('online.invitePhones')}</span>
+                    <ChevronRightIcon size={16} />
+                  </button>
+                  {localInvite.error && (
+                    <p className="error-text small menu-group-pad" role="alert" style={{ margin: 0 }}>
+                      {localInvite.error}
+                    </p>
+                  )}
+                </div>
+              )}
 
               {online && (
                 <div className="menu-group">

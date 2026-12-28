@@ -496,6 +496,13 @@ const nl = {
   'badges.need-glasses.title': 'Glazen nodig?',
   'badges.need-glasses.req': 'Gooi 3 keer van tafel in één ronde.',
   'badges.need-glasses.flavor': 'Brillenglazen welteverstaan — geen extra bierglazen.',
+  'online.invitePhones': 'Andere telefoons uitnodigen',
+  'online.inviteQr': 'Uitnodigen (QR & code)',
+  'online.pickSeat': 'Kies je plek',
+  'online.claimSeat': 'Plek overnemen: {name}',
+  'online.joinAsNew': 'Nieuwe speler aan tafel',
+  'online.error.SEAT_TAKEN': 'Die plek is al overgenomen.',
+  'menu.tableGroup': 'Tafel',
   'common.loading': 'Laden…',
 } as const;
 
@@ -995,6 +1002,13 @@ const en: Record<Key, string> = {
   'badges.need-glasses.title': 'Need Glasses?',
   'badges.need-glasses.req': 'Throw off the table 3 times in one round.',
   'badges.need-glasses.flavor': 'Eyeglasses, that is — definitely not more beer glasses.',
+  'online.invitePhones': 'Invite other phones',
+  'online.inviteQr': 'Invite (QR & code)',
+  'online.pickSeat': 'Pick your seat',
+  'online.claimSeat': "Claim {name}'s seat",
+  'online.joinAsNew': 'Join as new player',
+  'online.error.SEAT_TAKEN': 'That seat was already claimed.',
+  'menu.tableGroup': 'Table',
   'common.loading': 'Loading…',
 };
 

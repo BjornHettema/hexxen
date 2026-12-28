@@ -50,12 +50,10 @@ async function runRiggedPopups(baseUrl) {
     await page.goto(baseUrl);
     await setQualityOff(page);
     await page.getByRole('button', { name: 'Spelen' }).click();
-    await page.getByRole('button', { name: /Eén telefoon/ }).click();
 
     await createProfile(page, 'Anna');
     await createProfile(page, 'Bram');
     await createProfile(page, 'Chris');
-    await page.getByRole('button', { name: 'Verder' }).click();
     await page.getByRole('button', { name: 'Start het spel' }).click();
 
     const p1Btn = page.locator('.pass-screen button.primary');

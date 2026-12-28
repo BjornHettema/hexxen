@@ -118,10 +118,8 @@ async function runM6Table(baseUrl) {
     await page.getByRole('button', { name: 'Terug' }).click();
 
     await page.getByRole('button', { name: 'Spelen' }).click();
-    await page.getByRole('button', { name: /Eén telefoon/ }).click();
     await createProfile(page, 'Anna');
     await createProfile(page, 'Bram');
-    await page.getByRole('button', { name: 'Verder' }).click();
     await page.getByRole('button', { name: 'Start het spel' }).click();
     await page.locator('.pass-screen button.primary').click();
 

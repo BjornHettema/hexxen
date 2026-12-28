@@ -37,10 +37,8 @@ async function runPost60Fixes(baseUrl) {
     await page.goto(baseUrl);
     await setQualityOff(page);
     await page.getByRole('button', { name: 'Spelen' }).click();
-    await page.getByRole('button', { name: /Eén telefoon/ }).click();
     await createProfile(page, 'Anna');
     await createProfile(page, 'Bram');
-    await page.getByRole('button', { name: 'Verder' }).click();
 
     await page.locator('#setup-location').fill('Café de Hoek');
     await page.getByRole('button', { name: 'Start het spel' }).click();
@@ -200,11 +198,12 @@ async function runPost60Fixes(baseUrl) {
     await hostPage.goto(baseUrl);
     await setQualityOff(hostPage);
     await hostPage.getByRole('button', { name: 'Spelen' }).click();
-    await hostPage.getByRole('button', { name: 'Meerdere telefoons' }).click();
-    await hostPage.getByRole('button', { name: /Speler aanmaken/ }).click();
+    await hostPage.getByRole('button', { name: /Nieuwe speler/ }).click();
     await hostPage.getByLabel('Naam').fill('Anna');
-    await hostPage.getByRole('button', { name: 'Opslaan' }).click();
-    await hostPage.getByRole('button', { name: 'Nieuw spel hosten' }).click();
+    await hostPage.getByRole('button', { name: 'Opslaan', exact: true }).click();
+    await hostPage.locator('.sheet-drawer').waitFor({ state: 'detached', timeout: 5000 });
+    await hostPage.getByRole('button', { name: 'Andere telefoons uitnodigen' }).click();
+    await hostPage.locator('.room-code').waitFor({ state: 'visible', timeout: 10000 });
 
     const code = (await hostPage.locator('.room-code').textContent())?.trim() ?? '';
     assert(/^[A-Z]{4}$/.test(code), `Expected 4-letter room code, got ${code}`);
@@ -215,11 +214,12 @@ async function runPost60Fixes(baseUrl) {
     await setQualityOff(joinPage);
     await joinPage.locator('#home-code').fill(code);
     await joinPage.getByRole('button', { name: 'Meedoen' }).click();
-    await joinPage.getByRole('button', { name: /Speler aanmaken/ }).click();
-    await joinPage.getByLabel('Naam').fill('Bram');
-    await joinPage.getByRole('button', { name: 'Blauw', exact: true }).click();
-    await joinPage.getByRole('button', { name: 'Opslaan' }).click();
-    await joinPage.getByRole('button', { name: 'Meedoen' }).click();
+    const inviteSheet = joinPage.locator('dialog.sheet-dialog.invite-sheet[open]');
+    await inviteSheet.waitFor({ state: 'visible', timeout: 5000 });
+    await inviteSheet.getByLabel('Naam').fill('Bram');
+    await inviteSheet.getByRole('button', { name: 'Blauw', exact: true }).click();
+    await inviteSheet.getByRole('button', { name: 'Meedoen in lobby' }).click();
+    await inviteSheet.waitFor({ state: 'detached', timeout: 5000 });
 
     await hostPage.locator('strong', { hasText: 'Spelers (2)' }).waitFor({ state: 'visible', timeout: 10000 });
     await joinPage.locator('strong', { hasText: 'De Stamkroeg' }).waitFor({ state: 'visible', timeout: 10000 });

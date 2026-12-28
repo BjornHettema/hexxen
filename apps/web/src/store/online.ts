@@ -10,6 +10,7 @@ import {
   type RoomSnapshot,
   type ServerMessage,
   type TableLive,
+  type TableSpec,
   type ThrowFrame,
 } from '@hexxen/room';
 import type { Profile } from '../lib/types.ts';
@@ -35,6 +36,15 @@ export interface PokeState {
   sent: boolean;
 }
 
+export interface PromoteRoomPayload {
+  phase: 'lobby' | 'playing';
+  host: { id: string; profile: ProfileSpec };
+  guests: Array<{ id: string; profile: ProfileSpec }>;
+  table: TableSpec;
+  location?: string | undefined;
+  actions?: Action[] | undefined;
+}
+
 interface SavedRoom {
   code: string;
   profile: ProfileSpec;
@@ -47,6 +57,7 @@ interface OnlineStore {
   profile: ProfileSpec | null;
   status: OnlineStatus;
   joined: boolean;
+  inviteOpen: boolean;
   snapshot: RoomSnapshot | null;
   actions: Action[];
   pending: Action[];
@@ -64,7 +75,9 @@ interface OnlineStore {
   error: OnlineError | null;
   init: () => Promise<SavedRoom | null>;
   createRoom: () => Promise<string | null>;
-  join: (code: string, profile: ProfileSpec, token?: string) => void;
+  promoteRoom: (payload: PromoteRoomPayload) => Promise<{ code: string; token: string } | null>;
+  setInviteOpen: (open: boolean) => void;
+  join: (code: string, profile: ProfileSpec, token?: string, claimSeatId?: string) => void;
   retryColor: (color: string) => void;
   send: (msg: ClientMessage) => void;
   dispatch: (action: Action) => GameEvent[] | null;
@@ -93,6 +106,7 @@ let seenLoadedFor: string | null = null;
 let seenLoad: { code: string; promise: Promise<number | undefined> } | null = null;
 let persistedSeenCount = 0;
 let sessionToken: string | null = null;
+let pendingClaimSeatId: string | null = null;
 const throwListeners = new Set<(playerId: string, frame: ThrowFrame) => void>();
 const tableLiveListeners = new Set<(playerId: string, live: TableLive) => void>();
 
@@ -194,6 +208,7 @@ export const useOnline = create<OnlineStore>((set, get) => {
         profile,
         protocol: ROOM_PROTOCOL_VERSION,
         ...(sessionToken ? { token: sessionToken } : {}),
+        ...(pendingClaimSeatId ? { claimSeatId: pendingClaimSeatId } : {}),
       });
     }
   };
@@ -377,6 +392,7 @@ export const useOnline = create<OnlineStore>((set, get) => {
   const onMessage = (msg: ServerMessage) => {
     if (msg.t === 'welcome') {
       resyncPending = false;
+      pendingClaimSeatId = null;
       const { code, profile } = get();
       const prevCount = get().events.length;
       if (msg.token) sessionToken = msg.token;
@@ -591,6 +607,7 @@ export const useOnline = create<OnlineStore>((set, get) => {
     profile: null,
     status: 'idle',
     joined: false,
+    inviteOpen: false,
     snapshot: null,
     actions: [],
     pending: [],
@@ -629,10 +646,41 @@ export const useOnline = create<OnlineStore>((set, get) => {
       }
     },
 
-    join(code, profile, token) {
+    async promoteRoom(payload) {
+      let hostClientId = get().clientId;
+      if (!hostClientId) {
+        await get().init();
+        hostClientId = get().clientId;
+      }
+      if (!hostClientId) return null;
+      try {
+        const res = await fetch('/api/rooms/promote', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ...payload, hostClientId }),
+        });
+        if (!res.ok) {
+          const errBody = (await res.json().catch(() => ({}))) as { error?: string };
+          set({ error: { code: res.status === 400 ? 'BAD_MESSAGE' : 'NETWORK', message: errBody.error ?? String(res.status) } });
+          return null;
+        }
+        const data = (await res.json()) as { code: string; token: string };
+        return data;
+      } catch (e) {
+        set({ error: { code: 'NETWORK', message: String(e) } });
+        return null;
+      }
+    },
+
+    setInviteOpen(inviteOpen) {
+      set({ inviteOpen });
+    },
+
+    join(code, profile, token, claimSeatId) {
       stopSocket();
       retries = 0;
       sessionToken = token ?? null;
+      pendingClaimSeatId = claimSeatId ?? null;
       const upper = code.toUpperCase();
       seenLoadedFor = null;
       seenLoad = null;
@@ -751,11 +799,13 @@ export const useOnline = create<OnlineStore>((set, get) => {
       seenLoad = null;
       persistedSeenCount = 0;
       sessionToken = null;
+      pendingClaimSeatId = null;
       stopSocket(shouldQuit);
       persist(null);
       set({
         code: null,
         joined: false,
+        inviteOpen: false,
         snapshot: null,
         actions: [],
         pending: [],

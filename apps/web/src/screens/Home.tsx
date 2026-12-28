@@ -12,12 +12,13 @@ import { FeedbackIcon, RulesBook, SettingsGear, TrophyRecord, UsersGroup } from 
 
 export function Home() {
   const t = useT();
-  const { go, open, showHistory, setPendingCode } = useApp();
+  const { go, open, showHistory, setInviteCode, setDraftPlayers, setDraftTable } = useApp();
   const pausedGames = useGame((s) => s.pausedGames);
   const resumeGame = useGame((s) => s.resumeGame);
   const discardGame = useGame((s) => s.discardGame);
   const endAndSaveGame = useGame((s) => s.endAndSaveGame);
   const profiles = useData((s) => s.profiles);
+  const lastSetup = useData((s) => s.lastSetup);
   const hasGame = pausedGames.length > 0;
   const roomCode = useOnline((s) => (s.code && s.status !== 'closed' ? s.code : null));
   const roomPhase = useOnline((s) => (s.joined ? (s.snapshot?.phase ?? null) : null));
@@ -28,8 +29,13 @@ export function Home() {
   const codeOk = CODE_PATTERN.test(cleanCode);
   const joinCode = () => {
     if (!codeOk) return;
-    setPendingCode(cleanCode, true);
-    go('online');
+    setCode('');
+    setInviteCode(cleanCode);
+  };
+  const openLobby = () => {
+    setDraftPlayers(lastSetup?.profileIds ?? []);
+    setDraftTable(null);
+    go('play');
   };
 
   return (
@@ -67,7 +73,7 @@ export function Home() {
             </span>
           </button>
         )}
-        <button type="button" className={`btn big block ${hasGame || roomCode ? '' : 'primary'}`} onClick={() => go('play')}>
+        <button type="button" className={`btn big block ${hasGame || roomCode ? '' : 'primary'}`} onClick={openLobby}>
           <span>{t('home.play')}</span>
         </button>
         {!roomCode && (

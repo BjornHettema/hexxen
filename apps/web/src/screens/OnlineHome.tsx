@@ -13,7 +13,7 @@ import { EditIcon, PlusIcon } from '../components/BrassIcons.tsx';
 
 export function errorText(t: ReturnType<typeof useT>, code: string, message: string): string {
   if (code === 'COLOR_TAKEN') return t('online.colorTaken');
-  const known = ['NETWORK', 'NOT_FOUND', 'ROOM_FULL', 'ROOM_ENDED', 'KICKED', 'NAME_REQUIRED', 'VERSION_MISMATCH'];
+  const known = ['NETWORK', 'NOT_FOUND', 'ROOM_FULL', 'ROOM_ENDED', 'KICKED', 'NAME_REQUIRED', 'VERSION_MISMATCH', 'SEAT_TAKEN'];
   return known.includes(code) ? t(`online.error.${code}` as Key) : t('online.error.generic', { message });
 }
 

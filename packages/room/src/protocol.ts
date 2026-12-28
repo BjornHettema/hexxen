@@ -86,6 +86,12 @@ export interface PushSubData {
   };
 }
 
+export interface ClaimableSeat {
+  id: string;
+  name: string;
+  color: string;
+}
+
 export interface RoomInfo {
   exists: boolean;
   phase?: RoomPhase;
@@ -93,12 +99,13 @@ export interface RoomInfo {
   hostName?: string;
   location?: string;
   takenColors?: string[];
+  claimableSeats?: ClaimableSeat[];
   protocol: number;
   buildId?: string;
 }
 
 export type ClientMessage =
-  | { t: 'hello'; clientId: string; profile: ProfileSpec; protocol?: number; token?: string }
+  | { t: 'hello'; clientId: string; profile: ProfileSpec; protocol?: number; token?: string; claimSeatId?: string }
   | { t: 'addGuest'; profile: ProfileSpec }
   | { t: 'setTable'; table: TableSpec }
   | { t: 'setLocation'; location: string }
@@ -124,6 +131,7 @@ export type RoomErrorCode =
   | 'NOT_HOST'
   | 'NOT_YOUR_TURN'
   | 'COLOR_TAKEN'
+  | 'SEAT_TAKEN'
   | 'NAME_REQUIRED'
   | 'ROOM_FULL'
   | 'ROOM_ENDED'

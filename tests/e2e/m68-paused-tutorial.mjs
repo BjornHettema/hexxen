@@ -11,7 +11,6 @@ import {
 
 async function startAndPauseLocalGame(page, existing) {
   await page.getByRole('button', { name: 'Spelen', exact: true }).click();
-  await page.getByRole('button', { name: /Eén telefoon/ }).click();
   if (!existing) {
     await createProfile(page, 'Anna');
     await createProfile(page, 'Bram');
@@ -21,7 +20,6 @@ async function startAndPauseLocalGame(page, existing) {
       if ((await box.getAttribute('aria-checked')) !== 'true') await box.click();
     }
   }
-  await page.getByRole('button', { name: 'Verder' }).click();
   await page.getByRole('button', { name: 'Start het spel' }).click();
   await page.locator('.pass-screen button.primary').click();
   await page.getByRole('button', { name: 'Menu' }).click();

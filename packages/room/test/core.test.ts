@@ -753,3 +753,112 @@ describe('profile badges', () => {
     expect(core.snapshot([HOST]).players[0]?.badges).toEqual(['unlucky-11', 'centurion-100']);
   });
 });
+
+describe('promote and seat claiming', () => {
+  it('promotes a lobby with deduplicated colors and lets a friend claim a pre-seated guest spot', () => {
+    const res = RoomCore.promote(
+      {
+        code: 'HXPR',
+        hostClientId: HOST,
+        phase: 'lobby',
+        host: { id: 'prof-anna', profile: profile('Anna', '#d9a441') },
+        guests: [{ id: 'prof-bram', profile: profile('Bram', '#d9a441') }],
+        table: { shape: 'round', diameter: 100, length: 160, width: 90, seats: { 'prof-anna': 0, 'prof-bram': 0.5 }, direction: 'cw' },
+        location: 'De Hoek',
+      },
+      { now: () => 10, newToken: () => 'host-tok' },
+    );
+    expect('error' in res).toBe(false);
+    if ('error' in res) return;
+    expect(res.data.players[1]?.color).not.toBe('#d9a441');
+    expect(res.data.players[1]).toMatchObject({ id: 'prof-bram', ownerId: HOST, guest: true });
+
+    const core = new RoomCore(res.data, { now: () => 11, newToken: () => 'bas-tok' });
+    const claimed = core.handle(null, {
+      t: 'hello',
+      clientId: BAS,
+      profile: profile('Bram', '#4f8fd6'),
+      claimSeatId: 'prof-bram',
+    });
+    expect(claimed.welcome).toBe(true);
+    expect(claimed.changed).toBe(true);
+    expect(claimed.token).toBe('bas-tok');
+    expect(core.data.players[1]).toMatchObject({ id: 'prof-bram', ownerId: BAS, guest: false, color: '#4f8fd6' });
+
+    const doubleClaim = core.handle(null, {
+      t: 'hello',
+      clientId: CAS,
+      profile: profile('Cas', '#5bb37a'),
+      claimSeatId: 'prof-bram',
+    });
+    expect(doubleClaim.error?.code).toBe('SEAT_TAKEN');
+  });
+
+  it('promotes a mid-game record, transfers active turn on claim, and handles quit/rejoin/kick by ownerId', () => {
+    const res = RoomCore.promote(
+      {
+        code: 'HXMG',
+        hostClientId: HOST,
+        phase: 'playing',
+        host: { id: 'prof-anna', profile: profile('Anna', '#d9a441') },
+        guests: [{ id: 'prof-bram', profile: profile('Bram', '#c4473a') }],
+        table: { shape: 'round', diameter: 100, length: 160, width: 90, seats: { 'prof-anna': 0, 'prof-bram': 0.5 }, direction: 'cw' },
+        actions: [
+          { type: 'addPlayer', id: 'prof-anna', name: 'Anna' },
+          { type: 'addPlayer', id: 'prof-bram', name: 'Bram' },
+          { type: 'setSeatOrder', seatOrder: ['prof-anna', 'prof-bram'] },
+          { type: 'startRound', starterId: 'prof-bram' },
+          { type: 'throw', dice: [5, 3] },
+        ],
+      },
+      { now: () => 20, newToken: () => 'tok-host' },
+    );
+    expect('error' in res).toBe(false);
+    if ('error' in res) return;
+    const core = new RoomCore(res.data, { now: () => 21, newToken: () => 'tok-bas' });
+    expect(core.game.round?.turn.playerId).toBe('prof-bram');
+
+    const claimed = core.handle(null, {
+      t: 'hello',
+      clientId: BAS,
+      profile: profile('Bram', '#c4473a'),
+      claimSeatId: 'prof-bram',
+    });
+    expect(claimed.welcome).toBe(true);
+    expect(core.handle(HOST, { t: 'action', action: { type: 'throw', dice: [6, 2] } }).error?.code).toBe('NOT_YOUR_TURN');
+    expect(core.handle(BAS, { t: 'action', action: { type: 'throw', dice: [6, 2] } }).changed).toBe(true);
+
+    expect(core.handle(HOST, { t: 'removePlayer', playerId: 'prof-anna' }).error?.code).toBe('BAD_MESSAGE');
+    const kicked = core.handle(HOST, { t: 'removePlayer', playerId: 'prof-bram' });
+    expect(kicked.kick).toEqual([BAS]);
+    expect(core.data.kicked).toEqual([BAS]);
+    expect(core.handle(null, { t: 'hello', clientId: BAS, token: 'tok-bas', profile: profile('Bram', '#c4473a') }).error?.code).toBe('KICKED');
+  });
+
+  it('rejects invalid promote actions and lobby actions', () => {
+    expect(
+      'error' in
+        RoomCore.promote({
+          code: 'HXNO',
+          hostClientId: HOST,
+          phase: 'lobby',
+          host: { id: 'prof-anna', profile: profile('Anna', '#d9a441') },
+          table: { shape: 'round', diameter: 100, length: 160, width: 90, seats: {}, direction: 'cw' },
+          actions: [{ type: 'addPlayer', id: 'prof-anna', name: 'Anna' }],
+        }),
+    ).toBe(true);
+
+    expect(
+      'error' in
+        RoomCore.promote({
+          code: 'HXNO',
+          hostClientId: HOST,
+          phase: 'playing',
+          host: { id: 'prof-anna', profile: profile('Anna', '#d9a441') },
+          guests: [{ id: 'prof-bram', profile: profile('Bram', '#c4473a') }],
+          table: { shape: 'round', diameter: 100, length: 160, width: 90, seats: {}, direction: 'cw' },
+          actions: [{ type: 'addPlayer', id: 'unknown', name: 'Ghost' }],
+        }),
+    ).toBe(true);
+  });
+});

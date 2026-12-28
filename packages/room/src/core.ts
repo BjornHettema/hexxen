@@ -98,6 +98,79 @@ export function parseTurnAction(raw: unknown): Action | null {
   return null;
 }
 
+const SAFE_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
+const PROMOTE_FALLBACK_COLORS = [
+  '#d9a441',
+  '#c4473a',
+  '#4f8fd6',
+  '#5bb37a',
+  '#9c6bc2',
+  '#e07a3d',
+  '#48a9a6',
+  '#d66a9a',
+  '#9bc53d',
+  '#efe3cd',
+  '#7c8a96',
+  '#e6c84a',
+] as const;
+
+export interface PromoteParticipantInput {
+  id: string;
+  profile: ProfileSpec;
+}
+
+export interface PromoteRoomInput {
+  code: string;
+  hostClientId: string;
+  phase: 'lobby' | 'playing';
+  host: PromoteParticipantInput;
+  guests?: PromoteParticipantInput[];
+  table: TableSpec;
+  location?: string;
+  actions?: Action[];
+}
+
+export function parseHistoryAction(raw: unknown): Action | null {
+  const turn = parseTurnAction(raw);
+  if (turn) return turn;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const a = raw as Record<string, unknown>;
+  switch (a.type) {
+    case 'addPlayer': {
+      if (typeof a.id !== 'string' || !SAFE_ID_RE.test(a.id)) return null;
+      if (typeof a.name !== 'string') return null;
+      const name = a.name.trim().slice(0, 24);
+      if (!name) return null;
+      return { type: 'addPlayer', id: a.id, name };
+    }
+    case 'setSeatOrder': {
+      if (!Array.isArray(a.seatOrder) || a.seatOrder.length > MAX_ROOM_PLAYERS) return null;
+      const order: string[] = [];
+      for (const id of a.seatOrder) {
+        if (typeof id !== 'string' || !SAFE_ID_RE.test(id)) return null;
+        order.push(id);
+      }
+      return { type: 'setSeatOrder', seatOrder: order };
+    }
+    case 'startRound': {
+      if (a.starterId !== undefined) {
+        if (typeof a.starterId !== 'string' || !SAFE_ID_RE.test(a.starterId)) return null;
+        return { type: 'startRound', starterId: a.starterId };
+      }
+      return { type: 'startRound' };
+    }
+    case 'skipTurn':
+      return { type: 'skipTurn' };
+    case 'leave':
+    case 'rejoin':
+    case 'quit':
+      if (typeof a.playerId !== 'string' || !SAFE_ID_RE.test(a.playerId)) return null;
+      return { type: a.type, playerId: a.playerId };
+    default:
+      return null;
+  }
+}
+
 function sameBadges(a?: BadgeId[], b?: BadgeId[]): boolean {
   const la = a ?? [];
   const lb = b ?? [];
@@ -313,6 +386,136 @@ export class RoomCore {
     };
   }
 
+  static promote(
+    rawInput: PromoteRoomInput,
+    deps: Partial<RoomDeps> = {},
+  ): { data: RoomData; hostToken: string } | { error: string } {
+    if (!rawInput || typeof rawInput !== 'object') return { error: 'Invalid promote payload' };
+    const code = typeof rawInput.code === 'string' ? rawInput.code.trim().toUpperCase() : '';
+    const hostClientId = typeof rawInput.hostClientId === 'string' ? rawInput.hostClientId.trim() : '';
+    if (!code || hostClientId.length < 8 || hostClientId.length > 64) {
+      return { error: 'Invalid host client id' };
+    }
+    const phase = rawInput.phase;
+    if (phase !== 'lobby' && phase !== 'playing') {
+      return { error: 'Invalid room phase' };
+    }
+    if (!rawInput.host || typeof rawInput.host !== 'object') {
+      return { error: 'Missing host player' };
+    }
+    const hostId = typeof rawInput.host.id === 'string' ? rawInput.host.id.trim() : '';
+    const hostProfile = parseProfile(rawInput.host.profile);
+    if (!SAFE_ID_RE.test(hostId) || !hostProfile || !hostProfile.name) {
+      return { error: 'Invalid host profile' };
+    }
+    const rawGuests = Array.isArray(rawInput.guests) ? rawInput.guests : [];
+    if (1 + rawGuests.length > MAX_PLAYERS) {
+      return { error: 'Too many players' };
+    }
+    const table = parseTable(rawInput.table);
+    if (!table) {
+      return { error: 'Invalid table configuration' };
+    }
+
+    const usedIds = new Set<string>([hostId]);
+    const usedColors = new Set<string>([hostProfile.color]);
+    const pickColor = (preferred: string): string => {
+      if (!usedColors.has(preferred)) {
+        usedColors.add(preferred);
+        return preferred;
+      }
+      const next = PROMOTE_FALLBACK_COLORS.find((c) => !usedColors.has(c)) ?? preferred;
+      usedColors.add(next);
+      return next;
+    };
+
+    const players: RoomPlayer[] = [
+      { ...hostProfile, id: hostId, ownerId: hostClientId, guest: false, left: false },
+    ];
+    for (const g of rawGuests) {
+      if (!g || typeof g !== 'object') return { error: 'Invalid guest entry' };
+      const gId = typeof g.id === 'string' ? g.id.trim() : '';
+      const gProfile = parseProfile(g.profile);
+      if (!SAFE_ID_RE.test(gId) || usedIds.has(gId) || !gProfile || !gProfile.name) {
+        return { error: 'Invalid guest profile' };
+      }
+      usedIds.add(gId);
+      const color = pickColor(gProfile.color);
+      players.push({ ...gProfile, color, id: gId, ownerId: hostClientId, guest: true, left: false });
+    }
+
+    const cleanActions: Action[] = [];
+    if (phase === 'lobby') {
+      if (Array.isArray(rawInput.actions) && rawInput.actions.length > 0) {
+        return { error: 'Lobby rooms cannot include actions' };
+      }
+    } else {
+      if (players.length < 2) return { error: 'At least 2 players are needed' };
+      const rawActions = Array.isArray(rawInput.actions) ? rawInput.actions : [];
+      if (rawActions.length === 0 || rawActions.length > MAX_ROOM_ACTIONS) {
+        return { error: 'Invalid actions list' };
+      }
+      for (const rawAct of rawActions) {
+        const parsed = parseHistoryAction(rawAct);
+        if (!parsed) return { error: 'Unsupported action in game history' };
+        if (parsed.type === 'addPlayer' && !usedIds.has(parsed.id)) {
+          return { error: 'Action references unknown player' };
+        }
+        cleanActions.push(parsed);
+      }
+      let replayed: GameState;
+      try {
+        replayed = replay(cleanActions).state;
+      } catch {
+        return { error: 'Game history failed replay validation' };
+      }
+      if (!replayed.round && replayed.completedRounds === 0) {
+        return { error: 'Game has not started yet' };
+      }
+      for (const p of players) {
+        p.left = replayed.players[p.id]?.status === 'absent';
+      }
+    }
+
+    const seats: Record<string, number> = {};
+    for (const [id, v] of Object.entries(table.seats)) {
+      if (usedIds.has(id)) seats[id] = v;
+    }
+    const seatedIds: string[] = Object.keys(seats);
+    for (const p of players) {
+      if (seats[p.id] === undefined) {
+        seats[p.id] = freeSeat(seats, seatedIds);
+        seatedIds.push(p.id);
+      }
+    }
+
+    const resolvedDeps = { ...defaultDeps, ...deps };
+    const now = resolvedDeps.now();
+    const hostToken = resolvedDeps.newToken();
+    const location =
+      typeof rawInput.location === 'string'
+        ? rawInput.location.replace(/\s+/g, ' ').trim().slice(0, 48)
+        : '';
+
+    const data: RoomData = {
+      code,
+      hostId: hostClientId,
+      phase,
+      players,
+      table: { ...table, seats },
+      ...(location ? { location } : {}),
+      actions: cleanActions,
+      pendingSeats: [],
+      kicked: [],
+      version: 1,
+      undos: 0,
+      createdAt: now,
+      updatedAt: now,
+      tokens: { [hostClientId]: hostToken },
+    };
+    return { data, hostToken };
+  }
+
   get game(): GameState {
     return this.engine;
   }
@@ -331,10 +534,10 @@ export class RoomCore {
       if (typeof msg.protocol === 'number' && msg.protocol !== ROOM_PROTOCOL_VERSION) {
         return fail('VERSION_MISMATCH', 'App version mismatch');
       }
-      return this.hello(msg.clientId, msg.profile, msg.token);
+      return this.hello(msg.clientId, msg.profile, msg.token, msg.claimSeatId);
     }
     if (!clientId) return fail('NOT_JOINED', 'Say hello first');
-    const me = this.activePlayer(clientId);
+    const me = this.memberForClient(clientId);
     if (!me) return fail('NOT_JOINED', 'You are not in this room');
     const isHost = this.data.hostId === clientId;
     const hostOnly = () => fail('NOT_HOST', 'Only the host can do this');
@@ -360,7 +563,7 @@ export class RoomCore {
         return target?.guest && target.ownerId === clientId ? this.remove(msg.playerId, false) : hostOnly();
       }
       case 'quit':
-        return isHost ? this.end() : this.remove(clientId, false);
+        return isHost ? this.end() : this.remove(me.id, false);
       case 'end':
         return isHost ? this.end() : hostOnly();
       case 'dismiss':
@@ -376,6 +579,10 @@ export class RoomCore {
       default:
         return fail('BAD_MESSAGE', 'Unknown message type');
     }
+  }
+
+  private memberForClient(clientId: string): RoomPlayer | undefined {
+    return this.data.players.find((p) => !p.left && !p.guest && (p.ownerId === clientId || p.id === clientId));
   }
 
   private activePlayer(id: string): RoomPlayer | undefined {
@@ -432,7 +639,7 @@ export class RoomCore {
     Object.assign(target, profile);
   }
 
-  private hello(clientId: unknown, rawProfile: unknown, rawToken?: unknown): HandleResult {
+  private hello(clientId: unknown, rawProfile: unknown, rawToken?: unknown, rawClaimSeatId?: unknown): HandleResult {
     if (typeof clientId !== 'string' || clientId.length < 8 || clientId.length > 64) {
       return fail('BAD_MESSAGE', 'Invalid client id');
     }
@@ -442,7 +649,7 @@ export class RoomCore {
     if (this.data.kicked.includes(clientId)) return fail('KICKED', 'You were removed from this room');
 
     this.data.tokens ??= {};
-    const existing = this.data.players.find((p) => p.id === clientId && !p.guest);
+    const existing = this.data.players.find((p) => !p.guest && (p.ownerId === clientId || p.id === clientId));
     const expectedToken = this.data.tokens[clientId];
     if (existing && expectedToken) {
       if (typeof rawToken !== 'string' || rawToken !== expectedToken) {
@@ -450,7 +657,7 @@ export class RoomCore {
       }
     }
 
-    const taken = this.takenColors(clientId);
+    const taken = this.takenColors(existing?.id);
     if (existing && !existing.left) {
       const colorFree = !taken.includes(profile.color);
       const nextProfile: ProfileSpec = { ...profile, color: colorFree ? profile.color : existing.color };
@@ -466,13 +673,31 @@ export class RoomCore {
       return { ...result, welcome: true, token };
     }
     if (this.data.phase === 'ended') return fail('ROOM_ENDED', 'This game has ended');
+
+    if (!existing && typeof rawClaimSeatId === 'string' && rawClaimSeatId.length > 0) {
+      const claimTarget = this.data.players.find(
+        (p) => p.id === rawClaimSeatId && !p.left && p.guest && p.ownerId === this.data.hostId,
+      );
+      if (!claimTarget) return fail('SEAT_TAKEN', 'That seat is no longer available');
+      const seatTaken = this.takenColors(claimTarget.id);
+      const colorFree = !seatTaken.includes(profile.color);
+      const nextProfile: ProfileSpec = { ...profile, color: colorFree ? profile.color : claimTarget.color };
+      this.applyProfile(claimTarget, nextProfile);
+      claimTarget.ownerId = clientId;
+      claimTarget.guest = false;
+      const token = this.data.tokens[clientId] ?? this.deps.newToken();
+      this.data.tokens[clientId] = token;
+      return { ...this.touch(), welcome: true, token };
+    }
+
     if (taken.includes(profile.color)) return fail('COLOR_TAKEN', 'That colour is already taken', taken);
     if (this.data.players.filter((p) => !p.left).length >= MAX_PLAYERS) return fail('ROOM_FULL', 'The room is full');
 
     let events: GameEvent[] = [];
+    const seatId = existing ? existing.id : clientId;
     if (existing) {
-      if (this.data.phase === 'playing' && this.engine.players[clientId]) {
-        const r = this.runEngine([{ type: 'rejoin', playerId: clientId }]);
+      if (this.data.phase === 'playing' && this.engine.players[existing.id]) {
+        const r = this.runEngine([{ type: 'rejoin', playerId: existing.id }]);
         if (!Array.isArray(r)) return r;
         events = r;
       }
@@ -491,8 +716,8 @@ export class RoomCore {
       this.data.hostId ??= clientId;
     }
     if (!this.data.tokens[clientId]) this.data.tokens[clientId] = this.deps.newToken();
-    this.seatNewPlayer(clientId);
-    if (this.data.phase === 'playing' && !this.data.pendingSeats.includes(clientId)) this.data.pendingSeats.push(clientId);
+    this.seatNewPlayer(seatId);
+    if (this.data.phase === 'playing' && !this.data.pendingSeats.includes(seatId)) this.data.pendingSeats.push(seatId);
     return { ...this.touch(events), welcome: true, token: this.data.tokens[clientId] };
   }
 
@@ -642,10 +867,12 @@ export class RoomCore {
   private remove(playerId: string, byHost: boolean): HandleResult {
     const target = this.activePlayer(playerId);
     if (!target) return fail('BAD_MESSAGE', 'Unknown player');
-    if (byHost && playerId === this.data.hostId) return fail('BAD_MESSAGE', 'The host cannot remove themselves');
+    if (byHost && (target.id === this.data.hostId || (!target.guest && target.ownerId === this.data.hostId))) {
+      return fail('BAD_MESSAGE', 'The host cannot remove themselves');
+    }
     const guests = target.guest
       ? []
-      : this.data.players.filter((p) => p.guest && !p.left && p.ownerId === playerId).map((p) => p.id);
+      : this.data.players.filter((p) => p.guest && !p.left && p.ownerId === target.ownerId).map((p) => p.id);
     const ids = [playerId, ...guests];
     let events: GameEvent[] = [];
     if (this.data.phase !== 'lobby') {
@@ -664,8 +891,8 @@ export class RoomCore {
       this.data.players = this.data.players.filter((p) => !idSet.has(p.id));
       for (const id of ids) {
         delete this.data.table.seats[id];
-        delete this.data.tokens?.[id];
       }
+      if (!target.guest) delete this.data.tokens?.[target.ownerId];
     } else {
       for (const id of ids) {
         const player = this.activePlayer(id);
@@ -675,8 +902,8 @@ export class RoomCore {
         }
       }
     }
-    const kick = byHost && !target.guest ? [playerId] : [];
-    if (kick.length) this.data.kicked.push(playerId);
+    const kick = byHost && !target.guest ? [target.ownerId] : [];
+    if (kick.length) this.data.kicked.push(target.ownerId);
     return { ...this.touch(events), ...(kick.length ? { kick } : {}) };
   }
 

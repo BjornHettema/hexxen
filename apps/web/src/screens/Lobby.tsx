@@ -1,6 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { encode } from 'uqr';
-import { setBackGuard, useApp } from '../store/app.ts';
+import { useEffect, useRef, useState } from 'react';
+import { getHistoryTrail, setBackGuard, useApp } from '../store/app.ts';
 import { useData } from '../store/data.ts';
 import { onlineHistoryId, roomLink, useOnline } from '../store/online.ts';
 import { useT } from '../i18n/index.ts';
@@ -9,30 +8,12 @@ import { ConfirmSheet } from '../components/ConfirmSheet.tsx';
 import { RoomTableEditor } from '../components/RoomTable.tsx';
 import { ColorPicker, GuestForm } from '../components/GuestForm.tsx';
 import { LocationField } from '../components/LocationField.tsx';
+import { QrCode } from '../components/QrCode.tsx';
 import { BellIcon, CloseIcon, LinkIcon, LocationPin } from '../components/BrassIcons.tsx';
 import { BadgeStrip } from '../components/BadgeIcons.tsx';
 import { isIosNonStandalone, pushSupported, subscribePush } from '../lib/push.ts';
 import { playerPresence } from '../game/presence.ts';
 import { errorText } from './OnlineHome.tsx';
-
-function QrCode({ text, label }: { text: string; label: string }) {
-  const qr = useMemo(() => encode(text, { ecc: 'M', border: 2 }), [text]);
-  const path = useMemo(() => {
-    let d = '';
-    qr.data.forEach((row, y) =>
-      row.forEach((on, x) => {
-        if (on) d += `M${x} ${y}h1v1h-1z`;
-      }),
-    );
-    return d;
-  }, [qr]);
-  return (
-    <svg className="qr" viewBox={`0 0 ${qr.size} ${qr.size}`} role="img" aria-label={label} shapeRendering="crispEdges">
-      <rect width={qr.size} height={qr.size} fill="var(--ink-cream)" />
-      <path d={path} fill="var(--bg-room)" />
-    </svg>
-  );
-}
 
 export function Lobby() {
   const t = useT();
@@ -84,10 +65,12 @@ export function Lobby() {
     }
   }, [guardActive]);
 
+  const leaveDestination = () => (getHistoryTrail().some((e) => e.screen === 'play') ? 'play' : 'home');
+
   const performLeave = () => {
     setBackGuard(null);
     leave(joined);
-    go('online');
+    go(leaveDestination());
   };
 
   const exit = () => {
@@ -96,7 +79,7 @@ export function Lobby() {
       return;
     }
     leave();
-    go('online');
+    go(leaveDestination());
   };
 
   if (terminal) {
@@ -216,10 +199,13 @@ export function Lobby() {
         <ul className="lobby-players">
           {active.map((p) => {
             const pState = presence[p.id];
+            const isPlayerHost = !p.guest && (p.id === snapshot.hostId || p.ownerId === snapshot.hostId);
+            const isMe = !p.guest && (p.id === clientId || p.ownerId === clientId);
+            const ownerPlayer = snapshot.players.find((o) => !o.guest && (o.id === p.ownerId || o.ownerId === p.ownerId));
             const badges = [
-              p.id === snapshot.hostId ? t('online.hostBadge') : null,
-              p.guest ? t('online.guestOf', { name: snapshot.players.find((o) => o.id === p.ownerId)?.name ?? '' }) : null,
-              p.id === clientId ? t('online.youBadge') : null,
+              isPlayerHost ? t('online.hostBadge') : null,
+              p.guest ? t('online.guestOf', { name: ownerPlayer?.name ?? '' }) : null,
+              isMe ? t('online.youBadge') : null,
             ].filter(Boolean);
             return (
               <li key={p.id} className={pState ?? ''}>
@@ -239,7 +225,7 @@ export function Lobby() {
                     )}
                   </span>
                 )}
-                {(isHost || (p.guest && p.ownerId === clientId)) && p.id !== clientId && (
+                {(isHost || (p.guest && p.ownerId === clientId)) && !isMe && (
                   <button
                     type="button"
                     className="icon-btn small"

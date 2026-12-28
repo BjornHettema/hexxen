@@ -271,6 +271,34 @@ describe('navigation and sheet stack', () => {
     resetNavigation();
     browser = installFakeBrowser();
     initNavigation();
+    useApp.getState().go('play');
+    useApp.getState().go('game');
+    const gameIdx = browser.index;
+    const pushesBeforePromote = browser.pushCalls.length;
+    useApp.getState().go('onlineGame');
+    expect(useApp.getState().screen).toBe('onlineGame');
+    expect(browser.pushCalls).toHaveLength(pushesBeforePromote);
+    expect(browser.entries[browser.index]).toEqual({
+      hexxenNav: true,
+      idx: gameIdx,
+      screen: 'onlineGame',
+      historyId: null,
+      sheetDepth: 0,
+    });
+
+    resetNavigation();
+    browser = installFakeBrowser();
+    initNavigation();
+    vi.mocked(useOnline.getState().leave).mockClear();
+    useApp.getState().go('play');
+    useApp.getState().go('lobby');
+    history.back();
+    expect(useApp.getState().screen).toBe('play');
+    expect(useOnline.getState().leave).toHaveBeenCalledTimes(1);
+
+    resetNavigation();
+    browser = installFakeBrowser();
+    initNavigation();
     useApp.getState().go('setupTable', 'none');
     expect(browser.index).toBe(1);
     useApp.getState().go('setupPlayers', 'backward');
@@ -516,6 +544,9 @@ describe('navigation and sheet stack', () => {
       'online.kickAction',
       'online.leaveTitle',
       'online.endTitle',
+      'online.invitePhones',
+      'online.claimSeat',
+      'menu.tableGroup',
       'common.loading',
     ];
     for (const key of requiredNewKeys) {

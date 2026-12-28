@@ -1,10 +1,11 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { get as idbGet } from 'idb-keyval';
+import { get as idbGet, set as idbSet } from 'idb-keyval';
 import { nextRoundStarter, rankValue, scoreOf, sipsByPlayer, type Action, type DieFace, type GameEvent, type GameState } from '@hexxen/engine';
 import { useApp } from '../store/app.ts';
 import { PLAYER_COLORS, useData } from '../store/data.ts';
 import { useT } from '../i18n/index.ts';
 import { rollDie } from '../lib/random.ts';
+import { ensurePlayerIdentity } from '../lib/playerIdentity.ts';
 import { badgeChime, clack, coin, fanfare, glassClink, slideWhistle, splash, unlockAudio } from '../lib/sound.ts';
 import { catchUpDrinksFor, feedFor, type FeedSound } from './eventFeed.ts';
 import { DiceChips, ThrowRing, TopViewIcon } from './HudParts.tsx';
@@ -23,7 +24,7 @@ import { OnlineHud, TableDialog, useOnlineMenu } from './OnlineHud.tsx';
 import { ConfirmSheet } from '../components/ConfirmSheet.tsx';
 import { LocalExitSheet } from '../components/PausedGamesSheet.tsx';
 import { useGame } from '../store/game.ts';
-import { useOnline } from '../store/online.ts';
+import { profileSpec, useOnline } from '../store/online.ts';
 import { recordLiveBadges } from '../store/badges.ts';
 
 const Scene = lazy(() => import('../three/Scene.tsx'));
@@ -90,6 +91,8 @@ export function GameScreen({ src }: { src: GameSource }) {
   const [glLost, setGlLost] = useState(false);
   const [force2d, setForce2d] = useState(false);
   const [sceneKey, setSceneKey] = useState(0);
+  const [invitingPhones, setInvitingPhones] = useState(false);
+  const [inviteError, setInviteError] = useState<string | null>(null);
   const prevQualityRef = useRef(settings.quality);
   useEffect(() => {
     if (prevQualityRef.current !== settings.quality) {
@@ -385,6 +388,17 @@ export function GameScreen({ src }: { src: GameSource }) {
     setStreamOwner(null);
     enterTurn(src.latest(), null);
   }, [src.resync, src.online]);
+
+  const controlsCurrent = !!current && src.controls(current);
+  useEffect(() => {
+    if (!src.online || !current || phase === 'roundDone') return;
+    if (!controlsCurrent && phase !== 'watch') {
+      setConfirm(null);
+      setPhase('watch');
+    } else if (controlsCurrent && phase === 'watch') {
+      enterTurn(src.latest(), null);
+    }
+  }, [src.online, current, controlsCurrent, phase]);
 
   useEffect(() => {
     throwStreamRef.current?.setPlayer(current);
@@ -1002,6 +1016,89 @@ export function GameScreen({ src }: { src: GameSource }) {
           ...(src.roomCode ? { roomCode: src.roomCode } : {}),
         }}
         online={onlineMenu}
+        localInvite={
+          src.online
+            ? undefined
+            : {
+                busy: invitingPhones,
+                error: inviteError,
+                onTrigger: () => {
+                  if (invitingPhones) return;
+                  const rec = useGame.getState().record;
+                  if (!rec || !state) return;
+                  const hostId = state.seatOrder[0] ?? Object.keys(state.players)[0];
+                  if (!hostId) return;
+                  const allProfiles = useData.getState().profiles;
+                  const hostProfileObj = allProfiles.find((p) => p.id === hostId);
+                  const hostLook = players[hostId];
+                  if (!hostLook) return;
+                  const fallbackProfile = {
+                    id: hostId,
+                    name: hostLook.name,
+                    color: hostLook.color,
+                    diceStyle: hostLook.diceStyle,
+                    pipStyle: hostLook.pipStyle,
+                    createdAt: Date.now(),
+                    ...(hostLook.coasterId ? { coasterId: hostLook.coasterId } : {}),
+                    ...(hostLook.coasterShape ? { coasterShape: hostLook.coasterShape } : {}),
+                    ...(hostLook.coasterPhoto ? { coasterPhoto: hostLook.coasterPhoto } : {}),
+                  };
+                  const resolvedHost = hostProfileObj ?? fallbackProfile;
+                  setInvitingPhones(true);
+                  setInviteError(null);
+                  void (async () => {
+                    void idbSet('onlineProfileId', resolvedHost.id);
+                    const identity = await ensurePlayerIdentity(resolvedHost.name).catch(() => null);
+                    const hostSpec = profileSpec(resolvedHost, identity?.playerId ?? resolvedHost.id);
+                    const guests = state.seatOrder
+                      .filter((id) => id !== hostId && !!players[id])
+                      .map((id) => {
+                        const gp = allProfiles.find((p) => p.id === id);
+                        const gl = players[id]!;
+                        const gObj = gp ?? {
+                          id,
+                          name: gl.name,
+                          color: gl.color,
+                          diceStyle: gl.diceStyle,
+                          pipStyle: gl.pipStyle,
+                          createdAt: Date.now(),
+                          ...(gl.coasterId ? { coasterId: gl.coasterId } : {}),
+                          ...(gl.coasterShape ? { coasterShape: gl.coasterShape } : {}),
+                          ...(gl.coasterPhoto ? { coasterPhoto: gl.coasterPhoto } : {}),
+                        };
+                        return { id, profile: profileSpec(gObj, id) };
+                      });
+                    const res = await useOnline.getState().promoteRoom({
+                      phase: 'playing',
+                      host: { id: hostId, profile: hostSpec },
+                      guests,
+                      table: {
+                        shape: rec.table.shape,
+                        diameter: rec.table.diameter,
+                        length: rec.table.length,
+                        width: rec.table.width,
+                        seats: rec.table.seats,
+                        direction: rec.table.direction,
+                        ...(rec.table.decalId ? { decalId: rec.table.decalId } : {}),
+                      },
+                      ...(rec.location ? { location: rec.location } : {}),
+                      actions: rec.actions,
+                    });
+                    setInvitingPhones(false);
+                    if (!res) {
+                      setInviteError(t('online.error.NETWORK'));
+                      return;
+                    }
+                    endedRef.current = true;
+                    setMenuOpen(false);
+                    useOnline.getState().join(res.code, hostSpec, res.token);
+                    useOnline.getState().setInviteOpen(true);
+                    useGame.getState().discardGame(rec.id);
+                    go('onlineGame');
+                  })();
+                },
+              }
+        }
         quit={
           src.online
             ? null

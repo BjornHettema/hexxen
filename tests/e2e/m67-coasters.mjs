@@ -22,8 +22,7 @@ async function runM67Coasters(baseUrl) {
     await hostPage.goto(baseUrl);
     await setQualityOff(hostPage);
     await hostPage.getByRole('button', { name: 'Spelen' }).click();
-    await hostPage.getByRole('button', { name: 'Meerdere telefoons' }).click();
-    await hostPage.getByRole('button', { name: /Speler aanmaken/ }).click();
+    await hostPage.getByRole('button', { name: /Nieuwe speler/ }).click();
     await hostPage.getByLabel('Naam').fill('Anna');
 
     const fileInput = hostPage.locator('input[type="file"][accept="image/*"]');
@@ -44,7 +43,8 @@ async function runM67Coasters(baseUrl) {
     await profileSheet.getByRole('button', { name: 'Opslaan' }).click();
     await profileSheet.waitFor({ state: 'detached', timeout: 5000 });
 
-    await hostPage.getByRole('button', { name: 'Nieuw spel hosten' }).click();
+    await hostPage.getByRole('button', { name: 'Andere telefoons uitnodigen' }).click();
+    await hostPage.locator('.room-code').waitFor({ state: 'visible', timeout: 10000 });
     const code = (await hostPage.locator('.room-code').textContent())?.trim() ?? '';
     assert(/^[A-Z]{4}$/.test(code), `Expected 4-letter room code, got ${code}`);
 
@@ -55,13 +55,18 @@ async function runM67Coasters(baseUrl) {
     await setQualityOff(joinPage);
     await joinPage.locator('#home-code').fill(code);
     await joinPage.getByRole('button', { name: 'Meedoen' }).click();
-    await joinPage.getByRole('button', { name: /Speler aanmaken/ }).click();
-    await joinPage.getByLabel('Naam').fill('Bram');
-    await joinPage.getByRole('button', { name: 'Blauw', exact: true }).click();
-    await joinPage.getByRole('group', { name: 'Onderzetter' }).getByRole('button', { name: 'Gouden 21' }).click();
-    await joinPage.getByRole('button', { name: 'Opslaan' }).click();
-    await joinPage.locator('.sheet-drawer').waitFor({ state: 'detached', timeout: 5000 });
-    await joinPage.getByRole('button', { name: 'Meedoen' }).click();
+    const inviteSheet = joinPage.locator('dialog.sheet-dialog.invite-sheet[open]');
+    await inviteSheet.waitFor({ state: 'visible', timeout: 5000 });
+    await inviteSheet.getByRole('button', { name: /Nieuwe speler/ }).click();
+    const joinProfileSheet = joinPage.getByRole('dialog', { name: 'Nieuwe speler' });
+    await joinProfileSheet.waitFor({ state: 'visible', timeout: 5000 });
+    await joinProfileSheet.getByLabel('Naam').fill('Bram');
+    await joinProfileSheet.getByRole('button', { name: 'Blauw', exact: true }).click();
+    await joinProfileSheet.getByRole('group', { name: 'Onderzetter' }).getByRole('button', { name: 'Gouden 21' }).click();
+    await joinProfileSheet.getByRole('button', { name: 'Opslaan' }).click();
+    await joinProfileSheet.waitFor({ state: 'detached', timeout: 5000 });
+    await inviteSheet.getByRole('button', { name: 'Meedoen in lobby' }).click();
+    await inviteSheet.waitFor({ state: 'detached', timeout: 5000 });
 
     await hostPage.locator('strong', { hasText: 'Spelers (2)' }).waitFor({ state: 'visible', timeout: 10000 });
     await joinPage.locator('strong', { hasText: 'Spelers (2)' }).waitFor({ state: 'visible', timeout: 10000 });
