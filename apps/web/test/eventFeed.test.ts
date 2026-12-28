@@ -234,4 +234,30 @@ describe('feedFor', () => {
     expect(alreadyOwned.toasts.some((t) => t.kind === 'badge')).toBe(false);
     expect(alreadyOwned.sounds).not.toContain('badgeChime');
   });
+
+  it('emits milestone toast and deduplicated badgeChime at rounds 50 and 100 only', () => {
+    expect(feedFor([{ type: 'roundStarted', round: 49, order: ['a', 'b'] }], base).toasts).toEqual([]);
+    expect(feedFor([{ type: 'roundStarted', round: 51, order: ['a', 'b'] }], base).toasts).toEqual([]);
+
+    const r50 = feedFor([{ type: 'roundStarted', round: 50, order: ['a', 'b'] }], base);
+    expect(r50.toasts).toContainEqual({ kind: 'text', key: 'toast.milestone50', playerId: '', n: 50 });
+    expect(r50.sounds).toEqual(['badgeChime']);
+
+    const r100 = feedFor([{ type: 'roundStarted', round: 100, order: ['a', 'b'] }], base);
+    expect(r100.toasts).toContainEqual({ kind: 'text', key: 'toast.milestone100', playerId: '', n: 100 });
+    expect(r100.sounds).toEqual(['badgeChime']);
+
+    const prior: GameEvent[] = [
+      { type: 'roundStarted', round: 49, order: ['a', 'b'] },
+      { type: 'turnStarted', round: 49, playerId: 'a' },
+    ];
+    const combined: GameEvent[] = [
+      { type: 'turnEnded', round: 49, playerId: 'a', score: 11, coward: false, reason: 'stopped' },
+      { type: 'roundStarted', round: 50, order: ['a', 'b'] },
+    ];
+    const both = feedFor(combined, { ...base, priorEvents: prior });
+    expect(both.toasts).toContainEqual({ kind: 'text', key: 'toast.milestone50', playerId: '', n: 50 });
+    expect(both.toasts).toContainEqual({ kind: 'badge', badgeId: 'unlucky-11', playerId: 'a' });
+    expect(both.sounds.filter((s) => s === 'badgeChime')).toHaveLength(1);
+  });
 });

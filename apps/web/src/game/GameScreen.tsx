@@ -701,6 +701,7 @@ export function GameScreen({ src }: { src: GameSource }) {
               pipStyle={diceLook.pipStyle}
               quality={quality}
               throwCmd={throwCmd}
+              round={state.round?.number ?? state.completedRounds}
               watch={watchView}
               finger={finger}
               sound={settings.sound}

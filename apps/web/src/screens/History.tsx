@@ -278,7 +278,14 @@ function Detail({ entry, fresh, onDelete }: { entry: HistoryEntry; fresh: boolea
           {fmt(entry.endedAt)} · {entry.mode === 'online' ? t('play.multi') : t('play.single')}
         </div>
         <LocationField key={entry.id} entry={entry} />
-        <h2 style={{ margin: 0 }}>{t('history.rounds', { n: entry.rounds })}</h2>
+        <div className="row" style={{ gap: 10, alignItems: 'center' }}>
+          <h2 style={{ margin: 0 }}>{t('history.rounds', { n: entry.rounds })}</h2>
+          {entry.rounds >= 50 && (
+            <span className="marathon-pill">
+              {t(entry.rounds >= 100 ? 'history.marathon100' : 'history.marathon50')}
+            </span>
+          )}
+        </div>
         <div className="well">
           <div className="history-table-wrap">
             <table className="summary-table history-table">
@@ -850,9 +857,12 @@ export function History() {
                         e.players.map((p) => p.name),
                       )}
                     </span>
-                    <span className="muted small" style={{ fontVariantNumeric: 'tabular-nums' }}>
-                      {t('history.rounds', { n: e.rounds })}
-                      {top && top.sips > 0 ? ` · ${t('history.mostSips', { name: top.name, n: top.sips })}` : ''}
+                    <span className="row muted small" style={{ gap: 6, fontVariantNumeric: 'tabular-nums', alignItems: 'center' }}>
+                      <span>
+                        {t('history.rounds', { n: e.rounds })}
+                        {top && top.sips > 0 ? ` · ${t('history.mostSips', { name: top.name, n: top.sips })}` : ''}
+                      </span>
+                      {e.rounds >= 50 && <span className="marathon-pill">{e.rounds >= 100 ? '100+' : '50+'}</span>}
                     </span>
                   </button>
                 </li>

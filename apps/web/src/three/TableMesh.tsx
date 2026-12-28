@@ -19,6 +19,64 @@ let cachedOakRelief: THREE.CanvasTexture | null = null;
 let cachedOakRough: THREE.CanvasTexture | null = null;
 let cachedOutdoorTop: THREE.CanvasTexture | null = null;
 const decalCache = new Map<string, THREE.Texture>();
+const milestoneRingCache = new Map<number, THREE.CanvasTexture>();
+
+function milestoneRingTexture(tier: 50 | 100): THREE.CanvasTexture {
+  const hit = milestoneRingCache.get(tier);
+  if (hit) return hit;
+  const S = 512;
+  const c = document.createElement('canvas');
+  c.width = c.height = S;
+  const g = c.getContext('2d')!;
+  const cx = S / 2;
+  const cy = S / 2;
+  const outer = S * 0.455;
+  const inner = S * 0.415;
+
+  g.strokeStyle = tier === 100 ? '#e9a84c' : '#b08d57';
+  g.lineWidth = tier === 100 ? 7 : 5;
+  g.beginPath();
+  g.arc(cx, cy, outer, 0, Math.PI * 2);
+  g.stroke();
+
+  g.strokeStyle = tier === 100 ? '#ffd980' : '#d2b077';
+  g.lineWidth = 2.5;
+  g.beginPath();
+  g.arc(cx, cy, inner, 0, Math.PI * 2);
+  g.stroke();
+
+  for (let i = 0; i < 4; i++) {
+    const a = (i * Math.PI) / 2 + Math.PI / 4;
+    const x1 = cx + Math.cos(a) * (inner - 10);
+    const y1 = cy + Math.sin(a) * (inner - 10);
+    const x2 = cx + Math.cos(a) * (outer + 10);
+    const y2 = cy + Math.sin(a) * (outer + 10);
+    g.strokeStyle = tier === 100 ? '#ffd980' : '#b08d57';
+    g.lineWidth = 4;
+    g.beginPath();
+    g.moveTo(x1, y1);
+    g.lineTo(x2, y2);
+    g.stroke();
+  }
+
+  const label = tier === 100 ? 'C · 100' : 'L · 50';
+  g.font = '700 28px "Fraunces", Georgia, serif';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillStyle = tier === 100 ? '#ffd980' : '#e0c082';
+  g.fillText(label, cx, cy - outer + 42);
+  g.save();
+  g.translate(cx, cy + outer - 42);
+  g.rotate(Math.PI);
+  g.fillText(label, 0, 0);
+  g.restore();
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  milestoneRingCache.set(tier, tex);
+  return tex;
+}
 
 function decalTexture(url: string, onLoad?: () => void): THREE.Texture {
   const hit = decalCache.get(url);
@@ -271,11 +329,13 @@ export function TableMesh({
   seats,
   quality,
   viewerId,
+  milestone = 0,
 }: {
   table: TableConfig;
   seats: SeatInfo[];
   quality: Quality;
   viewerId: string;
+  milestone?: 0 | 50 | 100 | undefined;
 }) {
   const { invalidate } = useThree();
   const high = quality === 'high';
@@ -389,6 +449,25 @@ export function TableMesh({
 
   useEffect(() => () => roundDecalMat?.dispose(), [roundDecalMat]);
 
+  const milestoneMat = useMemo(
+    () =>
+      high && (milestone === 50 || milestone === 100)
+        ? new THREE.MeshStandardMaterial({
+            map: milestoneRingTexture(milestone),
+            transparent: true,
+            opacity: 0.72,
+            depthWrite: false,
+            polygonOffset: true,
+            polygonOffsetFactor: -2,
+            roughness: 0.36,
+            metalness: 0.75,
+          })
+        : null,
+    [high, milestone],
+  );
+
+  useEffect(() => () => milestoneMat?.dispose(), [milestoneMat]);
+
   useLayoutEffect(() => {
     const mesh = rivetsRef.current;
     if (!mesh || isRound || !high) return;
@@ -499,6 +578,12 @@ export function TableMesh({
         <planeGeometry args={[160, 160]} />
         <meshStandardMaterial color="#120d0a" roughness={1} />
       </mesh>
+
+      {milestoneMat && (
+        <mesh position={[0, 0.004, 0]} rotation={[-Math.PI / 2, 0, 0]} material={milestoneMat}>
+          <planeGeometry args={[inlaySize * 0.96, inlaySize * 0.96]} />
+        </mesh>
+      )}
 
       {seats.map((s) => (
         <SeatMarker key={s.id} table={table} seat={s} showLabel={s.id !== viewerId} />

@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
-import { useThree } from '@react-three/fiber';
+import { useFrame, useThree } from '@react-three/fiber';
 import type { TableConfig } from '../lib/types.ts';
 import { extent } from '../lib/table.ts';
 import { FLOOR_Y } from './TableMesh.tsx';
@@ -169,11 +169,92 @@ const stoolLegGeo = new THREE.CylinderGeometry(0.08, 0.11, 2.35, 6);
 const bottleGeo = new THREE.CylinderGeometry(0.11, 0.14, 0.72, 8);
 const sconceHousingGeo = new THREE.BoxGeometry(0.45, 0.85, 0.38);
 const sconceGlowGeo = new THREE.BoxGeometry(0.28, 0.52, 0.24);
+const emberGeo = new THREE.SphereGeometry(0.055, 5, 4);
+const EMBER_COUNT = 18;
+const EMBER_BURST_MS = 4000;
+const emberDummy = new THREE.Object3D();
 
 const BOTTLE_XS = [-4.2, -2.8, -1.2, 0.4, 2.1, 3.8];
 const propDummy = new THREE.Object3D();
 
-export function TavernRoom({ table }: { table: TableConfig }) {
+function HearthEmbers({ active, halfW, halfD }: { active: boolean; halfW: number; halfD: number }) {
+  const { invalidate } = useThree();
+  const meshRef = useRef<THREE.InstancedMesh>(null);
+  const startRef = useRef<number | null>(null);
+  const doneRef = useRef(false);
+  const reduced = useMemo(
+    () => typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches,
+    [],
+  );
+  const mat = useMemo(
+    () => new THREE.MeshBasicMaterial({ color: '#ff9a3c', transparent: true, opacity: 0.78, depthWrite: false }),
+    [],
+  );
+  useEffect(() => () => mat.dispose(), [mat]);
+
+  const seeds = useMemo(
+    () =>
+      Array.from({ length: EMBER_COUNT }, (_, i) => {
+        const angle = (i / EMBER_COUNT) * Math.PI * 2;
+        const spread = 0.62 + ((i * 37) % 10) * 0.032;
+        return {
+          x: Math.cos(angle) * halfW * spread * 0.55,
+          z: Math.sin(angle) * halfD * spread * 0.55,
+          phase: (i * 0.19) % 1,
+          speed: 0.55 + ((i * 17) % 7) * 0.08,
+          drift: 0.35 + ((i * 11) % 5) * 0.12,
+        };
+      }),
+    [halfW, halfD],
+  );
+
+  useEffect(() => {
+    if (active && !reduced) {
+      startRef.current = performance.now();
+      doneRef.current = false;
+      invalidate();
+    } else {
+      startRef.current = null;
+      doneRef.current = true;
+    }
+  }, [active, reduced, invalidate]);
+
+  useFrame(() => {
+    const mesh = meshRef.current;
+    if (!mesh || !active || reduced || doneRef.current || startRef.current === null) return;
+    const elapsed = performance.now() - startRef.current;
+    const progress = Math.min(1, elapsed / EMBER_BURST_MS);
+    const fade = progress > 0.7 ? (1 - progress) / 0.3 : Math.min(1, progress / 0.15);
+    for (let i = 0; i < EMBER_COUNT; i++) {
+      const s = seeds[i]!;
+      const life = ((elapsed / 1000) * s.speed + s.phase) % 1;
+      const y = FLOOR_Y + 2 + life * 12;
+      const sway = Math.sin(elapsed * 0.002 + i * 1.3) * s.drift;
+      const scale = Math.max(0.001, (1 - life * 0.6) * fade);
+      emberDummy.position.set(s.x + sway, y, s.z + sway * 0.6);
+      emberDummy.scale.setScalar(scale);
+      emberDummy.updateMatrix();
+      mesh.setMatrixAt(i, emberDummy.matrix);
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+    if (elapsed < EMBER_BURST_MS) {
+      invalidate();
+    } else {
+      for (let i = 0; i < EMBER_COUNT; i++) {
+        emberDummy.scale.setScalar(0);
+        emberDummy.updateMatrix();
+        mesh.setMatrixAt(i, emberDummy.matrix);
+      }
+      mesh.instanceMatrix.needsUpdate = true;
+      doneRef.current = true;
+    }
+  });
+
+  if (!active || reduced) return null;
+  return <instancedMesh ref={meshRef} args={[emberGeo, mat, EMBER_COUNT]} frustumCulled={false} />;
+}
+
+export function TavernRoom({ table, milestone = 0 }: { table: TableConfig; milestone?: 0 | 50 | 100 | undefined }) {
   const { w, h } = extent(table);
   const halfW = Math.max(22, w / 20 + 14);
   const halfD = Math.max(22, h / 20 + 14);
@@ -225,6 +306,10 @@ export function TavernRoom({ table }: { table: TableConfig }) {
       }),
     [],
   );
+
+  useEffect(() => {
+    glowMat.emissiveIntensity = milestone === 100 ? 2.8 : milestone === 50 ? 2.5 : 2.2;
+  }, [glowMat, milestone]);
 
   useEffect(
     () => () => {
@@ -351,6 +436,7 @@ export function TavernRoom({ table }: { table: TableConfig }) {
         <mesh key={`bar-${i}`} position={[bx, FLOOR_Y + 1.25, bz]} geometry={barrelGeo} material={timberMat} />
       ))}
       <instancedMesh ref={hoopsRef} args={[hoopGeo, ironMat, barrelCoords.length * 2]} />
+      <HearthEmbers active={milestone === 100} halfW={halfW} halfD={halfD} />
     </group>
   );
 }

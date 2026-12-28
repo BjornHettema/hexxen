@@ -84,10 +84,20 @@ export function feedFor(events: readonly GameEvent[], opts: FeedOptions): Feed {
   const mine = (ids: string[]) => ids.some((id) => opts.controls(id));
   const base = opts.base ?? 0;
   let lastThrown: { dice: [DieFace, DieFace]; score: number; playerId: string } | null = null;
+  let milestoneChime = false;
 
   events.forEach((e, i) => {
     const key = (kind: string) => `${kind}:${base + i}`;
     switch (e.type) {
+      case 'roundStarted':
+        if (e.round === 50) {
+          feed.toasts.push({ kind: 'text', key: 'toast.milestone50', playerId: '', n: 50 });
+          milestoneChime = true;
+        } else if (e.round === 100) {
+          feed.toasts.push({ kind: 'text', key: 'toast.milestone100', playerId: '', n: 100 });
+          milestoneChime = true;
+        }
+        break;
       case 'witchAppointed': {
         const own = opts.controls(e.playerId);
         feed.bigs.push({
@@ -183,17 +193,17 @@ export function feedFor(events: readonly GameEvent[], opts: FeedOptions): Feed {
         break;
     }
   });
+  let unlockedAny = false;
   if (opts.priorEvents !== undefined && events.length > 0) {
     const priorLen = opts.priorEvents.length;
     const allBadges = earnedBadgeEvents([...opts.priorEvents, ...events]);
-    let unlockedAny = false;
     for (const item of allBadges) {
       if (item.eventIndex < priorLen) continue;
       if (opts.hasBadge?.(item.playerId, item.badgeId)) continue;
       feed.toasts.push({ kind: 'badge', badgeId: item.badgeId, playerId: item.playerId });
       unlockedAny = true;
     }
-    if (unlockedAny) feed.sounds.push('badgeChime');
   }
+  if (unlockedAny || milestoneChime) feed.sounds.push('badgeChime');
   return feed;
 }

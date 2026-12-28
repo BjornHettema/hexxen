@@ -25,6 +25,7 @@ export interface SceneProps {
   pipStyle: PipStyle;
   quality: Exclude<Quality, 'off'>;
   throwCmd: ThrowCommand | null;
+  round?: number | undefined;
   watch?: { seatId: string; values: WatchInfo['values']; key: number; focusId: string; thrown: boolean } | null;
   finger: React.MutableRefObject<Finger>;
   sound: boolean;
@@ -44,9 +45,11 @@ export interface SceneProps {
 function SceneWakeBridge({
   wakeRef,
   props,
+  milestone,
 }: {
   wakeRef?: MutableRefObject<(() => void) | null> | undefined;
   props: SceneProps;
+  milestone: 0 | 50 | 100;
 }) {
   const { invalidate } = useThree();
   useEffect(() => {
@@ -79,6 +82,7 @@ function SceneWakeBridge({
     props.throwCmd?.id,
     props.watch?.key,
     props.watch?.focusId,
+    milestone,
   ]);
 
   return null;
@@ -87,6 +91,7 @@ function SceneWakeBridge({
 export default function Scene(props: SceneProps) {
   const { table, seats, viewerId, quality, paused = false, wakeRef, onContextLost, onContextRestored } = props;
   const high = quality === 'high';
+  const milestone: 0 | 50 | 100 = (props.round ?? 0) >= 100 ? 100 : (props.round ?? 0) >= 50 ? 50 : 0;
   const focus = useRef<Focus>({ point: new THREE.Vector3(), valid: false, spread: 0, streaming: false });
   const splashRef = useRef<((x: number, y: number, z: number) => void) | null>(null);
   const glCleanupRef = useRef<(() => void) | null>(null);
@@ -125,6 +130,16 @@ export default function Scene(props: SceneProps) {
   const { w, h } = extent(table);
   const tableSize = Math.max(w, h) / 10;
   const shadowHalf = Math.max(8, tableSize * 0.72 + 2.5);
+  const overheadColor = milestone === 100 ? '#ff8f3a' : milestone === 50 ? '#ffa24c' : '#ffb366';
+  const overheadIntensity = high
+    ? milestone === 100
+      ? 74
+      : milestone === 50
+        ? 68
+        : 64
+    : milestone > 0
+      ? 60
+      : 55;
 
   return (
     <Canvas
@@ -153,7 +168,7 @@ export default function Scene(props: SceneProps) {
         };
       }}
     >
-      <SceneWakeBridge wakeRef={wakeRef} props={props} />
+      <SceneWakeBridge wakeRef={wakeRef} props={props} milestone={milestone} />
       <color attach="background" args={[high ? '#120d0a' : '#0d0906']} />
       <fog attach="fog" args={['#120d0a', high ? 26 : 30, high ? 84 : 90]} />
       <WarmLanternEnvironment enabled={high} />
@@ -173,12 +188,13 @@ export default function Scene(props: SceneProps) {
         shadow-bias={-0.0002}
         shadow-normalBias={0.012}
       />
-      <pointLight position={[0, 6.2, 0]} intensity={high ? 64 : 55} distance={42} decay={1.6} color="#ffb366" />
+      <pointLight position={[0, 6.2, 0]} intensity={overheadIntensity} distance={42} decay={1.6} color={overheadColor} />
       {high && <pointLight position={[-6, 4.5, -8]} intensity={18} distance={32} decay={1.8} color="#d4882a" />}
-      {high && <TavernRoom table={table} />}
+      {high && milestone === 100 && <pointLight position={[7, 3.8, 8]} intensity={22} distance={34} decay={1.8} color="#e86f2c" />}
+      {high && <TavernRoom table={table} milestone={milestone} />}
       <Suspense fallback={null}>
         <Physics gravity={[0, -98.1, 0]} timeStep={1 / 90} paused={props.phase === 'settled'}>
-          <TableMesh table={table} seats={seats} quality={quality} viewerId={viewerId} />
+          <TableMesh table={table} seats={seats} quality={quality} viewerId={viewerId} milestone={milestone} />
           <BeerGlasses table={table} seats={seats} quality={quality} splashRef={splashRef} />
           <DiceRig
             phase={props.phase}
