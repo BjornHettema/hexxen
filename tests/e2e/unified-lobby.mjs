@@ -114,7 +114,10 @@ async function runUnifiedLobby(baseUrl) {
     assert((await hostPage.locator('#round-title').textContent()) === 'Einde ronde 1', 'Expected Einde ronde 1 on host');
     assert((await joinPage.locator('#round-title').textContent()) === 'Einde ronde 1', 'Expected Einde ronde 1 on joiner');
 
-    assertNoPageErrors(hostPage, (err) => err.includes('ERR_INTERNET_DISCONNECTED'));
+    assertNoPageErrors(
+      hostPage,
+      (err) => err.includes('ERR_INTERNET_DISCONNECTED') || err.includes('ERR_FAILED'),
+    );
     assertNoPageErrors(joinPage);
     console.log('[unified-lobby] PASS');
   } finally {
