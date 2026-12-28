@@ -151,8 +151,29 @@ await withServer(async (baseUrl) => {
     const historyBody = await page.locator('main.screen').textContent();
     assert(historyBody?.includes('Pechvogel'), 'Expected Pechvogel chip in History detail');
 
+    const overflowHistory = await page.evaluate(
+      () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+    );
+    assert(!overflowHistory, 'History detail overflowed horizontally at 361x720');
+
+    const downloadPromise = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Deel scorekaart' }).click();
+    const download = await downloadPromise;
+    const filename = download.suggestedFilename();
+    assert(/^hexxen-recap-\d{4}-\d{2}-\d{2}\.png$/.test(filename), `Unexpected recap filename: ${filename}`);
+    const filePath = await download.path();
+    assert(filePath, 'Expected downloaded PNG path');
+    const fs = await import('node:fs');
+    const buf = fs.readFileSync(filePath);
+    assert(buf.length > 10000, `Expected non-trivial PNG size, got ${buf.length}`);
+    const magic = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+    for (let i = 0; i < magic.length; i++) {
+      assert(buf[i] === magic[i], `Invalid PNG magic byte at index ${i}`);
+    }
+    await page.getByRole('button', { name: 'Scorekaart opgeslagen!' }).waitFor({ state: 'visible', timeout: 5000 });
+
     assertNoPageErrors(page);
-    console.log('PASS: retroactive badge unlock, 361x720 trophy sheet, and History badge section verified');
+    console.log('PASS: retroactive badge unlock, 361x720 trophy sheet, History badges, and PNG recap card verified');
   } finally {
     await browser.close();
   }

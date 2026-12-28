@@ -11,6 +11,7 @@ import {
   type StatsFilter,
 } from '../store/stats.ts';
 import { formatEveningExport, formatOverallExport } from '../lib/exportText.ts';
+import { shareOrDownloadRecapCard } from '../lib/recapCard.ts';
 import { entryBadges } from '../store/badges.ts';
 import { joinNames, useT, type Key } from '../i18n/index.ts';
 import { TopBar } from '../components/ui.tsx';
@@ -169,6 +170,51 @@ function ShareExportButton({ label, getText }: { label: string; getText: () => s
     >
       {copied ? <CheckIcon size={18} /> : <ShareTableIcon size={18} />}
       {copied ? t('history.copied') : label}
+    </button>
+  );
+}
+
+function ShareRecapCardButton({ entry }: { entry: HistoryEntry }) {
+  const t = useT();
+  const lang = useData((s) => s.settings.lang);
+  const [busy, setBusy] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(
+    () => () => {
+      if (timerRef.current) clearTimeout(timerRef.current);
+    },
+    [],
+  );
+
+  const onClick = async () => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const outcome = await shareOrDownloadRecapCard(entry, lang);
+      if (outcome === 'downloaded') {
+        setSaved(true);
+        if (timerRef.current) clearTimeout(timerRef.current);
+        timerRef.current = setTimeout(() => {
+          timerRef.current = null;
+          setSaved(false);
+        }, 2500);
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <button
+      type="button"
+      className={saved ? 'btn ok block' : 'btn primary block'}
+      disabled={busy}
+      onClick={() => void onClick()}
+    >
+      {saved ? <CheckIcon size={18} /> : <ShareTableIcon size={18} />}
+      {busy ? t('history.cardBusy') : saved ? t('history.cardSaved') : t('history.shareCard')}
     </button>
   );
 }
@@ -366,6 +412,7 @@ function Detail({ entry, fresh, onDelete }: { entry: HistoryEntry; fresh: boolea
           </div>
         </section>
       )}
+      <ShareRecapCardButton entry={entry} />
       <ShareExportButton label={t('history.export')} getText={() => formatEveningExport(entry, lang)} />
       <button type="button" className="btn danger block" onClick={() => setConfirming(true)}>
         <TrashIcon size={18} />
