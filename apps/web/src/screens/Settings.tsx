@@ -4,7 +4,16 @@ import { useData } from '../store/data.ts';
 import { useOnline } from '../store/online.ts';
 import { useT } from '../i18n/index.ts';
 import { Segmented, Switch, TopBar } from '../components/ui.tsx';
-import { BellIcon, CheckIcon, CopyIcon, FeedbackIcon, LinkIcon, ReloadIcon, TrophyRecord } from '../components/BrassIcons.tsx';
+import {
+  BellIcon,
+  CheckIcon,
+  ChevronRightIcon,
+  CopyIcon,
+  FeedbackIcon,
+  LinkIcon,
+  ReloadIcon,
+  TrophyRecord,
+} from '../components/BrassIcons.tsx';
 import { FeedbackDialog } from '../components/FeedbackDialog.tsx';
 import { FeedbackAdminDialog } from '../components/FeedbackAdminDialog.tsx';
 import { ConfirmSheet } from '../components/ConfirmSheet.tsx';
@@ -31,11 +40,23 @@ import {
 } from '../lib/playerIdentity.ts';
 import { reconcileBadgesFromHistory } from '../store/badges.ts';
 
-export function PlayerIdentitySection() {
+const SOUND_PREVIEWS = [
+  { key: 'settings.soundPreview.witch', play: witchy },
+  { key: 'settings.soundPreview.twentyOne', play: fanfare },
+  { key: 'settings.soundPreview.thirtyOne', play: party },
+  { key: 'settings.soundPreview.thirtyTwo', play: coin },
+  { key: 'settings.soundPreview.lowest', play: drinkTune },
+  { key: 'settings.soundPreview.coward', play: cluck },
+  { key: 'settings.soundPreview.clumsy', play: slideWhistle },
+  { key: 'settings.soundPreview.water', play: drip },
+] as const;
+
+export function PlayerIdentitySection({ embedded = false }: { embedded?: boolean }) {
   const t = useT();
   const profiles = useData((s) => s.profiles);
   const [identity, setIdentity] = useState<PlayerIdentity | null>(null);
   const [copied, setCopied] = useState(false);
+  const [claimOpen, setClaimOpen] = useState(false);
   const copiedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(
     () => () => {
@@ -52,7 +73,8 @@ export function PlayerIdentitySection() {
     void (async () => {
       const existing = await getPlayerIdentity();
       if (active && existing) setIdentity(existing);
-      if (!existing?.synced) {
+      const needsUpgrade = existing?.synced && existing.recoveryCode && /^HEX-[2-9A-HJ-NP-Z]{4}$/.test(existing.recoveryCode);
+      if (!existing?.synced || needsUpgrade) {
         const ensured = await ensurePlayerIdentity(profiles[0]?.name ?? '').catch(() => null);
         if (active && ensured) setIdentity(ensured);
       }
@@ -97,34 +119,30 @@ export function PlayerIdentitySection() {
     }
   };
 
-  return (
-    <section className="oak-section" aria-label={t('identity.title')}>
-      <div className="row" style={{ gap: 8 }}>
-        <LinkIcon size={18} />
-        <span className="kicker">{t('identity.title')}</span>
-      </div>
-
-      <div className="well stack">
+  const content = (
+    <>
+      <div className="well stack" style={{ gap: 6 }}>
         {identity?.recoveryCode ? (
           <>
             <span className="muted small">{t('identity.code')}</span>
-            <div className="row" style={{ justifyContent: 'space-between' }}>
+            <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
               <strong
+                className="identity-code"
                 style={{
                   fontVariantNumeric: 'tabular-nums',
-                  letterSpacing: '0.08em',
-                  fontSize: '1.2rem',
+                  letterSpacing: '0.06em',
+                  fontSize: '1.05rem',
                 }}
               >
                 {identity.recoveryCode}
               </strong>
               <button
                 type="button"
-                className={copied ? 'btn small ok' : 'btn small'}
+                className={copied ? 'btn ok' : 'btn'}
                 onClick={() => void copyCode()}
               >
                 {copied ? <CheckIcon size={16} /> : <CopyIcon size={16} />}
-                {copied ? t('identity.copied') : t('identity.copy')}
+                <span>{copied ? t('identity.copied') : t('identity.copy')}</span>
               </button>
             </div>
           </>
@@ -135,45 +153,73 @@ export function PlayerIdentitySection() {
         )}
       </div>
 
-      <div className="stack">
-        <label htmlFor="identity-claim-input" className="small muted">
-          {t('identity.claimTitle')}
-        </label>
-        <div className="row">
-          <input
-            id="identity-claim-input"
-            type="text"
-            autoCapitalize="characters"
-            autoComplete="off"
-            spellCheck={false}
-            maxLength={16}
-            placeholder={t('identity.claimPlaceholder')}
-            value={claimCode}
-            onChange={(e) => setClaimCode(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') void submitClaim();
-            }}
-            style={{ flex: 1, minWidth: 0 }}
-          />
-          <button
-            type="button"
-            className="btn small primary"
-            disabled={!claimCode.trim() || claiming}
-            onClick={() => void submitClaim()}
-          >
-            {t('identity.claimButton')}
-          </button>
-        </div>
-        {claimStatus && (
-          <p
-            className={claimStatus.ok ? 'small' : 'error-text small'}
-            role={claimStatus.ok ? 'status' : 'alert'}
-            style={{ margin: 0 }}
-          >
-            {claimStatus.message}
-          </p>
+      <div className="menu-group">
+        <button
+          type="button"
+          className="menu-item settings-disclosure"
+          aria-expanded={claimOpen}
+          onClick={() => setClaimOpen((cur) => !cur)}
+        >
+          <LinkIcon size={18} />
+          <span className="grow">{t('identity.claimToggle')}</span>
+          <span className={`settings-disclosure-chevron ${claimOpen ? 'open' : ''}`} aria-hidden="true">
+            <ChevronRightIcon size={16} />
+          </span>
+        </button>
+        {claimOpen && (
+          <div className="menu-group-pad stack">
+            <label htmlFor="identity-claim-input" className="small muted">
+              {t('identity.claimTitle')}
+            </label>
+            <div className="row">
+              <input
+                id="identity-claim-input"
+                type="text"
+                autoCapitalize="characters"
+                autoComplete="off"
+                spellCheck={false}
+                maxLength={16}
+                placeholder={t('identity.claimPlaceholder')}
+                value={claimCode}
+                onChange={(e) => setClaimCode(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') void submitClaim();
+                }}
+                style={{ flex: 1, minWidth: 0 }}
+              />
+              <button
+                type="button"
+                className="btn primary"
+                disabled={!claimCode.trim() || claiming}
+                onClick={() => void submitClaim()}
+              >
+                <span>{t('identity.claimButton')}</span>
+              </button>
+            </div>
+            {claimStatus && (
+              <p
+                className={claimStatus.ok ? 'small' : 'error-text small'}
+                role={claimStatus.ok ? 'status' : 'alert'}
+                style={{ margin: 0 }}
+              >
+                {claimStatus.message}
+              </p>
+            )}
+          </div>
         )}
       </div>
+    </>
+  );
+
+  if (embedded) return content;
+
+  return (
+    <section className="oak-section" aria-label={t('identity.title')}>
+      <div className="row" style={{ gap: 8 }}>
+        <LinkIcon size={18} />
+        <span className="kicker">{t('identity.title')}</span>
+      </div>
+      {content}
     </section>
   );
 }
@@ -190,6 +236,7 @@ export function BuildVersionLine() {
 export function SettingsScreen() {
   const t = useT();
   const back = useApp((s) => s.back);
+  const { settings, updateSettings } = useData();
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [inboxOpen, setInboxOpen] = useState(false);
   const [whatsNewOpen, setWhatsNewOpen] = useState(false);
@@ -198,25 +245,42 @@ export function SettingsScreen() {
   return (
     <main className="screen">
       <TopBar title={t('settings.title')} onBack={back} />
-      <SettingsBody />
-      <PlayerIdentitySection />
-      <section className="oak-section">
-        <button type="button" className="btn block" onClick={() => setConfirmReload(true)}>
-          <ReloadIcon size={18} />
-          <span>{t('app.reload')}</span>
-        </button>
-        <button type="button" className="btn block" onClick={() => setWhatsNewOpen(true)}>
-          <TrophyRecord size={18} />
-          <span>{t('whatsNew.button')}</span>
-        </button>
-        <button type="button" className="btn block" onClick={() => setFeedbackOpen(true)}>
-          <FeedbackIcon size={18} />
-          <span>{t('feedback.button')}</span>
-        </button>
+      <SettingsBody mode="full" />
+      <section className="oak-section" aria-label={t('settings.group.app')}>
+        <span className="kicker">{t('settings.group.app')}</span>
+        <div className="menu-group">
+          <div className="menu-group-pad field">
+            <span className="muted small">{t('settings.language')}</span>
+            <Segmented
+              label={t('settings.language')}
+              value={settings.lang}
+              onChange={(lang) => updateSettings({ lang })}
+              options={[
+                { value: 'nl', label: 'Nederlands' },
+                { value: 'en', label: 'English' },
+              ]}
+            />
+          </div>
+          <button type="button" className="menu-item" onClick={() => setWhatsNewOpen(true)}>
+            <TrophyRecord size={18} />
+            <span className="grow">{t('whatsNew.button')}</span>
+            <ChevronRightIcon size={16} />
+          </button>
+          <button type="button" className="menu-item" onClick={() => setFeedbackOpen(true)}>
+            <FeedbackIcon size={18} />
+            <span className="grow">{t('feedback.button')}</span>
+            <ChevronRightIcon size={16} />
+          </button>
+          <button type="button" className="menu-item" onClick={() => setConfirmReload(true)}>
+            <ReloadIcon size={18} />
+            <span className="grow">{t('app.reload')}</span>
+            <ChevronRightIcon size={16} />
+          </button>
+        </div>
       </section>
-      <div className="row" style={{ justifyContent: 'space-between' }}>
+      <div className="settings-footer">
         <BuildVersionLine />
-        <button type="button" className="btn ghost small" onClick={() => setInboxOpen(true)}>
+        <button type="button" className="btn ghost" onClick={() => setInboxOpen(true)}>
           <span>{t('feedback.inbox')}</span>
         </button>
       </div>
@@ -240,156 +304,180 @@ export function SettingsScreen() {
   );
 }
 
-export function SettingsBody() {
+export function SettingsBody({ mode = 'full' }: { mode?: 'full' | 'inGame' }) {
   const t = useT();
   const { settings, updateSettings } = useData();
   const sb = settings.scoreboard;
+
   return (
     <>
-      <section className="oak-section">
-        <div className="field">
-          <span className="kicker">{t('settings.language')}</span>
-          <Segmented
-            label={t('settings.language')}
-            value={settings.lang}
-            onChange={(lang) => updateSettings({ lang })}
-            options={[
-              { value: 'nl', label: 'Nederlands' },
-              { value: 'en', label: 'English' },
-            ]}
-          />
-        </div>
-        <div className="field">
-          <span className="kicker">{t('settings.quality')}</span>
-          <Segmented
-            label={t('settings.quality')}
-            value={settings.quality}
-            onChange={(quality) => updateSettings({ quality })}
-            options={[
-              { value: 'high', label: t('settings.quality.high') },
-              { value: 'low', label: t('settings.quality.low') },
-              { value: 'off', label: t('settings.quality.off') },
-            ]}
-          />
+      <section className="oak-section" aria-label={t('settings.group.audioScreen')}>
+        <span className="kicker">{t('settings.group.audioScreen')}</span>
+        <div className="menu-group">
+          <div className="menu-group-pad">
+            <Switch label={t('settings.sound')} checked={settings.sound} onChange={(sound) => updateSettings({ sound })} />
+          </div>
+          <div className="menu-group-pad stack" style={{ gap: 2 }}>
+            <Switch
+              label={t('settings.haptics')}
+              checked={settings.haptics}
+              onChange={(haptics) => {
+                updateSettings({ haptics });
+                if (haptics) haptic(70, true);
+              }}
+            />
+            <p className="muted small settings-hint">{t('settings.hapticsHintShort')}</p>
+          </div>
+          <div className="menu-group-pad stack" style={{ gap: 2 }}>
+            <Switch
+              label={t('settings.wakeLock')}
+              checked={settings.wakeLock}
+              onChange={(wakeLock) => updateSettings({ wakeLock })}
+            />
+            <p className="muted small settings-hint">{t('settings.wakeLockHintShort')}</p>
+          </div>
+          <div className="menu-group-pad field">
+            <span className="muted small">{t('settings.quality')}</span>
+            <Segmented
+              label={t('settings.quality')}
+              value={settings.quality}
+              onChange={(quality) => updateSettings({ quality })}
+              options={[
+                { value: 'high', label: t('settings.quality.high') },
+                { value: 'low', label: t('settings.quality.low') },
+                { value: 'off', label: t('settings.quality.off') },
+              ]}
+            />
+          </div>
+          <DiagnosticsDisclosure />
         </div>
       </section>
-      <section className="oak-section">
-        <div className="field">
-          <span className="kicker">{t('settings.select')}</span>
-          <Segmented
-            label={t('settings.select')}
-            value={settings.selectMode}
-            onChange={(selectMode) => updateSettings({ selectMode })}
-            options={[
-              { value: 'keep', label: t('settings.select.keep') },
-              { value: 'reroll', label: t('settings.select.reroll') },
-            ]}
-          />
+
+      <section className="oak-section" aria-label={t('settings.group.gameplay')}>
+        <span className="kicker">{t('settings.group.gameplay')}</span>
+        <div className="menu-group">
+          <div className="menu-group-pad field">
+            <span className="muted small">{t('settings.select')}</span>
+            <Segmented
+              label={t('settings.select')}
+              value={settings.selectMode}
+              onChange={(selectMode) => updateSettings({ selectMode })}
+              options={[
+                { value: 'keep', label: t('settings.select.keep') },
+                { value: 'reroll', label: t('settings.select.reroll') },
+              ]}
+            />
+          </div>
+          <div className="menu-group-pad field">
+            <span className="muted small">{t('settings.water')}</span>
+            <Segmented
+              label={t('settings.water')}
+              value={String(settings.waterEvery) as '0' | '3' | '5' | '10'}
+              onChange={(v) => updateSettings({ waterEvery: Number(v) as 0 | 3 | 5 | 10 })}
+              options={[
+                { value: '0', label: t('settings.water.off') },
+                { value: '3', label: '3' },
+                { value: '5', label: '5' },
+                { value: '10', label: '10' },
+              ]}
+            />
+          </div>
+          <div className="menu-group-pad">
+            <Switch
+              label={t('settings.sipCounter')}
+              checked={settings.sipCounter}
+              onChange={(sipCounter) => updateSettings({ sipCounter })}
+            />
+          </div>
+          <div className="menu-group-pad">
+            <Switch
+              label={t('settings.sb.throws')}
+              checked={sb.throws}
+              onChange={(v) => updateSettings({ scoreboard: { ...sb, throws: v } })}
+            />
+          </div>
+          <div className="menu-group-pad stack" style={{ gap: 4 }}>
+            <Switch
+              label={t('settings.sb.visible')}
+              checked={sb.visible}
+              onChange={(v) => updateSettings({ scoreboard: { ...sb, visible: v } })}
+            />
+            {sb.visible && (
+              <div className="settings-sublist">
+                <Switch
+                  label={t('settings.sb.scores')}
+                  checked={sb.scores}
+                  onChange={(v) => updateSettings({ scoreboard: { ...sb, scores: v } })}
+                />
+                <Switch
+                  label={t('settings.sb.witch')}
+                  checked={sb.witch}
+                  onChange={(v) => updateSettings({ scoreboard: { ...sb, witch: v } })}
+                />
+                <Switch
+                  label={t('settings.sb.sips')}
+                  checked={sb.sips}
+                  onChange={(v) => updateSettings({ scoreboard: { ...sb, sips: v } })}
+                />
+              </div>
+            )}
+          </div>
         </div>
       </section>
-      <section className="oak-section">
-        <span className="kicker">{t('settings.scoreboard')}</span>
-        <Switch label={t('settings.sb.visible')} checked={sb.visible} onChange={(v) => updateSettings({ scoreboard: { ...sb, visible: v } })} />
-        {sb.visible && (
-          <>
-            <Switch label={t('settings.sb.scores')} checked={sb.scores} onChange={(v) => updateSettings({ scoreboard: { ...sb, scores: v } })} />
-            <Switch label={t('settings.sb.witch')} checked={sb.witch} onChange={(v) => updateSettings({ scoreboard: { ...sb, witch: v } })} />
-            <Switch label={t('settings.sb.sips')} checked={sb.sips} onChange={(v) => updateSettings({ scoreboard: { ...sb, sips: v } })} />
-          </>
-        )}
-        <Switch label={t('settings.sb.throws')} checked={sb.throws} onChange={(v) => updateSettings({ scoreboard: { ...sb, throws: v } })} />
-      </section>
-      <section className="oak-section">
-        <Switch label={t('settings.sipCounter')} checked={settings.sipCounter} onChange={(sipCounter) => updateSettings({ sipCounter })} />
-        <div className="field">
-          <span className="kicker">{t('settings.water')}</span>
-          <Segmented
-            label={t('settings.water')}
-            value={String(settings.waterEvery) as '0' | '3' | '5' | '10'}
-            onChange={(v) => updateSettings({ waterEvery: Number(v) as 0 | 3 | 5 | 10 })}
-            options={[
-              { value: '0', label: t('settings.water.off') },
-              { value: '3', label: '3' },
-              { value: '5', label: '5' },
-              { value: '10', label: '10' },
-            ]}
-          />
-        </div>
-        <Switch label={t('settings.sound')} checked={settings.sound} onChange={(sound) => updateSettings({ sound })} />
-        <SoundPreviewBoard />
-        <Switch
-          label={t('settings.wakeLock')}
-          checked={settings.wakeLock}
-          onChange={(wakeLock) => updateSettings({ wakeLock })}
-        />
-        <p className="muted small" style={{ margin: 0 }}>
-          {t('settings.wakeLockHint')}
-        </p>
-        <Switch
-          label={t('settings.haptics')}
-          checked={settings.haptics}
-          onChange={(haptics) => {
-            updateSettings({ haptics });
-            if (haptics) haptic(70, true);
-          }}
-        />
-        <p className="muted small" style={{ margin: 0 }}>
-          {t('settings.hapticsHint')}
-        </p>
-        <HapticsTest />
-      </section>
-      <PushAlertsSection />
+
+      {mode === 'full' && (
+        <section className="oak-section" aria-label={t('settings.group.account')}>
+          <span className="kicker">{t('settings.group.account')}</span>
+          <PushAlertsSection embedded />
+          <PlayerIdentitySection embedded />
+        </section>
+      )}
     </>
   );
 }
 
-const SOUND_PREVIEWS = [
-  { key: 'settings.soundPreview.witch', play: witchy },
-  { key: 'settings.soundPreview.twentyOne', play: fanfare },
-  { key: 'settings.soundPreview.thirtyOne', play: party },
-  { key: 'settings.soundPreview.thirtyTwo', play: coin },
-  { key: 'settings.soundPreview.lowest', play: drinkTune },
-  { key: 'settings.soundPreview.coward', play: cluck },
-  { key: 'settings.soundPreview.clumsy', play: slideWhistle },
-  { key: 'settings.soundPreview.water', play: drip },
-] as const;
-
-function SoundPreviewBoard() {
+function DiagnosticsDisclosure() {
   const t = useT();
   const [open, setOpen] = useState(false);
 
   return (
-    <div className="stack">
+    <>
       <button
         type="button"
-        className="btn small"
+        className="menu-item settings-disclosure"
         aria-expanded={open}
         onClick={() => setOpen((cur) => !cur)}
       >
-        {open ? t('settings.soundPreviewHide') : t('settings.soundPreviewToggle')}
+        <span className="grow">{t('settings.diagnosticsToggle')}</span>
+        <span className={`settings-disclosure-chevron ${open ? 'open' : ''}`} aria-hidden="true">
+          <ChevronRightIcon size={16} />
+        </span>
       </button>
       {open && (
-        <div className="sound-preview-grid">
-          {SOUND_PREVIEWS.map((item) => (
-            <button
-              key={item.key}
-              type="button"
-              className="btn small"
-              onClick={() => {
-                unlockAudio();
-                item.play();
-              }}
-            >
-              {t(item.key)}
-            </button>
-          ))}
+        <div className="menu-group-pad stack">
+          <div className="sound-preview-grid">
+            {SOUND_PREVIEWS.map((item) => (
+              <button
+                key={item.key}
+                type="button"
+                className="btn"
+                onClick={() => {
+                  unlockAudio();
+                  item.play();
+                }}
+              >
+                <span>{t(item.key)}</span>
+              </button>
+            ))}
+          </div>
+          <HapticsTest />
         </div>
       )}
-    </div>
+    </>
   );
 }
 
-function PushAlertsSection() {
+function PushAlertsSection({ embedded = false }: { embedded?: boolean }) {
   const t = useT();
   const { settings, updateSettings } = useData();
   const sendOnline = useOnline((s) => s.send);
@@ -420,21 +508,31 @@ function PushAlertsSection() {
     setStatus(t('push.enabledOk'));
   };
 
+  const inner = (
+    <div className="menu-group">
+      <div className="menu-group-pad stack" style={{ gap: 2 }}>
+        <Switch label={t('push.enable')} checked={settings.pushAlerts} onChange={(v) => void toggle(v)} />
+        <p className="muted small settings-hint">
+          {iosNeedsInstall ? t('push.iosHint') : t('push.hintShort')}
+        </p>
+        {status && (
+          <p className="muted small" role="status" style={{ margin: '4px 0 0' }}>
+            {status}
+          </p>
+        )}
+      </div>
+    </div>
+  );
+
+  if (embedded) return inner;
+
   return (
     <section className="oak-section" aria-label={t('push.title')}>
       <div className="row" style={{ gap: 8 }}>
         <BellIcon size={18} />
         <span className="kicker">{t('push.title')}</span>
       </div>
-      <Switch label={t('push.enable')} checked={settings.pushAlerts} onChange={(v) => void toggle(v)} />
-      <p className="muted small" style={{ margin: 0 }}>
-        {iosNeedsInstall ? t('push.iosHint') : t('push.hint')}
-      </p>
-      {status && (
-        <p className="muted small" role="status" style={{ margin: 0 }}>
-          {status}
-        </p>
-      )}
+      {inner}
     </section>
   );
 }
@@ -443,10 +541,10 @@ function HapticsTest() {
   const t = useT();
   const [result, setResult] = useState<string | null>(null);
   return (
-    <div className="stack">
+    <div className="stack" style={{ gap: 6 }}>
       <button
         type="button"
-        className="btn small"
+        className="btn block"
         onClick={() => {
           const outcome = testHapticPulse();
           const key =
@@ -458,7 +556,7 @@ function HapticsTest() {
           setResult(`${t(key)} (${browserName()})`);
         }}
       >
-        {t('settings.hapticsTest')}
+        <span>{t('settings.hapticsTest')}</span>
       </button>
       {result && (
         <p className="muted small" role="status" style={{ margin: 0 }}>

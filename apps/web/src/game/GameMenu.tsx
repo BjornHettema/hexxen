@@ -225,7 +225,7 @@ export function GameMenu({
               {activeView === 'rules' && <RulesBody lang={lang} />}
               {activeView === 'settings' && (
                 <div className="stack">
-                  <SettingsBody />
+                  <SettingsBody mode="inGame" />
                   <BuildVersionLine />
                 </div>
               )}
