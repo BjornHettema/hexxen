@@ -2,7 +2,7 @@
 
 The single task list for this project. Any assistant picking up work should read this file, then `CLAUDE.md` (conventions, checks, deploy), `docs/v1-plan.md` (V1 master plan & 22-item KV feedback triage), and `handoff.md` (detailed log of what changed and why).
 
-Last updated: 28 Dec 2026.
+Last updated: 29 Dec 2026.
 
 ## How to use this file
 
@@ -44,6 +44,7 @@ Last updated: 28 Dec 2026.
 - **Forward Advisory Stage 1 — Bar-table polish & endurance** (27 Dec 2026): Screen Wake Lock during active game/lobby/tutorial with Settings toggle (default On) and visibility recovery, shared WebAudio master bus (`185 Hz` high-pass + compressor + `witchy` 2nd-harmonic boost) with collapsible 8-sound preview board in Settings, honest 3-state vibration diagnostic (`sent` / `blocked` / `unsupported`) + toggle confirmation pulse, and `19.2 Hz` (`52 ms`) cubic-Hermite interpolated `throwFrame` streaming (~37% fewer DO WebSocket frames). Details in `handoff.md`.
 - **V1 Research Dossier, Skills Refresh & Profile Badge System (`B1..B5`)** (27 Dec 2026): saved `docs/v1-research.md`, locked V1 decisions in `docs/v1-plan.md` (Capacitor over TWA for future `M7`, M4 deferred), refreshed all 5 `.agents/skills/hexxen-*` skills, added `hexxen-badges-identity`, installed `threejs-aaa-vfx-builder`/`threejs-debug-profiler`/`threejs-qa-release`, and shipped Profile Badges `B1..B5` (`unlucky-11`, `lucky-32`, `witch-cauldron`, `centurion-100`, `iron-witch`). Details in `handoff.md`.
 - **V1 Release Wave (`B6..B7`, `P2-01`, battery saver, Unified Table Lobby, Tavern Milestones, PNG Recap Card)** (28 Dec 2026): added `high-roller` (`B6`: 3 consecutive rounds ending on `21`) and `need-glasses` (`B7`: 3 `invalidThrow` events in one round) medallions (`X / 7`), aligned crooked-die `T7` wording (`0` sips, free single-die rethrow), enabled on-demand 3D rendering (`frameloop="demand"` + `invalidate()` wake bridges), shipped offline-first Unified Table Lobby with atomic `POST /api/rooms/promote`, mid-game QR promotion (`RoomInviteSheet`), and seat claiming (`claimSeatId` + live handover to `'watch'`, `tests/e2e/unified-lobby.mjs`), added Round 50 & Round 100 Tavern Milestones (warmer lantern lighting, hearth rim & 4s reduced-motion-safe `HearthEmbers`, engraved tarnished-brass `L · 50` / `C · 100` tabletop ring, History `.marathon-pill`, deduplicated `badgeChime`), and added client-side `1080×1350` Carved-Oak WhatsApp PNG Recap Card (`recapCard.ts`, Web Share Level 2 files + PNG download fallback, verified in `badges.mjs`). Details in `handoff.md`.
+- **Post-V1 Quality, Always-Ready QR Lobby, Settings Overhaul, Bundle Diet & Server Hardening** (29 Dec 2026): added phone-first `/learn` rule (`AGENTS.md`, `CLAUDE.md`) and synced all 6 `.agents/skills/hexxen-*` skills; eliminated duplicate Rapier WASM (`vendor-three` `3,193.91 kB` -> `956.61 kB`, `vendor-rapier` `2,236.40 kB`, PWA precache `6,293 KiB` -> `4,295.82 KiB` / `38 entries`), deleted dead screens (`SetupPlayers.tsx`, `SetupTable.tsx`, `OnlineHome.tsx`), fixed the `"View results"` `startViewTransition` vs `leave()` race (`pendingTargetScreen`), and permanently dropped `M4` Real-Dice Tracker; redesigned Settings (`FB-29-2`) into 4 bar-priority sections with collapsed `"Test sound & vibration"` & `"Link from another phone"` disclosures and a slimmed in-game view (sections 1 & 2 + `BuildVersionLine`); shipped Always-Ready 24h QR Table Lobby (`FB-29-1`) with auto-provisioned room & compact `.play-qr-bar` (tap-to-enlarge `RoomInviteSheet`, 4-letter code, Share button), `syncHostRoster` protocol support, draft-room stashing with silent solo Back exit, wake lock on `play`, offline fallback, and aligned `soloPhoneOnline` turn/viewer/badge/menu behavior; shipped `P1-05` Worker hardening (`4 KB` JSON body caps/`413`, per-IP token-bucket rate limits/`429`) and `HEX-XXXX-XXXX` auto-upgrade keeping `code:HEX-XXXX` permanently in KV as a backup alias. Details in `handoff.md`.
 - **Multi-phone test fixes** (10 Dec 2026): host undo syncs to every phone, local-only sounds (11, 31, 32, drink tune), one continue button for the Witch/drinker with a 10 s "waiting for X" countdown elsewhere, Witch double popup for the Witch, quiet catch-up after unlocking, throw ring counts finished throws, watcher camera turns to the active player, join with code from home, QR caption, steady chair size, left players kept in the scoreboard, stronger glow, game-over backdrop. Details in `handoff.md`.
 - **11 Dec points** (11 Dec 2026): chairs cannot overlap, table save button in the top corner, score shows 2 s after keeping and the game moves on by itself, dice tumble freely while held, language in Settings, names instead of "Jij" in drink notices, 21 circle centred and in line, light assist made lighter (Settings switch removed). Several games at once: answered yes. Details in `handoff.md`.
 - **Feedback rounds** (10 Dec 2026, all built and live): edge glow instead of arrows, Play/Continue home, playing history with sortable stats and location, end game with saved results, keep/lowest confirm, 21/32/31/witch-double/coward/clumsy/water popups and sounds, compact scoreboard with pinned lowest score, throw counter ring, flags for language, cleanup and optimization sweep. Details in `handoff.md`.
@@ -55,6 +56,8 @@ Last updated: 28 Dec 2026.
 - [x] **Unified Always-Lobby & mid-game phone join (`FB-26-2`, 26 Dec 2026, room `FVHU`):** shipped 28 Dec 2026 — offline-first Table Lobby, atomic `POST /api/rooms/promote`, mid-game QR promotion (`RoomInviteSheet`), and `claimSeatId` handover.
 - [x] **Profile event badges (`FB-21-10`, `FB-26-1`, `FB-26-3`, 21 & 26 Dec 2026, rooms `TSRN` & `FVHU`):** shipped 27–28 Dec 2026 (`B1..B7`: `unlucky-11`, `lucky-32`, `witch-cauldron`, `centurion-100`, `iron-witch`, `high-roller`, `need-glasses`).
 - [x] **Round 50 / Round 100 Tavern Milestones & Visual Carved-Oak WhatsApp PNG Recap Card:** shipped 28 Dec 2026.
+- [x] **Always-Ready 24h QR Table Lobby (`FB-29-1`):** shipped 29 Dec 2026 — opening **Play** auto-provisions a fresh 24h room with compact `.play-qr-bar` (mini QR tap-to-enlarge, 4-letter code, Share), silent solo Back exit preserving any older `Rejoin` pointer, and silent offline fallback.
+- [x] **4-section compact Settings overhaul (`FB-29-2`):** shipped 29 Dec 2026 — ordered by bar-night frequency (`Sound, vibration & screen`, `Gameplay & scoreboard`, `Player code & notifications`, `Language & app`) with collapsed diagnostics/link disclosures and slimmed in-game Settings.
 
 Low priority, separate track (Bjorn asked to keep it apart):
 - [ ] **Vibration works on no phone** in the 3-phone test (test #12, #51), Android with system haptics on included. Investigate on its own later.
@@ -166,7 +169,7 @@ Planned from Bjorn's 21 Dec live feedback inbox (single-phone check + 45-round o
   - Flickering wall lantern / candle ambience toggle
   - Chalk bar tally board mounted on the tavern wall
   - Leather dice cup shake animation before throwing
-- The 3D bundle is ~1.9 MB gzip, mostly Rapier's inlined WebAssembly. A non-inlined build would load faster.
+- The 3D bundle was trimmed by ~2.0 MB (`vendor-three` `3,193.91 kB` -> `956.61 kB`) on 29 Dec 2026 by removing the duplicate Rapier WASM import; the single remaining `vendor-rapier` chunk is `2,236.40 kB` (`842.22 kB` gzip). A non-inlined `.wasm` build would still load faster on slow bar networks.
 - Sounds were never heard by an assistant (headless tests have no audio). Ask Bjorn for feedback per sound: witch, 31, drink tune, coward, clumsy, water, 21, 32.
 - The off-table (clumsy) popup was seen once in a real physics test but has no forced test.
 - Vibration on Android needs system haptics on; already explained in Settings.
@@ -174,9 +177,9 @@ Planned from Bjorn's 21 Dec live feedback inbox (single-phone check + 45-round o
 ## Review hardening waves (decided 23 Dec 2026)
 
 - **Wave 1 + "What's new"** — Done (23 Dec 2026, see Done).
-- **Wave 2** — Done (23 Dec 2026, see Done). `P2-01` (`T7` wording in `content/rules.ts`) parked.
+- **Wave 2** — Done (23 Dec 2026, see Done). `P2-01` (`T7` wording in `content/rules.ts`) shipped 28 Dec 2026.
 - **Wave 3A** — Done (23 Dec 2026, see Done).
-- **Wave 3B** — Done (23 Dec 2026, see Done). `P4-12` (split `styles.css`) skipped. `P1-05` (rate limits, 4 KB body cap, 8-char recovery codes) deferred to Stage 3.
+- **Wave 3B** — Done (23 Dec 2026, see Done). `P4-12` (split `styles.css`) skipped. `P1-05` (rate limits, 4 KB body cap, 8-char `HEX-XXXX-XXXX` recovery codes) shipped 29 Dec 2026.
 - **Wave 4** — Done (23 Dec 2026, see Done). Full `@playwright/test` rewrite & renames (`P5-04`/`P5-07`) skipped.
 
 ## Forward Advisory stages (accountless PWA-first, decided 23 Dec 2026)
@@ -184,9 +187,9 @@ Planned from Bjorn's 21 Dec live feedback inbox (single-phone check + 45-round o
 Full sequenced V1 architecture & 22-item KV feedback triage in `docs/v1-plan.md`.
 
 - **Stage 1 (Bar-table polish & endurance)** — Done (27 Dec 2026, see Done).
-- **Stage 2 (Core expansion):** **M4 V1 Real-Dice Tracker** (single-phone scorekeeper, extended throw-by-throw 21-score tap grid, no `"Pass phone"` screen), Round 50 & Round 100 table progression, and 100-sip milestone badge + toast. (Parked ideas: End-of-Night Superlative Awards, Saved `"Table Crew"` presets, Settings `.json` Backup/Restore.)
-- **Stage 3 (Pre-public readiness, 100% accountless):** Permanent custom domain, `P1-05` (8-char recovery codes, 4 KB body cap, rate limiting), Privacy Policy, indexable `/rules`, Quick-Join QR fast path, shareable read-only recap links, optional Cloudflare Workers Paid (\$5/mo) when weekend usage warrants it.
-- **Stage 4 (Play Store TWA `M7`):** `/.well-known/assetlinks.json` on custom domain, 12-tester / 14-day closed test, honest IARC rating; iOS stays on Safari PWA.
+- **Stage 2 (Core expansion):** Round 50 & Round 100 table progression and 100-sip milestone badge + toast shipped 28 Dec 2026 (`M4` Real-Dice Tracker permanently dropped 29 Dec 2026). Parked ideas: End-of-Night Superlative Awards, Saved `"Table Crew"` presets, Settings `.json` Backup/Restore.
+- **Stage 3 (Pre-public readiness, 100% accountless):** `P1-05` (8-char `HEX-XXXX-XXXX` recovery codes with legacy backup alias, 4 KB body cap, per-IP rate limiting) shipped 29 Dec 2026. Remaining when wanted: permanent custom domain, Privacy Policy, indexable `/rules`, shareable read-only recap links, optional Cloudflare Workers Paid (\$5/mo).
+- **Stage 4 (Play Store Capacitor `M7`):** `/.well-known/assetlinks.json` on custom domain, 12-tester / 14-day closed test, honest IARC rating; iOS stays on Safari PWA.
 
 ## Known decisions (do not undo without asking)
 
@@ -222,3 +225,7 @@ Full sequenced V1 architecture & 22-item KV feedback triage in `docs/v1-plan.md`
 - Round tables are styled as flat outdoor standing/bistro beer tables with selectable circular decals; rectangular tables remain carved oak.
 - Coaster & round-table decal libraries ship with 4 starter assets each (ready for drop-in `.webp` art), plus live Photo Coaster (`Circle` or `Rounded square` crop, `256×256` WebP `<= 28 KB`) synced across multi-phone rooms.
 - The interactive 3D tutorial is strictly opt-in (launched only from Rules, never from Home or on first visit), auto-throws scripted dice to match each step's text, and never writes to paused games, History, or stats.
+- Always-Ready 24h QR Table Lobby (`FB-29-1`, 29 Dec 2026): opening **Play** auto-provisions a fresh 24h room immediately with a compact horizontal QR bar (mini QR tap-to-enlarge `RoomInviteSheet`, 4-letter code, Share button), preserves any older unfinished room as a draft until a 2nd phone joins or Start is tapped, exits silently on Back when solo (restoring any older `Rejoin` pointer), and falls back silently to local play offline.
+- Settings (`FB-29-2`, 29 Dec 2026): 4 compact bar-priority sections (`Sound, vibration & screen`, `Gameplay & scoreboard`, `Player code & notifications`, `Language & app`) with collapsed `"Test sound & vibration"` and `"Link from another phone"` disclosures; in-game `Menu -> Settings` shows only sections 1 & 2 plus `BuildVersionLine`.
+- Recovery codes (`P1-05`, 29 Dec 2026): new players receive 8-char `HEX-XXXX-XXXX` codes; existing `HEX-XXXX` players auto-upgrade on next claim/badge sync while `code:HEX-XXXX` stays permanently in KV as a backup alias.
+- `M4` Real-Dice Tracker is permanently dropped (29 Dec 2026): Hexxen is strictly a digital-dice bar game.
