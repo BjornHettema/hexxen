@@ -13,15 +13,21 @@ import {
 import { nextRoundStarter, type GameEvent } from '@hexxen/engine';
 import { getVapidConfig, isValidPushSub, sendWebPush, type PushPayload } from './push.ts';
 import {
+  allowIpRequest,
+  allocateRecoveryCode,
   buildPushPayload,
   checkAdminKey,
   consumeRateToken,
   createRateBucket,
   hydrateRoomFromStorage,
   mergeBadges,
+  normalizeRecoveryCode,
   randomCode,
+  readBoundedJsonBody,
   sanitizeBadges,
   splitRoomForStorage,
+  upgradeLegacyRecordIfNeeded,
+  type PlayerRecord,
   type RateBucket,
 } from './helpers.ts';
 
@@ -55,23 +61,13 @@ interface FeedbackItem {
   context: Record<string, string | number | boolean>;
 }
 
-interface PlayerRecord {
-  playerId: string;
-  displayName: string;
-  recoveryCode: string;
-  badges?: Record<string, number>;
-  createdAt: number;
-  updatedAt: number;
-}
-
 const ROOM_TTL_MS = 24 * 60 * 60 * 1000;
 const POKE_COOLDOWN_MS = 15_000;
-const RECOVERY_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
-const RECOVERY_PATTERN = /^HEX-[2-9A-HJ-NP-Z]{4}$/;
 const FEEDBACK_PREFIX = 'feedback:';
 const FEEDBACK_CATS = new Set(['bug', 'idea', 'text']);
 const MAX_FEEDBACK_LIST = 40;
 const MAX_WS_MESSAGE_BYTES = 65_536;
+const MAX_JSON_BODY_BYTES = 4096;
 
 let cachedBuildId: string | null = null;
 
@@ -93,41 +89,14 @@ async function loadBuildId(requestUrl: string, env: Env): Promise<string | undef
   }
 }
 
-function randomRecoveryCode(): string {
-  const suffix = randomCode(RECOVERY_ALPHABET, 4);
-  return `HEX-${suffix}`;
-}
-
-function normalizeRecoveryCode(raw: unknown): string | null {
-  if (typeof raw !== 'string') return null;
-  const cleaned = raw.trim().toUpperCase().replace(/\s+/g, '');
-  const full = cleaned.length === 4 ? `HEX-${cleaned}` : cleaned;
-  return RECOVERY_PATTERN.test(full) ? full : null;
-}
-
-async function readJsonBody(request: Request): Promise<Record<string, unknown>> {
-  try {
-    const parsed = await request.json();
-    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : {};
-  } catch {
-    return {};
-  }
-}
-
 async function handleRegisterPlayer(request: Request, env: Env): Promise<Response> {
   if (!env.PLAYERS) return Response.json({ error: 'Player registry unavailable' }, { status: 503 });
-  const body = await readJsonBody(request);
+  const parsed = await readBoundedJsonBody(request, MAX_JSON_BODY_BYTES);
+  if (!parsed.ok) return Response.json({ error: parsed.error }, { status: parsed.status });
+  const body = parsed.body;
   const displayName = typeof body.displayName === 'string' ? body.displayName.trim().slice(0, 32) : '';
   const playerId = crypto.randomUUID();
-  let recoveryCode: string | null = null;
-  for (let attempt = 0; attempt < 8; attempt++) {
-    const candidate = randomRecoveryCode();
-    const existing = await env.PLAYERS.get(`code:${candidate}`);
-    if (!existing) {
-      recoveryCode = candidate;
-      break;
-    }
-  }
+  const recoveryCode = await allocateRecoveryCode(env.PLAYERS);
   if (!recoveryCode) return Response.json({ error: 'No free recovery code' }, { status: 503 });
   const now = Date.now();
   const badges = sanitizeBadges(body.badges);
@@ -148,7 +117,9 @@ async function handleRegisterPlayer(request: Request, env: Env): Promise<Respons
 
 async function handleClaimPlayer(request: Request, env: Env): Promise<Response> {
   if (!env.PLAYERS) return Response.json({ error: 'Player registry unavailable' }, { status: 503 });
-  const body = await readJsonBody(request);
+  const parsed = await readBoundedJsonBody(request, MAX_JSON_BODY_BYTES);
+  if (!parsed.ok) return Response.json({ error: parsed.error }, { status: parsed.status });
+  const body = parsed.body;
   const code = normalizeRecoveryCode(body.code ?? body.recoveryCode);
   if (!code) return Response.json({ error: 'Invalid recovery code' }, { status: 400 });
   const playerId = await env.PLAYERS.get(`code:${code}`);
@@ -157,7 +128,8 @@ async function handleClaimPlayer(request: Request, env: Env): Promise<Response> 
   if (rawRecord) {
     try {
       const record = JSON.parse(rawRecord) as PlayerRecord;
-      return Response.json({ ...record, badges: sanitizeBadges(record.badges) });
+      const current = await upgradeLegacyRecordIfNeeded(record, env.PLAYERS);
+      return Response.json({ ...current, badges: sanitizeBadges(current.badges) });
     } catch {
       return Response.json({ playerId, displayName: '', recoveryCode: code, badges: {}, createdAt: 0, updatedAt: 0 });
     }
@@ -167,7 +139,9 @@ async function handleClaimPlayer(request: Request, env: Env): Promise<Response> 
 
 async function handleSyncPlayerBadges(request: Request, env: Env): Promise<Response> {
   if (!env.PLAYERS) return Response.json({ error: 'Player registry unavailable' }, { status: 503 });
-  const body = await readJsonBody(request);
+  const parsed = await readBoundedJsonBody(request, MAX_JSON_BODY_BYTES);
+  if (!parsed.ok) return Response.json({ error: parsed.error }, { status: parsed.status });
+  const body = parsed.body;
   const playerId = typeof body.playerId === 'string' ? body.playerId.trim() : '';
   const code = normalizeRecoveryCode(body.recoveryCode ?? body.code);
   if (!playerId || !code) return Response.json({ error: 'Invalid player or recovery code' }, { status: 400 });
@@ -181,16 +155,17 @@ async function handleSyncPlayerBadges(request: Request, env: Env): Promise<Respo
   } catch {
     return Response.json({ error: 'Corrupt player record' }, { status: 500 });
   }
+  const upgraded = await upgradeLegacyRecordIfNeeded(record, env.PLAYERS);
   const incoming = sanitizeBadges(body.badges);
-  const merged = mergeBadges(record.badges, incoming);
+  const merged = mergeBadges(upgraded.badges, incoming);
   const updatedAt = Date.now();
   const next: PlayerRecord = {
-    ...record,
+    ...upgraded,
     badges: merged,
     updatedAt,
   };
   await env.PLAYERS.put(`player:${playerId}`, JSON.stringify(next));
-  return Response.json({ badges: merged, updatedAt });
+  return Response.json({ recoveryCode: next.recoveryCode, badges: merged, updatedAt });
 }
 
 function sanitizeContext(raw: unknown): Record<string, string | number | boolean> {
@@ -212,7 +187,9 @@ function sanitizeContext(raw: unknown): Record<string, string | number | boolean
 
 async function handleCreateFeedback(request: Request, env: Env): Promise<Response> {
   if (!env.PLAYERS) return Response.json({ error: 'Feedback storage unavailable' }, { status: 503 });
-  const body = await readJsonBody(request);
+  const parsed = await readBoundedJsonBody(request, MAX_JSON_BODY_BYTES);
+  if (!parsed.ok) return Response.json({ error: parsed.error }, { status: parsed.status });
+  const body = parsed.body;
   const category = typeof body.category === 'string' && FEEDBACK_CATS.has(body.category) ? (body.category as FeedbackItem['category']) : 'idea';
   const message = typeof body.message === 'string' ? body.message.trim().slice(0, 1000) : '';
   if (message.length < 3) return Response.json({ error: 'Message too short' }, { status: 400 });
@@ -267,14 +244,17 @@ export default {
     const url = new URL(request.url);
 
     if (url.pathname === '/api/players/register' && request.method === 'POST') {
+      if (!allowIpRequest(request, 'write')) return Response.json({ error: 'Too many requests' }, { status: 429 });
       return handleRegisterPlayer(request, env);
     }
 
     if (url.pathname === '/api/players/claim' && request.method === 'POST') {
+      if (!allowIpRequest(request, 'claim')) return Response.json({ error: 'Too many requests' }, { status: 429 });
       return handleClaimPlayer(request, env);
     }
 
     if (url.pathname === '/api/players/badges' && request.method === 'POST') {
+      if (!allowIpRequest(request, 'write')) return Response.json({ error: 'Too many requests' }, { status: 429 });
       return handleSyncPlayerBadges(request, env);
     }
 
@@ -289,6 +269,7 @@ export default {
     }
 
     if (url.pathname === '/api/feedback' && request.method === 'POST') {
+      if (!allowIpRequest(request, 'write')) return Response.json({ error: 'Too many requests' }, { status: 429 });
       return handleCreateFeedback(request, env);
     }
 
@@ -310,7 +291,10 @@ export default {
     }
 
     if (url.pathname === '/api/rooms' && request.method === 'POST') {
-      const body = await readJsonBody(request);
+      if (!allowIpRequest(request, 'write')) return Response.json({ error: 'Too many requests' }, { status: 429 });
+      const parsed = await readBoundedJsonBody(request, MAX_JSON_BODY_BYTES, true);
+      if (!parsed.ok) return Response.json({ error: parsed.error }, { status: parsed.status });
+      const body = parsed.body;
       const hostClientId = typeof body.hostClientId === 'string' && body.hostClientId.length >= 8 && body.hostClientId.length <= 64
         ? body.hostClientId
         : undefined;
@@ -322,17 +306,10 @@ export default {
     }
 
     if (url.pathname === '/api/rooms/promote' && request.method === 'POST') {
-      const rawText = await request.text();
-      if (rawText.length > 262_144) {
-        return Response.json({ error: 'Payload too large' }, { status: 413 });
-      }
-      let body: Record<string, unknown>;
-      try {
-        const parsed = JSON.parse(rawText);
-        body = parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : {};
-      } catch {
-        return Response.json({ error: 'Invalid JSON' }, { status: 400 });
-      }
+      if (!allowIpRequest(request, 'write')) return Response.json({ error: 'Too many requests' }, { status: 429 });
+      const parsed = await readBoundedJsonBody(request, 262_144);
+      if (!parsed.ok) return Response.json({ error: parsed.error }, { status: parsed.status });
+      const body = parsed.body;
       for (let attempt = 0; attempt < 8; attempt++) {
         const code = randomCode(CODE_ALPHABET, 4);
         const res = await env.ROOMS.getByName(code).promote(code, body);

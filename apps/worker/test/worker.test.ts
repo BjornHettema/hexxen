@@ -222,3 +222,84 @@ describe('player badges helpers', () => {
     });
   });
 });
+
+describe('P1-05 hardening and 8-char recovery codes', () => {
+  it('generates HEX-XXXX-XXXX codes and normalizes both 8-char and legacy 4-char formats', async () => {
+    const { LEGACY_RECOVERY_PATTERN, NEW_RECOVERY_PATTERN, makeRecoveryCode, normalizeRecoveryCode } = await import('../src/helpers.ts');
+    const code = makeRecoveryCode();
+    expect(NEW_RECOVERY_PATTERN.test(code)).toBe(true);
+    expect(LEGACY_RECOVERY_PATTERN.test('HEX-7K4M')).toBe(true);
+    expect(normalizeRecoveryCode('7k4m')).toBe('HEX-7K4M');
+    expect(normalizeRecoveryCode('hex-7k4m')).toBe('HEX-7K4M');
+    expect(normalizeRecoveryCode('7k4m9p2x')).toBe('HEX-7K4M-9P2X');
+    expect(normalizeRecoveryCode('hex 7k4m 9p2x')).toBe('HEX-7K4M-9P2X');
+    expect(normalizeRecoveryCode('HEX-7K4M-9P2X')).toBe('HEX-7K4M-9P2X');
+    expect(normalizeRecoveryCode('BAD')).toBeNull();
+    expect(normalizeRecoveryCode('HEX-0000-1111')).toBeNull();
+  });
+
+  it('enforces bounded JSON body size cap (413) and allows empty body when requested', async () => {
+    const { readBoundedJsonBody } = await import('../src/helpers.ts');
+    const big = new Request('https://hexxen.example/api/feedback', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message: 'x'.repeat(4200) }),
+    });
+    const bigRes = await readBoundedJsonBody(big, 4096);
+    expect(bigRes).toEqual({ ok: false, status: 413, error: 'Payload too large' });
+
+    const emptyAllowed = await readBoundedJsonBody(new Request('https://hexxen.example/api/rooms', { method: 'POST' }), 4096, true);
+    expect(emptyAllowed).toEqual({ ok: true, body: {} });
+
+    const badJson = await readBoundedJsonBody(new Request('https://hexxen.example/api/feedback', { method: 'POST', body: '{bad' }), 4096);
+    expect(badJson).toEqual({ ok: false, status: 400, error: 'Invalid JSON' });
+  });
+
+  it('rate limits repeated per-IP claim requests (429) while isolating scopes and IPs', async () => {
+    const { allowIpRequest, resetWorkerRateLimits } = await import('../src/helpers.ts');
+    resetWorkerRateLimits();
+    const reqA = new Request('https://hexxen.example/api/players/claim', { headers: { 'CF-Connecting-IP': '1.2.3.4' } });
+    const reqB = new Request('https://hexxen.example/api/players/claim', { headers: { 'CF-Connecting-IP': '5.6.7.8' } });
+    for (let i = 0; i < 10; i++) expect(allowIpRequest(reqA, 'claim', 1000)).toBe(true);
+    expect(allowIpRequest(reqA, 'claim', 1000)).toBe(false);
+    expect(allowIpRequest(reqB, 'claim', 1000)).toBe(true);
+    expect(allowIpRequest(reqA, 'write', 1000)).toBe(true);
+    expect(allowIpRequest(reqA, 'claim', 5000)).toBe(true);
+    resetWorkerRateLimits();
+  });
+
+  it('auto-upgrades legacy HEX-XXXX player records while keeping the old code alias working', async () => {
+    const { NEW_RECOVERY_PATTERN, upgradeLegacyRecordIfNeeded } = await import('../src/helpers.ts');
+    const store = new Map<string, string>();
+    const kv = {
+      get: async (k: string) => store.get(k) ?? null,
+      put: async (k: string, v: string) => { store.set(k, v); },
+    };
+    const legacyRecord = {
+      playerId: 'p-legacy-1',
+      displayName: 'Bjorn',
+      recoveryCode: 'HEX-7K4M',
+      badges: { 'unlucky-11': 1700000000000 },
+      createdAt: 1000,
+      updatedAt: 1000,
+    };
+    store.set('player:p-legacy-1', JSON.stringify(legacyRecord));
+    store.set('code:HEX-7K4M', 'p-legacy-1');
+
+    const upgraded = await upgradeLegacyRecordIfNeeded(legacyRecord, kv, 5000);
+    expect(NEW_RECOVERY_PATTERN.test(upgraded.recoveryCode)).toBe(true);
+    expect(upgraded.legacyRecoveryCode).toBe('HEX-7K4M');
+    expect(store.get('code:HEX-7K4M')).toBe('p-legacy-1');
+    expect(store.get(`code:${upgraded.recoveryCode}`)).toBe('p-legacy-1');
+    expect(JSON.parse(store.get('player:p-legacy-1')!)).toMatchObject({
+      playerId: 'p-legacy-1',
+      recoveryCode: upgraded.recoveryCode,
+      legacyRecoveryCode: 'HEX-7K4M',
+      updatedAt: 5000,
+    });
+
+    const secondPass = await upgradeLegacyRecordIfNeeded(upgraded, kv, 9000);
+    expect(secondPass.recoveryCode).toBe(upgraded.recoveryCode);
+    expect(secondPass.updatedAt).toBe(5000);
+  });
+});

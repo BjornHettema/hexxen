@@ -232,3 +232,124 @@ export function mergeBadges(
   return out;
 }
 
+export const RECOVERY_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+export const NEW_RECOVERY_PATTERN = /^HEX-[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}$/;
+export const LEGACY_RECOVERY_PATTERN = /^HEX-[2-9A-HJ-NP-Z]{4}$/;
+
+export function makeRecoveryCode(nextByte?: () => number): string {
+  return `HEX-${randomCode(RECOVERY_ALPHABET, 4, nextByte)}-${randomCode(RECOVERY_ALPHABET, 4, nextByte)}`;
+}
+
+export function normalizeRecoveryCode(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const cleaned = raw.trim().toUpperCase().replace(/\s+/g, '');
+  const withoutPrefix = cleaned.startsWith('HEX-') ? cleaned.slice(4) : cleaned.startsWith('HEX') ? cleaned.slice(3) : cleaned;
+  const core = withoutPrefix.replace(/-/g, '');
+  if (/^[2-9A-HJ-NP-Z]{8}$/.test(core)) return `HEX-${core.slice(0, 4)}-${core.slice(4, 8)}`;
+  if (/^[2-9A-HJ-NP-Z]{4}$/.test(core)) return `HEX-${core}`;
+  return null;
+}
+
+export async function readBoundedJsonBody(
+  request: Request,
+  maxBytes = 4096,
+  allowEmpty = false,
+): Promise<{ ok: true; body: Record<string, unknown> } | { ok: false; status: 400 | 413; error: string }> {
+  const lenHeader = Number(request.headers.get('Content-Length') ?? '');
+  if (Number.isFinite(lenHeader) && lenHeader > maxBytes) {
+    return { ok: false, status: 413, error: 'Payload too large' };
+  }
+  const rawText = await request.text();
+  if (enc.encode(rawText).byteLength > maxBytes) {
+    return { ok: false, status: 413, error: 'Payload too large' };
+  }
+  if (!rawText.trim()) {
+    return allowEmpty ? { ok: true, body: {} } : { ok: false, status: 400, error: 'Invalid JSON' };
+  }
+  try {
+    const parsed = JSON.parse(rawText);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return { ok: false, status: 400, error: 'Invalid JSON' };
+    }
+    return { ok: true, body: parsed as Record<string, unknown> };
+  } catch {
+    return { ok: false, status: 400, error: 'Invalid JSON' };
+  }
+}
+
+const MAX_IP_BUCKETS = 2048;
+const ipBuckets = new Map<string, RateBucket>();
+
+export function allowIpRequest(
+  request: Request,
+  scope: 'write' | 'claim',
+  now = Date.now(),
+): boolean {
+  const ip = request.headers.get('CF-Connecting-IP')?.trim() || 'local';
+  const key = `${scope}:${ip}`;
+  const capacity = scope === 'claim' ? 10 : 40;
+  const refillPerSec = scope === 'claim' ? 0.25 : 2;
+  let bucket = ipBuckets.get(key);
+  if (!bucket) {
+    if (ipBuckets.size >= MAX_IP_BUCKETS) {
+      const oldest = ipBuckets.keys().next().value;
+      if (oldest !== undefined) ipBuckets.delete(oldest);
+    }
+    bucket = createRateBucket(capacity, now);
+    ipBuckets.set(key, bucket);
+  }
+  return consumeRateToken(bucket, capacity, refillPerSec, now);
+}
+
+export function resetWorkerRateLimits(): void {
+  ipBuckets.clear();
+}
+
+export interface PlayerRecord {
+  playerId: string;
+  displayName: string;
+  recoveryCode: string;
+  legacyRecoveryCode?: string;
+  badges?: Record<string, number>;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface PlayerKvStore {
+  get(key: string): Promise<string | null>;
+  put(key: string, value: string): Promise<unknown>;
+}
+
+export async function allocateRecoveryCode(kv: PlayerKvStore, nextByte?: () => number): Promise<string | null> {
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const candidate = makeRecoveryCode(nextByte);
+    const existing = await kv.get(`code:${candidate}`);
+    if (!existing) return candidate;
+  }
+  return null;
+}
+
+export async function upgradeLegacyRecordIfNeeded(
+  record: PlayerRecord,
+  kv: PlayerKvStore,
+  now = Date.now(),
+  nextByte?: () => number,
+): Promise<PlayerRecord> {
+  if (!LEGACY_RECOVERY_PATTERN.test(record.recoveryCode)) return record;
+  const newCode = await allocateRecoveryCode(kv, nextByte);
+  if (!newCode) return record;
+  const upgraded: PlayerRecord = {
+    ...record,
+    legacyRecoveryCode: record.recoveryCode,
+    recoveryCode: newCode,
+    updatedAt: now,
+  };
+  await Promise.all([
+    kv.put(`code:${newCode}`, record.playerId),
+    kv.put(`player:${record.playerId}`, JSON.stringify(upgraded)),
+  ]);
+  return upgraded;
+}
+
+
+

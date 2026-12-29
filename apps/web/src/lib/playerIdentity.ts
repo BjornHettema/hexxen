@@ -132,7 +132,13 @@ export async function getPlayerIdentity(): Promise<PlayerIdentity | null> {
 
 export async function ensurePlayerIdentity(displayName = ''): Promise<PlayerIdentity> {
   const existing = await readStored();
-  if (existing?.synced) return existing;
+  if (existing?.synced) {
+    if (existing.recoveryCode && /^HEX-[2-9A-HJ-NP-Z]{4}$/.test(existing.recoveryCode)) {
+      await syncPlayerBadges(existing.badges ?? {});
+      return (await readStored()) ?? existing;
+    }
+    return existing;
+  }
   if (inflightEnsure) return inflightEnsure;
 
   const task = (async (): Promise<PlayerIdentity> => {
@@ -226,10 +232,14 @@ export async function syncPlayerBadges(badges: BadgeMap): Promise<BadgeMap | nul
       }),
     });
     if (!res.ok) return localMerged;
-    const data = (await res.json()) as { badges?: unknown; updatedAt?: unknown };
+    const data = (await res.json()) as { recoveryCode?: unknown; badges?: unknown; updatedAt?: unknown };
     const remoteMerged = mergeBadgeMap(localMerged, sanitizeBadgeMap(data.badges));
+    const nextCode = typeof data.recoveryCode === 'string' && data.recoveryCode.length > 0
+      ? data.recoveryCode
+      : existing.recoveryCode;
     await writeStored({
       ...existing,
+      recoveryCode: nextCode,
       ...(Object.keys(remoteMerged).length > 0 ? { badges: remoteMerged } : {}),
       updatedAt: typeof data.updatedAt === 'number' ? data.updatedAt : Date.now(),
     });
