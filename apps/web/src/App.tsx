@@ -67,7 +67,7 @@ export function App() {
   const onlineIdle = useOnline((s) => s.status === 'idle' && !s.code && !s.snapshot && !s.error);
   const [onlineReady, setOnlineReady] = useState(false);
 
-  useScreenWakeLock(wakeLock && (screen === 'game' || screen === 'onlineGame' || screen === 'lobby' || screen === 'tutorial'));
+  useScreenWakeLock(wakeLock && (screen === 'game' || screen === 'onlineGame' || screen === 'lobby' || screen === 'play' || screen === 'tutorial'));
 
   useEffect(() => {
     const linked = readRoomParam();

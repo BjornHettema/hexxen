@@ -417,7 +417,7 @@ export function PlayChoice() {
       setLastSetup({ profileIds: selected, tableId: isSaved && finalTable.name ? finalTable.id : null });
     }
     const order = seatOrder(finalTable, allActiveIds);
-    const starterId = order[randomInt(order.length)]!;
+    const starterId = remotePlayers.length === 0 ? order[randomInt(order.length)]! : undefined;
     const payload = buildPayload(localUnclaimedProfiles, finalTable, location, allActiveIds);
     const ok = await startFromDraftLobby(payload, starterId);
     setStarting(false);
@@ -426,7 +426,7 @@ export function PlayChoice() {
       return;
     }
     if (selectedProfiles.length >= 2) {
-      startGame(selectedProfiles, finalTable, location, starterId);
+      startGame(selectedProfiles, finalTable, location, starterId ?? order[randomInt(order.length)]!);
       go('game');
     }
   };

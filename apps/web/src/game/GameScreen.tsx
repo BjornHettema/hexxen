@@ -81,7 +81,7 @@ export function GameScreen({ src }: { src: GameSource }) {
     src.online &&
     !!onlineSnapshot &&
     !!onlineClientId &&
-    onlineSnapshot.players.filter((p) => !p.left).every((p) => p.ownerId === onlineClientId);
+    onlineSnapshot.players.every((p) => p.ownerId === onlineClientId);
 
   const [phase, setPhase] = useState<Phase>(() => initialPhase(src));
   const [inHand, setInHand] = useState<[boolean, boolean]>([true, true]);
@@ -163,7 +163,7 @@ export function GameScreen({ src }: { src: GameSource }) {
   const ownTurn = !!current && src.controls(current) && OWN_PHASES.has(phase);
   const meSeated = !!src.me && !!state?.players[src.me] && state.players[src.me]!.status !== 'absent';
   const nextStarter = state ? (nextRoundStarter(state) ?? state.lastRoundFinalPlayer) : null;
-  const viewerId = src.online
+  const viewerId = src.online && !soloPhoneOnline
     ? ((phase === 'turnDone' ? lastTurn?.playerId : ownTurn ? current : meSeated ? src.me : current) ?? state?.seatOrder[0] ?? '')
     : ((phase === 'turnDone' ? lastTurn?.playerId : phase === 'roundDone' ? nextStarter : current) ??
       current ??
@@ -247,10 +247,13 @@ export function GameScreen({ src }: { src: GameSource }) {
     const profiles = useData.getState().profiles;
     const resolveLocalProfileId = (playerId: string): string | null => {
       if (!src.online) return profiles.some((p) => p.id === playerId) ? playerId : null;
-      if (src.controls(playerId) && !src.isGuest(playerId)) {
-        const linked = onlineProfileIdRef.current;
-        if (linked && profiles.some((p) => p.id === linked)) return linked;
-        if (profiles.length === 1) return profiles[0]!.id;
+      if (src.controls(playerId)) {
+        if (profiles.some((p) => p.id === playerId)) return playerId;
+        if (!src.isGuest(playerId)) {
+          const linked = onlineProfileIdRef.current;
+          if (linked && profiles.some((p) => p.id === linked)) return linked;
+          if (profiles.length === 1) return profiles[0]!.id;
+        }
       }
       return null;
     };
@@ -616,13 +619,14 @@ export function GameScreen({ src }: { src: GameSource }) {
     setLastRound(null);
     resetDice();
     const next = src.latest();
-    if (src.online) {
+    if (src.online && !soloPhoneOnline) {
       enterTurn(next, 'start');
       return;
     }
     seenTurn.current = turnKey(next);
     const starter = next?.round?.turn.playerId ?? null;
     if (starter && starter === holderId) {
+      holder.current = starter;
       pushToast({ id: ++toastSeq, kind: 'text', text: t('game.youStart', { n: next?.round?.number ?? 1, name: nameOf(starter) }) });
       setPhase('hand');
     } else {
