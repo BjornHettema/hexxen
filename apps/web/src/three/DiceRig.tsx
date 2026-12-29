@@ -1,8 +1,7 @@
 import { useMemo, useRef, type MutableRefObject } from 'react';
 import * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
-import { RigidBody, RoundCuboidCollider, type CollisionEnterPayload, type RapierRigidBody } from '@react-three/rapier';
-import { RigidBodyType } from '@dimforge/rapier3d-compat';
+import { RigidBody, RoundCuboidCollider, useRapier, type CollisionEnterPayload, type RapierRigidBody } from '@react-three/rapier';
 import type { DieFace } from '@hexxen/engine';
 import type { TableLive, ThrowFrame } from '@hexxen/room';
 import type { DiceStyle, PipStyle, Quality, TableConfig } from '../lib/types.ts';
@@ -153,6 +152,7 @@ const LOOSE_ANG = 4;
 const MAX_ROLL = 3.5;
 
 export function DiceRig(props: DiceRigProps) {
+  const { rapier } = useRapier();
   const b0 = useRef<RapierRigidBody>(null);
   const b1 = useRef<RapierRigidBody>(null);
   const bodies = [b0, b1] as const;
@@ -211,11 +211,11 @@ export function DiceRig(props: DiceRigProps) {
       h.q.set(r.x, r.y, r.z, r.w);
       h.w.set(0, 0, 0);
       h.ready = true;
-      b.setBodyType(RigidBodyType.KinematicPositionBased, true);
+      b.setBodyType(rapier.RigidBodyType.KinematicPositionBased, true);
     } else if (m === 'fixed') {
-      b.setBodyType(RigidBodyType.Fixed, true);
+      b.setBodyType(rapier.RigidBodyType.Fixed, true);
     } else {
-      b.setBodyType(RigidBodyType.Dynamic, true);
+      b.setBodyType(rapier.RigidBodyType.Dynamic, true);
     }
     modes.current[i] = m;
   };

@@ -98,8 +98,8 @@ export default defineConfig({
       output: {
         codeSplitting: {
           groups: [
+            { name: 'vendor-rapier', test: /node_modules\/.*@dimforge\// },
             { name: 'vendor-three', test: /node_modules\/(three|@react-three)\// },
-            { name: 'vendor-rapier', test: /node_modules\/@dimforge\// },
           ],
         },
       },

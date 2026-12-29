@@ -3,6 +3,7 @@ import i18nSource from '../src/i18n/index.ts?raw';
 import { translate, type Key } from '../src/i18n/index.ts';
 import {
   getHistoryTrail,
+  getPendingScreen,
   getSheetDepth,
   inferDirection,
   initNavigation,
@@ -147,10 +148,8 @@ describe('navigation and sheet stack', () => {
       ['rules', null, 1],
       ['settings', null, 1],
       ['history', null, 1],
-      ['setupPlayers', null, 2],
-      ['online', null, 2],
+      ['tutorial', null, 2],
       ['history', 'g-1', 2],
-      ['setupTable', null, 3],
       ['lobby', null, 3],
       ['game', null, 4],
       ['onlineGame', null, 4],
@@ -161,13 +160,13 @@ describe('navigation and sheet stack', () => {
 
     const directionCases: Array<[Screen, string | null, Screen, string | null, 'forward' | 'backward']> = [
       ['home', null, 'play', null, 'forward'],
-      ['play', null, 'setupPlayers', null, 'forward'],
-      ['setupPlayers', null, 'setupTable', null, 'forward'],
-      ['setupTable', null, 'game', null, 'forward'],
+      ['play', null, 'tutorial', null, 'forward'],
+      ['tutorial', null, 'lobby', null, 'forward'],
+      ['lobby', null, 'game', null, 'forward'],
       ['history', null, 'history', 'g-1', 'forward'],
       ['history', 'g-1', 'history', null, 'backward'],
-      ['setupTable', null, 'setupPlayers', null, 'backward'],
-      ['setupPlayers', null, 'play', null, 'backward'],
+      ['lobby', null, 'tutorial', null, 'backward'],
+      ['tutorial', null, 'play', null, 'backward'],
       ['play', null, 'home', null, 'backward'],
       ['onlineGame', null, 'home', null, 'backward'],
       ['play', null, 'profiles', null, 'forward'],
@@ -193,14 +192,14 @@ describe('navigation and sheet stack', () => {
     expect(useApp.getState().screen).toBe('play');
   });
 
-  it('keeps home at idx 0 underneath deep-linked online or lobby screens and returns home on Back', () => {
+  it('keeps home at idx 0 underneath deep-linked play or lobby screens and returns home on Back', () => {
     initNavigation();
-    useApp.getState().go('online', 'none');
+    useApp.getState().go('play', 'none');
 
-    expect(useApp.getState().screen).toBe('online');
+    expect(useApp.getState().screen).toBe('play');
     expect(browser.entries).toEqual([
       { hexxenNav: true, idx: 0, screen: 'home', historyId: null, sheetDepth: 0 },
-      { hexxenNav: true, idx: 1, screen: 'online', historyId: null, sheetDepth: 0 },
+      { hexxenNav: true, idx: 1, screen: 'play', historyId: null, sheetDepth: 0 },
     ]);
 
     history.back();
@@ -224,22 +223,22 @@ describe('navigation and sheet stack', () => {
     initNavigation();
     const app = useApp.getState();
     app.go('play');
-    app.go('setupPlayers');
-    app.go('setupTable');
+    app.go('tutorial');
+    app.go('lobby');
 
     expect(browser.entries).toHaveLength(4);
     expect(browser.index).toBe(3);
 
     const pushesBeforeBack = browser.pushCalls.length;
-    app.go('setupPlayers');
-    expect(useApp.getState().screen).toBe('setupPlayers');
+    app.go('tutorial');
+    expect(useApp.getState().screen).toBe('tutorial');
     expect(browser.index).toBe(2);
     expect(browser.goCalls.at(-1)).toBe(-1);
     expect(browser.pushCalls).toHaveLength(pushesBeforeBack);
     expect(getHistoryTrail()).toEqual([
       { screen: 'home', historyId: null },
       { screen: 'play', historyId: null },
-      { screen: 'setupPlayers', historyId: null },
+      { screen: 'tutorial', historyId: null },
     ]);
 
     app.go('play');
@@ -249,10 +248,10 @@ describe('navigation and sheet stack', () => {
     expect(browser.pushCalls).toHaveLength(pushesBeforeBack);
   });
 
-  it('replaces lobby entry when entering onlineGame and handles cold backward replace fallback', () => {
+  it('replaces lobby or play entry when entering onlineGame and handles cold backward replace fallback', () => {
     initNavigation();
     const app = useApp.getState();
-    app.go('online', 'none');
+    app.go('play', 'none');
     app.go('lobby');
     expect(browser.index).toBe(2);
 
@@ -263,6 +262,23 @@ describe('navigation and sheet stack', () => {
     expect(browser.entries[browser.index]).toEqual({
       hexxenNav: true,
       idx: 2,
+      screen: 'onlineGame',
+      historyId: null,
+      sheetDepth: 0,
+    });
+
+    resetNavigation();
+    browser = installFakeBrowser();
+    initNavigation();
+    useApp.getState().go('play');
+    const playIdx = browser.index;
+    const pushesBeforeDirectOnline = browser.pushCalls.length;
+    useApp.getState().go('onlineGame');
+    expect(useApp.getState().screen).toBe('onlineGame');
+    expect(browser.pushCalls).toHaveLength(pushesBeforeDirectOnline);
+    expect(browser.entries[browser.index]).toEqual({
+      hexxenNav: true,
+      idx: playIdx,
       screen: 'onlineGame',
       historyId: null,
       sheetDepth: 0,
@@ -299,14 +315,14 @@ describe('navigation and sheet stack', () => {
     resetNavigation();
     browser = installFakeBrowser();
     initNavigation();
-    useApp.getState().go('setupTable', 'none');
+    useApp.getState().go('lobby', 'none');
     expect(browser.index).toBe(1);
-    useApp.getState().go('setupPlayers', 'backward');
-    expect(useApp.getState().screen).toBe('setupPlayers');
+    useApp.getState().go('play', 'backward');
+    expect(useApp.getState().screen).toBe('play');
     expect(browser.entries[1]).toEqual({
       hexxenNav: true,
       idx: 1,
-      screen: 'setupPlayers',
+      screen: 'play',
       historyId: null,
       sheetDepth: 0,
     });
@@ -316,11 +332,9 @@ describe('navigation and sheet stack', () => {
     initNavigation();
     const app = useApp.getState();
     app.go('play');
-    app.go('setupPlayers');
-    app.go('setupTable');
     app.go('game');
     registerSheet('game-menu', () => {});
-    expect(browser.index).toBe(5);
+    expect(browser.index).toBe(3);
     expect(getSheetDepth()).toBe(1);
 
     app.go('home');
@@ -338,7 +352,7 @@ describe('navigation and sheet stack', () => {
       resetNavigation();
       browser = installFakeBrowser();
       initNavigation();
-      useApp.getState().go('online', 'none');
+      useApp.getState().go('play', 'none');
       useApp.getState().go(sourceScreen, 'forward');
       registerSheet('end-sheet', () => {});
 
@@ -455,7 +469,7 @@ describe('navigation and sheet stack', () => {
 
   it('runs joined Lobby backGuard on popstate and restores lobby entry above confirm sheet', () => {
     initNavigation();
-    useApp.getState().go('online');
+    useApp.getState().go('play');
     useApp.getState().go('lobby');
     const lobbyIdx = browser.index;
     let confirmOpened = 0;
@@ -491,31 +505,59 @@ describe('navigation and sheet stack', () => {
 
     setBackGuard(null);
     history.back();
-    expect(useApp.getState().screen).toBe('online');
+    expect(useApp.getState().screen).toBe('play');
     expect(useOnline.getState().leave).toHaveBeenCalledTimes(1);
   });
 
-  it('go(online) rewinds synchronously from lobby and onlineGame even with active backGuard and open sheet', () => {
+  it('go(play) rewinds synchronously from lobby and onlineGame even with active backGuard and open sheet', () => {
     initNavigation();
     const app = useApp.getState();
     app.go('play');
-    app.go('online');
     app.go('lobby');
     setBackGuard(() => true);
     registerSheet('leave-confirm', () => undefined);
 
-    app.go('online');
-    expect(useApp.getState().screen).toBe('online');
+    app.go('play');
+    expect(useApp.getState().screen).toBe('play');
     expect(getHistoryTrail()).toEqual([
       { screen: 'home', historyId: null },
       { screen: 'play', historyId: null },
-      { screen: 'online', historyId: null },
     ]);
 
     app.go('lobby');
     app.go('onlineGame');
-    app.go('online');
-    expect(useApp.getState().screen).toBe('online');
+    app.go('play');
+    expect(useApp.getState().screen).toBe('play');
+  });
+
+  it('reports pendingTargetScreen=history synchronously while startViewTransition update is deferred', () => {
+    initNavigation();
+    const win = window as unknown as {
+      CSS?: { supports: (query: string) => boolean };
+      matchMedia?: (query: string) => { matches: boolean };
+    };
+    win.CSS = { supports: () => true };
+    win.matchMedia = () => ({ matches: false });
+    let pendingUpdate: (() => void) | null = null;
+    vi.stubGlobal('document', {
+      startViewTransition(arg: { update: () => void }) {
+        pendingUpdate = arg.update;
+        return { ready: Promise.resolve(), finished: Promise.resolve() };
+      },
+    });
+
+    useApp.getState().go('onlineGame', 'none');
+    expect(useApp.getState().screen).toBe('onlineGame');
+    expect(getPendingScreen()).toBe('onlineGame');
+
+    useApp.getState().showHistory('online-ABCD-1', true);
+    useOnline.getState().leave();
+    expect(getPendingScreen()).toBe('history');
+    expect(pendingUpdate).not.toBeNull();
+    pendingUpdate!();
+    expect(useApp.getState().screen).toBe('history');
+    expect(useApp.getState().historyId).toBe('online-ABCD-1');
+    expect(getPendingScreen()).toBe('history');
   });
 
   it('keeps nl and en i18n dictionaries in complete key parity with non-empty values', () => {

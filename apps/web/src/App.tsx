@@ -1,14 +1,12 @@
 import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
 import { CODE_PATTERN } from '@hexxen/room';
-import { initNavigation, useApp, type Screen } from './store/app.ts';
+import { getPendingScreen, initNavigation, useApp, type Screen } from './store/app.ts';
 import { useData } from './store/data.ts';
 import { useGame } from './store/game.ts';
 import { useOnline } from './store/online.ts';
 import { useT } from './i18n/index.ts';
 import { Home } from './screens/Home.tsx';
 import { Profiles } from './screens/Profiles.tsx';
-import { SetupPlayers } from './screens/SetupPlayers.tsx';
-import { SetupTable } from './screens/SetupTable.tsx';
 import { SettingsScreen } from './screens/Settings.tsx';
 import { Rules } from './screens/Rules.tsx';
 import { PlayChoice } from './screens/PlayChoice.tsx';
@@ -22,7 +20,6 @@ import { reconcileBadgesFromHistory } from './store/badges.ts';
 import { GameScreen } from './game/GameScreen.tsx';
 import { useLocalSource, useOnlineSource } from './game/source.ts';
 
-const OnlineHome = lazy(() => import('./screens/OnlineHome.tsx').then((m) => ({ default: m.OnlineHome })));
 const Lobby = lazy(() => import('./screens/Lobby.tsx').then((m) => ({ default: m.Lobby })));
 const History = lazy(() => import('./screens/History.tsx').then((m) => ({ default: m.History })));
 const TutorialScreen = lazy(() => import('./tutorial/TutorialScreen.tsx').then((m) => ({ default: m.TutorialScreen })));
@@ -107,8 +104,8 @@ export function App() {
     const onVis = () => {
       if (document.visibilityState !== 'visible') return;
       const cur = useApp.getState().screen;
-      if (cur === 'home' || cur === 'online' || cur === 'play') {
-        void checkBuildFreshness(useApp.getState().inviteCode ?? useApp.getState().pendingCode ?? null);
+      if (cur === 'home' || cur === 'play') {
+        void checkBuildFreshness(useApp.getState().inviteCode ?? null);
       }
     };
     document.addEventListener('visibilitychange', onVis);
@@ -129,7 +126,8 @@ export function App() {
   }, [screen, roomPhase]);
 
   useEffect(() => {
-    if ((screen === 'lobby' || screen === 'onlineGame') && onlineIdle) {
+    const pending = getPendingScreen();
+    if ((screen === 'lobby' || screen === 'onlineGame') && (pending === 'lobby' || pending === 'onlineGame') && onlineIdle) {
       useApp.getState().go('home', 'none');
     }
   }, [screen, onlineIdle]);
@@ -157,18 +155,12 @@ function renderScreen(screen: Screen): ReactNode {
   switch (screen) {
     case 'profiles':
       return <Profiles />;
-    case 'setupPlayers':
-      return <SetupPlayers />;
-    case 'setupTable':
-      return <SetupTable />;
     case 'game':
       return <LocalGame />;
     case 'play':
       return <PlayChoice />;
     case 'history':
       return <History />;
-    case 'online':
-      return <OnlineHome />;
     case 'lobby':
       return <Lobby />;
     case 'onlineGame':

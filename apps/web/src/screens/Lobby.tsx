@@ -13,7 +13,7 @@ import { BellIcon, CloseIcon, LinkIcon, LocationPin } from '../components/BrassI
 import { BadgeStrip } from '../components/BadgeIcons.tsx';
 import { isIosNonStandalone, pushSupported, subscribePush } from '../lib/push.ts';
 import { playerPresence } from '../game/presence.ts';
-import { errorText } from './OnlineHome.tsx';
+import { errorText } from '../lib/roomErrors.ts';
 
 export function Lobby() {
   const t = useT();
@@ -101,8 +101,8 @@ export function Lobby() {
               className="btn big block"
               onClick={() => {
                 const id = onlineHistoryId(endedSnap);
-                leave();
                 showHistory(id, true);
+                leave();
               }}
             >
               {t('online.viewResults')}

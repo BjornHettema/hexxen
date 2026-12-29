@@ -9,7 +9,7 @@ import './styles.css';
 window.addEventListener('vite:preloadError', (event) => {
   event.preventDefault();
   const app = useApp.getState();
-  autoRefreshForBuildMismatch(app.inviteCode ?? app.pendingCode ?? useOnline.getState().code);
+  autoRefreshForBuildMismatch(app.inviteCode ?? useOnline.getState().code);
 });
 
 createRoot(document.getElementById('root')!).render(

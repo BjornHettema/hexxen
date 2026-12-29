@@ -101,8 +101,8 @@ export function OnlineHud({
               className="btn big block"
               onClick={() => {
                 const id = onlineHistoryId(snapshot);
-                leave();
                 showHistory(id, true);
+                leave();
               }}
             >
               {t('online.viewResults')}

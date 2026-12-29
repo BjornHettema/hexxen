@@ -116,26 +116,9 @@ Because every `HistoryEntry` already stores its full `actions: Action[]`, a pure
 
 ---
 
-## 5. Workstream V1.3 — M4 Real-Dice Tracker Mode & `GameScreen` Modularization
+## 5. Workstream V1.3 — M4 Real-Dice Tracker Mode — Permanently Dropped
 
-**Goal:** Double Hexxen's addressable bar nights for tables that already have physical dice, with **zero changes to `@hexxen/engine`** and **zero 3D/Rapier download**.
-
-### Architecture Prep (Refactor First)
-Split `apps/web/src/game/GameScreen.tsx` (~1,010 LOC) into focused, testable hooks before mounting Tracker:
-- `useTurnController` — turn state, hold/keep/stop/coward/keepIsLowest logic, auto-advance.
-- `useFeedQueue` — `feedFor` routing, `BigMoment` queue, quiet catch-up, sound/haptic triggers.
-- `useTableStream` — `tableLive` cues & `throwFrame` streaming adapter (no-op in Tracker mode).
-
-### V1 Scope (Per `hexxen-m4-tracker-spec.md`)
-- **Single-phone scorekeeper + extended throw-by-throw entry** (multi-phone tracker & quick mode deferred unless Bjorn requests them in `Q3`).
-- **`3D dice` | `Real dice` toggle** at the top of the Unified Table Lobby (remembered in `settings.lastPlayInput?: '3d' | 'tracker'`).
-- **Thumb-zone 21-score tap grid (`<TrackerPad />`, zero 3D payload):**
-  - Row 1 (Specials, brass accent): `21` · `31` · `32`
-  - Row 2 (Doubles, subtle witch tint when active): `11` · `22` · `33` · `44` · `55` · `66`
-  - Rows 3–4 (Standard descending): `65`–`54` and `53`–`41`
-  - Bottom strip: `Off table (+1)` (`invalidThrow`), optional `Held 1 die` pill (after throw 1 when `!holdUsed`), primary `Keep [score]` (`stop`, reusing `keepIsLowest` confirm), and prominent 1-tap **Undo** button.
-  - Skips `"Pass the phone to X"` (`phase === 'pass'`) because one scorekeeper taps for the table.
-- Maps tapped 2-digit scores canonically via `[Math.floor(score / 10), score % 10]` into `@hexxen/engine` `throw` actions.
+> Permanently dropped by Bjorn on 29 Dec 2026. Hexxen is strictly a digital-dice bar game; do not propose or build a real-dice tracker.
 
 ---
 

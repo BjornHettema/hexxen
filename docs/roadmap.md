@@ -14,7 +14,7 @@ Last updated: 28 Dec 2026.
 
 ## The project in five lines
 
-- **What:** a phone web app (PWA) for Hexxen, a bar variant of the dice drinking game Mexxen. Digital 3D dice when nobody brought dice, and (planned) a tracker mode for real dice.
+- **What:** a phone web app (PWA) for Hexxen, a bar variant of the dice drinking game Mexxen, with digital 3D dice on a shared table.
 - **Who:** Bjorn (product owner, tests on an Android phone, Honor 400 + Chrome). He does not read code.
 - **Live:** https://hexxen.bjornhettema.workers.dev, auto-deployed from `main` by Cloudflare Workers Builds.
 - **Stack:** npm workspaces. `packages/engine` (pure TypeScript rules, actions in, state + events out), `packages/room` (multiplayer protocol and room logic), `apps/worker` (Cloudflare Worker + Durable Object per room), `apps/web` (Vite + React + react-three-fiber + Rapier, NL/EN).
@@ -73,17 +73,9 @@ Goal: playing with several phones at the bar feels as good as one phone.
 
 Decided: disconnected players are only skipped by the host (no automatic timeout skip).
 
-## Milestone M4: tracker mode (real dice) — deferred
+## Milestone M4: tracker mode (real dice) — dropped
 
-Goal: play with real dice; the app does the bookkeeping (sips, Witch, 31, 32, lowest, coward) and keeps stats. Explicitly skipped/deferred for now while M5 and M6 were built.
-
-- [ ] **Input screen.** Per throw, one tap on a grid with the 21 possible scores (21, 66, 65 … 11), plus "off the table" and "keep/end turn". Optional "held one die" toggle (stats only). Undo always available.
-- [ ] **Reuse the game flow.** Same players, table setup, scoreboard, popups and round screen as the 3D mode; only the throw input differs. The engine needs no change: `throw` actions with dice values derived from the tapped score.
-- [ ] **Mode choice.** On the play-choice screen: 3D dice or real dice. Remember the last choice.
-- [ ] **Multi-phone tracker.** Decided earlier: either everyone enters their own throws, or one scorekeeper. Ask Bjorn which to build first.
-- [ ] **Quick vs extended input.** Decided earlier that it is switchable: quick (only the final score per turn) or extended (every throw). Confirm with Bjorn before building quick mode, because quick mode cannot detect doubles, 31 or 11 during the turn.
-
-Open questions for Bjorn: one scorekeeper or everyone on their own phone; is quick mode still wanted.
+Permanently dropped by Bjorn on 29 Dec 2026. Hexxen is strictly a digital-dice bar game; do not propose or build a real-dice tracker.
 
 ## Milestone M5: stats across evenings — Done (17 Dec 2026)
 

@@ -6,12 +6,9 @@ import { useOnline } from './online.ts';
 export type Screen =
   | 'home'
   | 'profiles'
-  | 'setupPlayers'
-  | 'setupTable'
   | 'game'
   | 'settings'
   | 'rules'
-  | 'online'
   | 'lobby'
   | 'onlineGame'
   | 'play'
@@ -49,11 +46,8 @@ export function screenDepth(screen: Screen, historyId: string | null): number {
       return 1;
     case 'history':
       return historyId === null ? 1 : 2;
-    case 'setupPlayers':
-    case 'online':
     case 'tutorial':
       return 2;
-    case 'setupTable':
     case 'lobby':
       return 3;
     case 'game':
@@ -81,8 +75,13 @@ let pendingSheetBacks = 0;
 let sheetBackFlushScheduled = false;
 let ignorePopCount = 0;
 let pendingNavAfterSheetPop: (() => void) | null = null;
+let pendingTargetScreen: Screen | null = null;
 let backGuard: (() => boolean) | null = null;
 let listenedWindow: Window | null = null;
+
+export function getPendingScreen(): Screen {
+  return pendingTargetScreen ?? useApp.getState().screen;
+}
 
 function scrollTop(): void {
   if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
@@ -149,10 +148,12 @@ function onPopState(event: PopStateEvent): void {
   if (historyTrail.length === 0) {
     historyTrail = [{ screen: target.screen, historyId: target.historyId }];
   }
-  if (cur.screen === 'lobby' && (target.screen === 'online' || target.screen === 'home' || target.screen === 'play')) {
+  if (cur.screen === 'lobby' && (target.screen === 'home' || target.screen === 'play')) {
     useOnline.getState().leave();
   }
+  pendingTargetScreen = target.screen;
   runViewTransition('backward', () => {
+    pendingTargetScreen = null;
     useApp.setState({
       screen: target.screen,
       historyId: target.historyId,
@@ -177,6 +178,7 @@ export function initNavigation(): void {
   sheetBackFlushScheduled = false;
   ignorePopCount = 0;
   pendingNavAfterSheetPop = null;
+  pendingTargetScreen = null;
   backGuard = null;
   replaceNavState(makeNavState(0, 'home', null, 0));
   window.addEventListener('popstate', onPopState);
@@ -196,14 +198,13 @@ export function resetNavigation(): void {
   sheetBackFlushScheduled = false;
   ignorePopCount = 0;
   pendingNavAfterSheetPop = null;
+  pendingTargetScreen = null;
   backGuard = null;
   useApp.setState({
     screen: 'home',
     returnTo: 'home',
     draftPlayers: [],
     draftTable: null,
-    pendingCode: null,
-    autoJoin: false,
     inviteCode: null,
     historyId: null,
     historyFresh: false,
@@ -260,8 +261,6 @@ interface AppState {
   returnTo: Screen;
   draftPlayers: string[];
   draftTable: TableConfig | null;
-  pendingCode: string | null;
-  autoJoin: boolean;
   inviteCode: string | null;
   historyId: string | null;
   historyFresh: boolean;
@@ -270,7 +269,6 @@ interface AppState {
   back: () => void;
   setDraftPlayers: (ids: string[]) => void;
   setDraftTable: (t: TableConfig | null) => void;
-  setPendingCode: (code: string | null, autoJoin?: boolean) => void;
   setInviteCode: (code: string | null) => void;
   setHistoryId: (id: string | null) => void;
   showHistory: (id: string | null, fresh?: boolean) => void;
@@ -281,8 +279,6 @@ export const useApp = create<AppState>((set, get) => ({
   returnTo: 'home',
   draftPlayers: [],
   draftTable: null,
-  pendingCode: null,
-  autoJoin: false,
   inviteCode: null,
   historyId: null,
   historyFresh: false,
@@ -300,7 +296,9 @@ export const useApp = create<AppState>((set, get) => ({
         ignorePopCount += 1;
         history.go(-rewind);
       }
+      pendingTargetScreen = 'home';
       runViewTransition(direction, () => {
+        pendingTargetScreen = null;
         set({ screen: 'home', historyId: null, historyFresh: false, returnTo: 'home' });
         scrollTop();
       });
@@ -324,7 +322,9 @@ export const useApp = create<AppState>((set, get) => ({
           ignorePopCount += 1;
           history.go(delta);
         }
+        pendingTargetScreen = screen;
         runViewTransition('backward', () => {
+          pendingTargetScreen = null;
           set({ screen, historyId: null, historyFresh: false });
           scrollTop();
         });
@@ -338,14 +338,16 @@ export const useApp = create<AppState>((set, get) => ({
       } else {
         commitReplace();
       }
+      pendingTargetScreen = screen;
       runViewTransition('backward', () => {
+        pendingTargetScreen = null;
         set({ screen, historyId: null, historyFresh: false });
         scrollTop();
       });
       return;
     }
 
-    const isReplaceToOnlineGame = screen === 'onlineGame' && (cur.screen === 'lobby' || cur.screen === 'game');
+    const isReplaceToOnlineGame = screen === 'onlineGame' && (cur.screen === 'lobby' || cur.screen === 'game' || cur.screen === 'play');
     if (isReplaceToOnlineGame) {
       historyTrail = [...historyTrail.slice(0, currentIdx), { screen, historyId: null }];
       const commitReplace = () => replaceNavState(makeNavState(currentIdx, screen, null, 0));
@@ -355,7 +357,9 @@ export const useApp = create<AppState>((set, get) => ({
       } else {
         commitReplace();
       }
+      pendingTargetScreen = screen;
       runViewTransition(direction, () => {
+        pendingTargetScreen = null;
         set({ screen, historyId: null, historyFresh: false });
         scrollTop();
       });
@@ -376,7 +380,9 @@ export const useApp = create<AppState>((set, get) => ({
     } else {
       commitPush();
     }
+    pendingTargetScreen = screen;
     runViewTransition(direction, () => {
+      pendingTargetScreen = null;
       set({ screen, historyId: null, historyFresh: false });
       scrollTop();
     });
@@ -396,7 +402,9 @@ export const useApp = create<AppState>((set, get) => ({
     } else {
       commitPush();
     }
+    pendingTargetScreen = screen;
     runViewTransition('forward', () => {
+      pendingTargetScreen = null;
       set({ returnTo: cur.screen, screen, historyId: null, historyFresh: false });
       scrollTop();
     });
@@ -413,7 +421,6 @@ export const useApp = create<AppState>((set, get) => ({
 
   setDraftPlayers: (draftPlayers) => set({ draftPlayers }),
   setDraftTable: (draftTable) => set({ draftTable }),
-  setPendingCode: (pendingCode, autoJoin = false) => set({ pendingCode, autoJoin }),
   setInviteCode: (inviteCode) => set({ inviteCode }),
 
   setHistoryId: (historyId) => {
@@ -429,7 +436,9 @@ export const useApp = create<AppState>((set, get) => ({
       } else {
         commitPush();
       }
+      pendingTargetScreen = 'history';
       runViewTransition('forward', () => {
+        pendingTargetScreen = null;
         set({ historyId, historyFresh: false });
         scrollTop();
       });
@@ -452,7 +461,9 @@ export const useApp = create<AppState>((set, get) => ({
         ignorePopCount += 1;
         history.go(delta);
       }
+      pendingTargetScreen = 'history';
       runViewTransition('backward', () => {
+        pendingTargetScreen = null;
         set({ historyId: null, historyFresh: false });
         scrollTop();
       });
@@ -466,7 +477,9 @@ export const useApp = create<AppState>((set, get) => ({
     } else {
       commitReplace();
     }
+    pendingTargetScreen = 'history';
     runViewTransition('backward', () => {
+      pendingTargetScreen = null;
       set({ historyId: null, historyFresh: false });
       scrollTop();
     });
@@ -502,7 +515,9 @@ export const useApp = create<AppState>((set, get) => ({
         pushEntries();
       }
     }
+    pendingTargetScreen = 'history';
     runViewTransition('forward', () => {
+      pendingTargetScreen = null;
       set({ historyId, historyFresh: fresh, screen: 'history' });
       scrollTop();
     });
