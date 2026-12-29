@@ -24,7 +24,7 @@ description: Maintains Hexxen multiplayer room protocol v3, Cloudflare Durable O
 - Per-socket identity is stored with `ws.serializeAttachment({ clientId, hidden })` and read with `ws.deserializeAttachment()` across hibernation wakes.
 - `ROOM_TTL_MS = 24 * 60 * 60 * 1000` (24 hours): `init()` and persisted mutations refresh `ctx.storage.setAlarm(Date.now() + ROOM_TTL_MS)`. `alarm()` closes sockets with `4000` and calls `ctx.storage.deleteAll()` once idle past TTL.
 - **Separate coaster storage**: `splitRoomForStorage` / `hydrateRoomFromStorage` (`apps/worker/src/helpers.ts`) persist `coasterPhoto` payloads under DO key `'coasters'` independently from `'room'`, avoiding rewriting large base64 images on every turn action.
-- **Atomic promotion safety**: For planned `POST /api/rooms/promote`, persist `'room'` and `'coasters'` atomically to DO SQLite storage before returning the room code so hibernation never drops promoted state.
+- **Atomic promotion & seat claiming**: `POST /api/rooms/promote` (`RoomCore.promote`) persists `'room'` and `'coasters'` atomically to DO SQLite before returning `{ code, token }`. `hello.claimSeatId` keeps `p.id` stable for deterministic engine replay while transferring `p.ownerId` to the claiming phone's `clientId`.
 
 ## Ephemeral Relays & Rate Limits vs Persisted State
 
@@ -38,3 +38,5 @@ description: Maintains Hexxen multiplayer room protocol v3, Cloudflare Durable O
 - **Delta reconciliation**: `applyDelta` verifies `prevVersion === localVersion`, `undos` parity, and valid action replay; any mismatch triggers `{ t: 'resync' }` -> `reconcileSnapshot` / `buildHardSync`.
 - **Quiet catch-up**: Suppresses old popups/sounds during wake/reconnect and summarizes missed drinks via `catchUpDrinksFor`.
 - **Finished game history**: Records completed rooms once using `onlineHistoryId(snapshot)` (`online-${code}-${createdAt}`), triggering badge reconciliation.
+- **Mid-turn `controlsCurrent` watch handover**: `apps/web/src/game/GameScreen.tsx` must watch `controlsCurrent = !!current && src.controls(current)` so mid-turn seat claims immediately transition the previous phone to `'watch'`.
+- **View-Transition vs `leave()` race safety**: `document.startViewTransition` runs its state-update callback asynchronously while `useOnline.getState().leave()` flips `onlineIdle` synchronously. Always transition to `'history'` before/atomically with `leave()` and guard `apps/web/src/App.tsx`'s `onlineIdle -> go('home')` effect so `"View results"` never dumps players on Home.

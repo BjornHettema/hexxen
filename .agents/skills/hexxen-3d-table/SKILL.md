@@ -25,15 +25,16 @@ During `roll.current`, `useFrame` checks thresholds every frame (`dt` clamped to
 ## Light Throw Assist (`launch`)
 
 - Swipe velocity (`swipe.vx`, `swipe.vy`) maps through camera FOV (`CAMERA_FOV = 50`, `HAND_DISTANCE = 2.5`) into world horizontal direction and `wildness`.
-- `clampToTable(table, rawX, rawZ)` computes an on-table landing target, while `overshoot = clamp((wildness - WILD_FROM) / WILD_SPAN, 0, 1)` (`WILD_FROM = 1.2`, `WILD_SPAN = 1`) lets genuinely wild/fast swipes carry past the rim and fall off the table.
-- Horizontal velocity applies `carry = reined ? 0.72 : 0.85` (`reined` when clamped > `0.2`), preserving natural bounce without an extra Settings physics toggle.
+- `clampToTable(table, rawX, rawZ)` (`0.85` round / `0.86` rect) computes an on-table landing target, while `wildFrom` scales with `seatDistance` and flight duration `T` scales with horizontal travel distance `horizDist` so small tables flick low and forward.
+- Horizontal velocity applies `carry` (`0.84` / `0.92`), preserving natural bounce without an extra Settings physics toggle.
 
 ## Performance & Offline PWA Rules
 
 - **Single Rapier velocity read**: Read `b.linvel()` and `b.angvel()` at most once per die per frame inside `roll.current` to avoid extra WASM boundary crossings.
 - **Procedural textures only**: Generate all textures via HTML5 Canvas (`DataTexture` / canvas textures in `apps/web/src/three/diceAssets.ts`; `woodTexture`, `labelTexture` in `apps/web/src/three/TableMesh.tsx`). Never fetch external images or skyboxes so offline PWA play works reliably.
-- **Quality tiers (`Quality = 'high' | 'low' | 'off'`)**: Preserve behavior across `Scene.tsx`, `DiceRig.tsx`, `TableMesh.tsx`, and `GameScreen.tsx` (`high` enables shadows, `dpr={[1, 2]}`, antialias, physical casino transmission, and 4-segment rounded dice; `low` drops shadows, uses `dpr={1}`, standard casino material, 2-segment boxes; `off` skips mounting `<Scene />`).
-- **On-demand rendering direction**: Planned V1 battery-saver upgrade uses R3F `frameloop="demand"` + `invalidate()` whenever dice are settled/idle to reduce GPU drain on long bar nights.
+- **Quality tiers (`Quality = 'high' | 'low' | 'off'`)**: Preserve behavior across `Scene.tsx`, `DiceRig.tsx`, `TableMesh.tsx`, and `GameScreen.tsx` (`high` enables shadows, `dpr={[1, 2]}`, antialias, translucent clearcoat `casino` dice without `transmission`, and 4-segment rounded dice; `low` drops shadows, uses `dpr={1}`, standard casino material, 2-segment boxes; `off` skips mounting `<Scene />`).
+- **`frameloop="demand"` wake discipline**: Every async texture load, imperative live-relay ref update (`wakeRef`), static pose change (`watch.values === null`), and bounded VFX burst (`HearthEmbers` 4s cap, `FoamSplashBurst`) must explicitly call `invalidate()` while active and stop calling `invalidate()` at rest to guarantee 0-FPS idle battery savings.
+- **Single-WASM Rapier bundle guard**: Never import `@dimforge/rapier3d-compat` from a mismatched root dependency version, and match `/@dimforge\//` before `/@react-three\//` in `apps/web/vite.config.ts` `codeSplitting` so nested Rapier WASM is never duplicated inside `vendor-three`.
 - **Icons**: Use `apps/web/src/components/BrassIcons.tsx` (and `BadgeIcons.tsx` for medallions).
 
 ## Live Throw Trajectory Streaming (`apps/web/src/three/throwStream.ts`)

@@ -20,9 +20,20 @@ Run from the repository root (`npm >= 22`, npm workspaces `@hexxen/engine`, `@he
 
 ## End-to-End Suite (`tests/e2e/`)
 
-Playwright checks run headless Chromium in mobile viewports (`390x844` / `361x720`, `nl-NL`) against local `wrangler dev --port 8787`, orchestrated by `tests/e2e/run.mjs` (currently 11 suites including `single-phone.mjs`, `rigged-popups.mjs`, `multi-phone.mjs`, `history-stats.mjs`, `ui-polish.mjs`, etc.).
+Playwright checks run headless Chromium in mobile viewports (`390x844` / `361x720`, `nl-NL`) against local `wrangler dev --port 8787`, orchestrated by `tests/e2e/run.mjs` (13 suites including `unified-lobby.mjs`, `badges.mjs`, `english-smoke.mjs`, `ui-polish.mjs`, etc.). Set `CHROMIUM_PATH` when Playwright browser revisions vary.
 
 Run individual scripts standalone against a running `wrangler dev --port 8787` (or via `node tests/e2e/run.mjs`) after `npm run build`.
+
+## E2E Selector & Offline Hygiene
+
+- Use `{ exact: true }` for `'Opslaan'` / `'Save'` when TopBar `'Tafel opslaan'` is mounted.
+- Scope nested sheet buttons with `getByRole('dialog', { name })` or `.btn.primary.block` instead of generic sheet/label queries.
+- Ignore both `ERR_INTERNET_DISCONNECTED` and `ERR_FAILED` during `context.setOffline(true)` test segments.
+
+## Worker Secrets & Read-Only Production KV
+
+- `checkAdminKey` supports salted PBKDF2-SHA256 (`FEEDBACK_ADMIN_VERIFIER`) alongside `FEEDBACK_ADMIN_KEY`.
+- Never print, echo, or log secret values; treat production Cloudflare KV (`hexxen-players`) as read-only from agent tools.
 
 ## Pre-Push Checklist
 

@@ -4,7 +4,7 @@ At the start of every session, read `docs/roadmap.md` (what to build next) and `
 
 ## What this is
 
-Phone app (PWA) for the drinking game Hexxen: digital 3D dice on a shared table, plus a tracker mode for real dice. See `docs/plan.md`.
+Phone app (PWA) for the drinking game Hexxen: digital 3D dice on a shared table. See `docs/plan.md`.
 
 ## Source of truth
 
@@ -51,4 +51,4 @@ Always follow `AGENTS.md` and the project skills under `.agents/skills/hexxen-*`
 
 ## Working with Bjorn
 
-Ask questions along the way about choices that affect the playing experience (he likes giving input as you go). Short, direct answers.
+Ask questions along the way about choices that affect the playing experience (he likes giving input as you go). Short, direct answers. Bjorn often operates from his Android phone without a PC; never block on PC-only terminal instructions when a phone-friendly path exists, and never print or log secret values.

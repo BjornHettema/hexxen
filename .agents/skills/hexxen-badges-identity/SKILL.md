@@ -32,7 +32,8 @@ Whenever scanning or reconciling badges for a local `Profile`, bridge all of:
 
 ## Sync & Wire Protocol
 
-- **Worker KV (`apps/worker/src/index.ts`, `helpers.ts`)**: `PlayerRecord.badges?: Record<string, number>` persists first-earned timestamps under `player:${playerId}`. `POST /api/players/badges` requires matching `playerId` + normalized `HEX-XXXX` `recoveryCode`, sanitizes via `isBadgeId`, and merges keeping earliest timestamps.
+- **Worker KV (`apps/worker/src/index.ts`, `helpers.ts`)**: `PlayerRecord.badges?: Record<string, number>` persists first-earned timestamps under `player:${playerId}`. New players receive `HEX-XXXX-XXXX` (`^HEX-[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}$`); existing `HEX-XXXX` players auto-upgrade on next identity/badge sync or claim while keeping `code:HEX-XXXX` in KV permanently as a backup alias. `POST /api/players/badges` accepts either the upgraded or legacy alias matching `playerId`, sanitizes via `isBadgeId`, and merges keeping earliest timestamps.
+- **Invite auto-matching (`apps/web/src/components/InviteJoinSheet.tsx`)**: Resolve `idbGet('onlineProfileId')` and `GET /api/rooms/:code` together via `Promise.all` before auto-matching `claimableSeats` to avoid stale `null` profile closures.
 - **Client identity (`apps/web/src/lib/playerIdentity.ts`)**: `registerRemote` and `claimPlayerIdentity` preserve `badges`; `syncPlayerBadges` merges locally and syncs to KV when online.
 - **Online Lobby (`packages/room/src/protocol.ts`, `core.ts`)**: `ProfileSpec.badges?: BadgeId[]` carries unlocked badge IDs, sanitized and ordered by `BADGE_IDS` in `parseProfile`.
 

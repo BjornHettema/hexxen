@@ -1,19 +1,20 @@
 ---
 name: hexxen-rules-events
-description: Implements Hexxen game rules, deterministic badge triggers (B1..B5), event-to-feedback routing, local vs online sound/popup gating, and NL/EN bar-phrasing parity.
+description: Implements Hexxen game rules, deterministic badge triggers (B1..B7), event-to-feedback routing, local vs online sound/popup gating, and NL/EN bar-phrasing parity.
 ---
 
 # Hexxen Rules, Event Feed & Localization
 
 ## Rule-First Engine Workflow
 
-1. **Specs first**: Update `docs/rules-engine.md` (`S1..S5`, `T1..T7`, `D1..D7`, `H1..H3`, `R1..R10`, `B1..B5`) before changing engine behavior. Never modify `docs/rules-source-nl.md` without Bjorn's explicit approval.
+1. **Specs first**: Update `docs/rules-engine.md` (`S1..S5`, `T1..T7`, `D1..D7`, `H1..H3`, `R1..R10`, `B1..B7`) before changing engine behavior. Never modify `docs/rules-source-nl.md` without Bjorn's explicit approval.
 2. **Rule-coded tests second**: Add or update Vitest cases in `packages/engine/test/` (or `packages/room/test/`) with the rule code in the test description string (for example `'D4: rolling 11 makes the thrower the witch'` or `'B1: ending a turn on 11 unlocks unlucky-11'`), never in code comments.
 3. **Pure engine third**: Implement rules in `packages/engine` (`apply`, `replay`, `scoreOf`, `rankValue`, `sipsByPlayer`, `earnedBadgeEvents`, `badgesByPlayer`, `BADGE_IDS`, `SCORES_HIGH_TO_LOW`). Keep `@hexxen/engine` 100% pure and deterministic (no DOM, no network, no `Math.random`).
 
 ## Key Rule Reminder (`T5` / `D2`)
 
 - Rolling `32` awards a free throw **and** counts toward the 2-roll stop minimum: cowardice applies only when stopping with `turn.validThrows === 1 && turn.lastScore !== 21` (fixed in `FB-23-2`).
+- Crooked die (`T7`, `cockedThrow`): `0` sips, silent minor toast, single-die free rethrow preserving `holdUsed`. Keep copy aligned between `apps/web/src/content/rules.ts` and `docs/rules-engine.md`.
 
 ## Event-to-Feedback Mapping (`eventFeed.ts`)
 
@@ -28,9 +29,10 @@ All `GameEvent` -> popup (`Big`), toast (`FeedToast`), and sound (`FeedSound`) t
   - `badgeChime` (newly unlocked badge in live play): pushed once per batch when any new unlocked badge toast is emitted.
   - `fanfare` (`thrown` with `score === 21`) and `slideWhistle` (`invalidThrow`): play on all phones.
 - **Popups vs toasts**:
+  - `roundStarted`: emits Round 50 / Round 100 tavern milestone toasts in `eventFeed.ts`.
   - `witchDouble`: `Big` (`kind: 'witchDouble'`) on the Witch's phone (`ownSingle(e.playerIds)`), and `FeedToast` (`kind: 'drink'`) on all other phones.
   - `coward` & `incapable` (`clumsy`): `Big` only when `ownSingle(e.playerIds)` is true; `FeedToast` elsewhere.
-  - `badge`: non-blocking `.toast.badge` banner with Tarnished Brass medallion when `priorEvents` is passed and `!opts.hasBadge?.(playerId, badgeId)`.
+  - `badge`: non-blocking `.toast.badge` banner with Tarnished Brass medallion when `priorEvents` is passed and `!opts.hasBadge?.(playerId, badgeId)` (with `badgeChime` deduplicated once per batch).
   - `turnSkipped`, `playerQuit`, `playerAdded`: emitted as toasts only when `opts.online` is true.
 
 ### Wait Sync & Quiet Wake

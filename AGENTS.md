@@ -9,6 +9,7 @@
 - Check **Known decisions** in `docs/roadmap.md` before changing behavior.
 - Never guess on open gameplay or UX choices; ask short, direct questions.
 - Keep replies short and direct. No code dumps unless asked.
+- Phone-first (no PC assumed): Bjorn often operates from his Android phone without a PC. Never block on PC-only terminal instructions when a phone-friendly path exists (secure credential cards, Cloudflare MCP bindings, or mobile dashboard links), and never print or log secret values.
 
 ## Code Hygiene
 - **ZERO comments** (`//`, `/* ... */`) and **ZERO JSDoc** (`/** ... */`) anywhere in code, tests, or scripts (including `.mjs`).
