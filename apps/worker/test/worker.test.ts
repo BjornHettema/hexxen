@@ -5,6 +5,7 @@ import {
   checkAdminKey,
   consumeRateToken,
   createRateBucket,
+  derivePbkdf2Verifier,
   hydrateRoomFromStorage,
   mergeBadges,
   randomCode,
@@ -44,6 +45,26 @@ describe('checkAdminKey', () => {
     expect(await checkAdminKey(okReq, env)).toBe(true);
     expect(await checkAdminKey(badReq, env)).toBe(false);
     expect(await checkAdminKey(shortReq, env)).toBe(false);
+  });
+
+  it('verifies salted PBKDF2 FEEDBACK_ADMIN_VERIFIER and fails closed on malformed values', async () => {
+    const salt = new Uint8Array(new ArrayBuffer(16));
+    salt.fill(0x5a);
+    const verifier = await derivePbkdf2Verifier('super-secret', salt, 10000);
+    const env = { FEEDBACK_ADMIN_VERIFIER: verifier };
+    const okReq = new Request('https://hexxen.example/api/feedback', {
+      headers: { 'X-Admin-Key': 'super-secret' },
+    });
+    const badReq = new Request('https://hexxen.example/api/feedback', {
+      headers: { 'X-Admin-Key': 'wrong-key' },
+    });
+    const queryReq = new Request('https://hexxen.example/api/feedback?key=super-secret');
+    expect(await checkAdminKey(okReq, env)).toBe(true);
+    expect(await checkAdminKey(badReq, env)).toBe(false);
+    expect(await checkAdminKey(queryReq, env)).toBe(false);
+    expect(await checkAdminKey(okReq, { FEEDBACK_ADMIN_VERIFIER: 'invalid' })).toBe(false);
+    expect(await checkAdminKey(okReq, { FEEDBACK_ADMIN_VERIFIER: verifier.replace('$10000$', '$5000$') })).toBe(false);
+    expect(await checkAdminKey(okReq, { FEEDBACK_ADMIN_VERIFIER: verifier.replace('$10000$', '$150000$') })).toBe(false);
   });
 });
 

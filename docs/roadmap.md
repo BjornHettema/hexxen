@@ -51,7 +51,7 @@ Last updated: 28 Dec 2026.
 ## Inbox (collected feedback, not built yet)
 
 - [x] **Parked decision (`P2-01`):** update `apps/web/src/content/rules.ts` `T7` crooked-die copy to match `docs/rules-engine.md` (0 sips free single-die rethrow). Shipped 28 Dec 2026 alongside `frameloop="demand"`.
-- [ ] **Set `FEEDBACK_ADMIN_KEY` in Cloudflare Worker secrets** so the fail-closed Feedback Inbox works in production (`P1-01`).
+- [x] **Set `FEEDBACK_ADMIN_KEY` in Cloudflare Worker secrets** so the fail-closed Feedback Inbox works in production (`P1-01`). Configured 28 Dec 2026 via salted PBKDF2-SHA256 `FEEDBACK_ADMIN_VERIFIER` Worker secret.
 - [x] **Unified Always-Lobby & mid-game phone join (`FB-26-2`, 26 Dec 2026, room `FVHU`):** shipped 28 Dec 2026 — offline-first Table Lobby, atomic `POST /api/rooms/promote`, mid-game QR promotion (`RoomInviteSheet`), and `claimSeatId` handover.
 - [x] **Profile event badges (`FB-21-10`, `FB-26-1`, `FB-26-3`, 21 & 26 Dec 2026, rooms `TSRN` & `FVHU`):** shipped 27–28 Dec 2026 (`B1..B7`: `unlucky-11`, `lucky-32`, `witch-cauldron`, `centurion-100`, `iron-witch`, `high-roller`, `need-glasses`).
 - [x] **Round 50 / Round 100 Tavern Milestones & Visual Carved-Oak WhatsApp PNG Recap Card:** shipped 28 Dec 2026.

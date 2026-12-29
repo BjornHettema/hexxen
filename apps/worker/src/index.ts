@@ -33,6 +33,7 @@ export interface Env {
   VAPID_PRIVATE_JWK?: string;
   VAPID_SUBJECT?: string;
   FEEDBACK_ADMIN_KEY?: string;
+  FEEDBACK_ADMIN_VERIFIER?: string;
 }
 
 interface Attachment {

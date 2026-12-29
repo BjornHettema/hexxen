@@ -210,7 +210,7 @@ Split `apps/web/src/game/GameScreen.tsx` (~1,010 LOC) into focused, testable hoo
    - Add `.agents/skills/hexxen-badges-identity/SKILL.md`.
    - Install `threejs-aaa-vfx-builder`, `threejs-debug-profiler`, and `threejs-qa-release` from `majidmanzarpour/threejs-game-skills`.
 6. **Follow-up Ops Note:**
-   - Bjorn still needs to run `npx wrangler secret put FEEDBACK_ADMIN_KEY` once ready to unlock the in-app Feedback Inbox in production.
+   - Completed 28 Dec 2026: `FEEDBACK_ADMIN_VERIFIER` (salted 100,000-iteration PBKDF2-SHA256 verifier) is configured as a Cloudflare Worker secret, unlocking the production Feedback Inbox.
 
 ---
 
@@ -222,4 +222,4 @@ All 5 approved V1 workstreams are now implemented, tested, and pushed to `main`:
 3. **Unified Offline-First Table Lobby & Mid-Game QR Join (`FB-26-2`, `e777602`):** `PlayChoice.tsx` replaced with instant offline-first Table Lobby; atomic `POST /api/rooms/promote` (lobby or mid-game with replay validation); reusable `<QrCode />` and `<RoomInviteSheet />` in `GameMenu`/`OnlineHud`; `claimSeatId` seat claiming in `<InviteJoinSheet />` with immediate live handover to `'watch'`; verified offline-to-online handover in `tests/e2e/unified-lobby.mjs`.
 4. **Round 50 & Round 100 Tavern Milestones (`3a9192d`):** `roundStarted` milestone toast + deduplicated `badgeChime`, warmer overhead lighting & hearth rim light at 100, cached static tarnished-brass `L · 50` / `C · 100` tabletop ring (`high`), 4-second reduced-motion-safe `HearthEmbers` burst (`high`), and History `.marathon-pill` badges.
 5. **Visual Carved-Oak WhatsApp PNG Recap Card (`17fa55e`):** pure `buildRecapCardModel` + `1080×1350` Canvas renderer (`apps/web/src/lib/recapCard.ts`) with woodgrain, brass double-border/rivets, tabular stats, inline badge medallions, marathon seal, Web Share Level 2 file share with PNG download fallback, and verification in `tests/e2e/badges.mjs`.
-6. **Verification:** 293 Vitest unit tests (131 engine, 47 room, 104 web, 11 worker) + 13 Playwright E2E suites + `npm run lint`, `npm run typecheck`, `npm run build`, and `npx wrangler deploy --dry-run`.
+6. **Verification:** 294 Vitest unit tests (131 engine, 47 room, 104 web, 12 worker) + 13 Playwright E2E suites + `npm run lint`, `npm run typecheck`, `npm run build`, and `npx wrangler deploy --dry-run`.

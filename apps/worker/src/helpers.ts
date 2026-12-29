@@ -3,19 +3,9 @@ import type { RoomData } from '@hexxen/room';
 
 const enc = new TextEncoder();
 
-export async function checkAdminKey(
-  request: Request,
-  env: { FEEDBACK_ADMIN_KEY?: string | undefined },
-): Promise<boolean> {
-  if (!env.FEEDBACK_ADMIN_KEY) return false;
-  const headerKey = request.headers.get('X-Admin-Key');
-  if (!headerKey) return false;
-  const [bufA, bufB] = await Promise.all([
-    crypto.subtle.digest('SHA-256', enc.encode(headerKey)),
-    crypto.subtle.digest('SHA-256', enc.encode(env.FEEDBACK_ADMIN_KEY)),
-  ]);
-  const a = new Uint8Array(bufA);
-  const b = new Uint8Array(bufB);
+const PBKDF2_VERIFIER_RE = /^pbkdf2\$(\d{4,6})\$([0-9a-f]{32})\$([0-9a-f]{64})$/i;
+
+function constantTimeEqual(a: Uint8Array, b: Uint8Array): boolean {
   const subtle = crypto.subtle as SubtleCrypto & {
     timingSafeEqual?: (x: Uint8Array, y: Uint8Array) => boolean;
   };
@@ -26,6 +16,63 @@ export async function checkAdminKey(
   let diff = 0;
   for (let i = 0; i < a.byteLength; i++) diff |= (a[i] ?? 0) ^ (b[i] ?? 0);
   return diff === 0;
+}
+
+function hexToBytes(hex: string): Uint8Array<ArrayBuffer> {
+  const out = new Uint8Array(new ArrayBuffer(hex.length / 2));
+  for (let i = 0; i < out.length; i++) {
+    out[i] = Number.parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+  }
+  return out;
+}
+
+function bytesToHex(bytes: Uint8Array): string {
+  return [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+export async function derivePbkdf2Verifier(
+  secret: string,
+  salt: Uint8Array<ArrayBuffer>,
+  iterations = 100000,
+): Promise<string> {
+  const keyMaterial = await crypto.subtle.importKey('raw', enc.encode(secret), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits(
+    { name: 'PBKDF2', hash: 'SHA-256', salt, iterations },
+    keyMaterial,
+    256,
+  );
+  return `pbkdf2$${iterations}$${bytesToHex(salt)}$${bytesToHex(new Uint8Array(bits))}`;
+}
+
+export async function checkAdminKey(
+  request: Request,
+  env: { FEEDBACK_ADMIN_KEY?: string | undefined; FEEDBACK_ADMIN_VERIFIER?: string | undefined },
+): Promise<boolean> {
+  const headerKey = request.headers.get('X-Admin-Key');
+  if (!headerKey) return false;
+  if (env.FEEDBACK_ADMIN_KEY) {
+    const [bufA, bufB] = await Promise.all([
+      crypto.subtle.digest('SHA-256', enc.encode(headerKey)),
+      crypto.subtle.digest('SHA-256', enc.encode(env.FEEDBACK_ADMIN_KEY)),
+    ]);
+    if (constantTimeEqual(new Uint8Array(bufA), new Uint8Array(bufB))) return true;
+  }
+  if (env.FEEDBACK_ADMIN_VERIFIER) {
+    const match = PBKDF2_VERIFIER_RE.exec(env.FEEDBACK_ADMIN_VERIFIER);
+    if (!match) return false;
+    const iterations = Number(match[1]);
+    if (!Number.isInteger(iterations) || iterations < 10000 || iterations > 100000) return false;
+    const salt = hexToBytes(match[2]!);
+    const expected = hexToBytes(match[3]!);
+    const keyMaterial = await crypto.subtle.importKey('raw', enc.encode(headerKey), 'PBKDF2', false, ['deriveBits']);
+    const bits = await crypto.subtle.deriveBits(
+      { name: 'PBKDF2', hash: 'SHA-256', salt, iterations },
+      keyMaterial,
+      256,
+    );
+    return constantTimeEqual(new Uint8Array(bits), expected);
+  }
+  return false;
 }
 
 export function splitRoomForStorage(data: RoomData): { room: RoomData; coasters: Record<string, string> } {
