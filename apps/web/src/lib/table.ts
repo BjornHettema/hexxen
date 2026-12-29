@@ -180,11 +180,11 @@ export interface GlassPlacement {
 }
 
 export const SEAT_MARKER_INSET = 0.9;
-export const GLASS_MIN_GAP = 0.72;
-export const GLASS_SEAT_GAP = 0.55;
-export const GLASS_RIM_MARGIN = 0.5;
+export const GLASS_MIN_GAP = 1.05;
+export const GLASS_SEAT_GAP = 0.68;
+export const GLASS_RIM_MARGIN = 0.62;
 export const RECT_MAT_HEIGHT = 0.028;
-const COASTER_MAT_CLEARANCE = 0.48;
+const COASTER_MAT_CLEARANCE = 0.62;
 
 export function rectMatRadius(table: TableConfig): number {
   if (table.shape === 'round') return 0;
@@ -254,20 +254,20 @@ export function glassLayout(
   });
   const perim = perimeterWorld(table);
   const minHalf = table.shape === 'round' ? table.diameter / 20 : Math.min(table.length, table.width) / 20;
-  const preferredMargin = Math.min(0.88, Math.max(GLASS_RIM_MARGIN, minHalf * 0.24));
+  const preferredMargin = Math.min(1.0, Math.max(GLASS_RIM_MARGIN, minHalf * 0.25));
   const matR = rectMatRadius(table);
-  const fallbackOffsets = [-0.86, -0.68, -1.04, -1.22, 0.86, 0.68, 1.04, -0.54, 0.54, -1.36, 1.22, 1.36];
-  const fallbackInsets = [1.08, 0.88, 1.32, 0.72, 1.52, 0.56];
+  const fallbackOffsets = [-1.04, -0.86, -1.24, -1.44, 1.04, 0.86, 1.24, -0.68, 0.68, -1.64, 1.44, 1.64, -1.84, 1.84];
+  const fallbackInsets = [1.14, 0.94, 1.38, 0.76, 1.58, 0.64, 1.76];
   const placed: GlassPlacement[] = [];
 
   for (const seat of ordered) {
     const rng = mulberry32(
       hashSeed(`${table.shape}:${table.diameter}:${table.length}:${table.width}:${seat.id}:${Math.round(seat.t * 10000)}`),
     );
-    const jitterInset1 = 1.05 + rng() * 0.47;
-    const jitterInset2 = 0.92 + rng() * 0.42;
-    const jitterOffset1 = -(0.6 + rng() * 0.56);
-    const jitterOffset2 = -(0.62 + rng() * 0.62);
+    const jitterInset1 = 1.15 + rng() * 0.45;
+    const jitterInset2 = 1.0 + rng() * 0.42;
+    const jitterOffset1 = -(0.85 + rng() * 0.55);
+    const jitterOffset2 = -(0.9 + rng() * 0.62);
     const coasterShift = 0.015 + rng() * 0.04;
     const coasterShiftAngle = rng() * Math.PI * 2;
     const coasterYawJitter = (rng() - 0.5) * 1.1;

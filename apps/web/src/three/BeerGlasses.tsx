@@ -7,10 +7,11 @@ import { glassLayout } from '../lib/table.ts';
 import { coasterUrl as resolveCoasterUrl } from '../lib/artCatalog.ts';
 import type { SeatInfo } from './types.ts';
 
-export const GLASS_RADIUS = 0.27;
-export const GLASS_TOP_RADIUS = 0.29;
-export const GLASS_HEIGHT = 0.76;
+export const GLASS_RADIUS = 0.43;
+export const GLASS_TOP_RADIUS = 0.46;
+export const GLASS_HEIGHT = 1.22;
 const GLASS_HALF_H = GLASS_HEIGHT / 2;
+const COASTER_THICKNESS = 0.028;
 
 const MAX_COASTER_CACHE = 24;
 let cachedCoasterTex: THREE.CanvasTexture | null = null;
@@ -180,21 +181,21 @@ function buildRoundedSquareCoasterGeo(size: number, radius: number, thickness: n
   return geo;
 }
 
-const coasterHighGeo = new THREE.CylinderGeometry(0.35, 0.36, 0.024, 16);
-const coasterSquareHighGeo = buildRoundedSquareCoasterGeo(0.66, 0.11, 0.024);
-const coasterLowGeo = new THREE.CylinderGeometry(0.34, 0.34, 0.024, 8);
-const coasterSquareLowGeo = buildRoundedSquareCoasterGeo(0.64, 0.1, 0.024);
-const glassShellHighGeo = new THREE.CylinderGeometry(GLASS_TOP_RADIUS, 0.22, GLASS_HEIGHT, 16, 1, false);
-const beerFillHighGeo = new THREE.CylinderGeometry(0.255, 0.195, GLASS_HEIGHT * 0.72, 16);
-const foamHighGeo = new THREE.CylinderGeometry(0.268, 0.255, GLASS_HEIGHT * 0.17, 16);
-const glassBodyLowGeo = new THREE.CylinderGeometry(GLASS_TOP_RADIUS - 0.01, 0.22, GLASS_HEIGHT * 0.82, 8);
-const foamLowGeo = new THREE.CylinderGeometry(GLASS_TOP_RADIUS, GLASS_TOP_RADIUS - 0.01, GLASS_HEIGHT * 0.18, 8);
+const coasterHighGeo = new THREE.CylinderGeometry(0.56, 0.57, COASTER_THICKNESS, 16);
+const coasterSquareHighGeo = buildRoundedSquareCoasterGeo(1.04, 0.17, COASTER_THICKNESS);
+const coasterLowGeo = new THREE.CylinderGeometry(0.55, 0.55, COASTER_THICKNESS, 8);
+const coasterSquareLowGeo = buildRoundedSquareCoasterGeo(1.02, 0.16, COASTER_THICKNESS);
+const glassShellHighGeo = new THREE.CylinderGeometry(GLASS_TOP_RADIUS, 0.35, GLASS_HEIGHT, 16, 1, false);
+const beerFillHighGeo = new THREE.CylinderGeometry(0.41, 0.31, GLASS_HEIGHT * 0.72, 16);
+const foamHighGeo = new THREE.CylinderGeometry(0.43, 0.41, GLASS_HEIGHT * 0.17, 16);
+const glassBodyLowGeo = new THREE.CylinderGeometry(GLASS_TOP_RADIUS - 0.015, 0.35, GLASS_HEIGHT * 0.82, 8);
+const foamLowGeo = new THREE.CylinderGeometry(GLASS_TOP_RADIUS, GLASS_TOP_RADIUS - 0.015, GLASS_HEIGHT * 0.18, 8);
 
-const candleBaseGeo = new THREE.CylinderGeometry(0.11, 0.13, 0.03, 12);
-const candleWaxGeo = new THREE.CylinderGeometry(0.065, 0.072, 0.24, 10);
-const candleFlameGeo = new THREE.ConeGeometry(0.028, 0.085, 8);
-const witchRingGeo = new THREE.TorusGeometry(0.37, 0.016, 6, 20);
-const dropletGeo = new THREE.SphereGeometry(0.042, 6, 5);
+const candleBaseGeo = new THREE.CylinderGeometry(0.15, 0.18, 0.04, 12);
+const candleWaxGeo = new THREE.CylinderGeometry(0.09, 0.1, 0.34, 10);
+const candleFlameGeo = new THREE.ConeGeometry(0.04, 0.12, 8);
+const witchRingGeo = new THREE.TorusGeometry(0.59, 0.022, 6, 20);
+const dropletGeo = new THREE.SphereGeometry(0.055, 6, 5);
 
 interface DropletState {
   active: boolean;
@@ -241,9 +242,9 @@ function FoamSplashBurst({
         const speed = 1.15 + (i % 3) * 0.38;
         d.active = true;
         d.age = 0;
-        d.px = x + Math.cos(a) * 0.08;
+        d.px = x + Math.cos(a) * 0.14;
         d.py = y + 0.04;
-        d.pz = z + Math.sin(a) * 0.08;
+        d.pz = z + Math.sin(a) * 0.14;
         d.vx = Math.cos(a) * speed;
         d.vy = 2.6 + (i % 3) * 0.55;
         d.vz = Math.sin(a) * speed;
@@ -376,8 +377,8 @@ export function BeerGlasses({
         const seatCoasterUrl = seat?.coasterPhoto ?? (seat?.coasterId ? resolveCoasterUrl(seat.coasterId) : coasterUrl);
         const seatCoasterMat = seatCoasterUrl ? coasterMaterialFor(seatCoasterUrl, () => invalidate()) : fallbackCoasterMat;
         const isSquare = seat?.coasterShape === 'roundedSquare';
-        const candleOffsetX = g.nz * 0.38;
-        const candleOffsetZ = -g.nx * 0.38;
+        const candleOffsetX = g.nz * 0.62;
+        const candleOffsetZ = -g.nx * 0.62;
         return (
           <RigidBody
             key={g.seatId}
@@ -390,17 +391,17 @@ export function BeerGlasses({
             {high ? (
               <group>
                 <mesh
-                  position={[g.coasterDx, 0.012, g.coasterDz]}
+                  position={[g.coasterDx, COASTER_THICKNESS / 2, g.coasterDz]}
                   rotation={[0, g.coasterYaw, 0]}
                   geometry={isSquare ? coasterSquareHighGeo : coasterHighGeo}
                   material={isSquare ? [seatCoasterMat, coasterEdgeMat] : [coasterEdgeMat, seatCoasterMat, coasterEdgeMat]}
                   castShadow
                   receiveShadow
                 />
-                <mesh position={[0, 0.024 + GLASS_HEIGHT * 0.38, 0]} geometry={beerFillHighGeo} material={beerHighMat} castShadow />
-                <mesh position={[0, 0.024 + GLASS_HEIGHT * 0.82, 0]} geometry={foamHighGeo} material={foamMat} castShadow />
+                <mesh position={[0, COASTER_THICKNESS + GLASS_HEIGHT * 0.38, 0]} geometry={beerFillHighGeo} material={beerHighMat} castShadow />
+                <mesh position={[0, COASTER_THICKNESS + GLASS_HEIGHT * 0.82, 0]} geometry={foamHighGeo} material={foamMat} castShadow />
                 <mesh
-                  position={[0, 0.024 + GLASS_HALF_H, 0]}
+                  position={[0, COASTER_THICKNESS + GLASS_HALF_H, 0]}
                   geometry={glassShellHighGeo}
                   material={glassHighMat}
                   castShadow
@@ -410,22 +411,22 @@ export function BeerGlasses({
             ) : (
               <group>
                 <mesh
-                  position={[g.coasterDx, 0.012, g.coasterDz]}
+                  position={[g.coasterDx, COASTER_THICKNESS / 2, g.coasterDz]}
                   rotation={[0, g.coasterYaw, 0]}
                   geometry={isSquare ? coasterSquareLowGeo : coasterLowGeo}
                   material={coasterLowMat}
                 />
-                <mesh position={[0, 0.024 + GLASS_HEIGHT * 0.41, 0]} geometry={glassBodyLowGeo} material={beerLowMat} />
-                <mesh position={[0, 0.024 + GLASS_HEIGHT * 0.91, 0]} geometry={foamLowGeo} material={foamMat} />
+                <mesh position={[0, COASTER_THICKNESS + GLASS_HEIGHT * 0.41, 0]} geometry={glassBodyLowGeo} material={beerLowMat} />
+                <mesh position={[0, COASTER_THICKNESS + GLASS_HEIGHT * 0.91, 0]} geometry={foamLowGeo} material={foamMat} />
               </group>
             )}
             {isWitch && (
               <group>
-                <mesh position={[0, 0.02, 0]} rotation={[Math.PI / 2, 0, 0]} geometry={witchRingGeo} material={brassMat} />
+                <mesh position={[0, 0.024, 0]} rotation={[Math.PI / 2, 0, 0]} geometry={witchRingGeo} material={brassMat} />
                 <group position={[candleOffsetX, 0, candleOffsetZ]}>
-                  <mesh position={[0, 0.015, 0]} geometry={candleBaseGeo} material={brassMat} />
-                  <mesh position={[0, 0.14, 0]} geometry={candleWaxGeo} material={waxMat} />
-                  {high && <mesh position={[0, 0.3, 0]} geometry={candleFlameGeo} material={flameMat} />}
+                  <mesh position={[0, 0.02, 0]} geometry={candleBaseGeo} material={brassMat} />
+                  <mesh position={[0, 0.19, 0]} geometry={candleWaxGeo} material={waxMat} />
+                  {high && <mesh position={[0, 0.41, 0]} geometry={candleFlameGeo} material={flameMat} />}
                 </group>
               </group>
             )}

@@ -41,10 +41,10 @@ node tests/e2e/multi-phone.mjs
 - `rigged-popups.mjs`: Deterministic `crypto.getRandomValues` stub testing `11`, `21`, `31`, `32`, mid-round and round-end `witchDouble`, coward, and lowest popups.
 - `multi-phone.mjs`: Two-phone lobby join, active thrower sync, `11` Witch `.big-wait` + dismiss relay, `.watch-card` sync, and host undo.
 - `m3-step2.mjs`: Live throw streaming, offline/reconnecting presence, delta/resync recovery, and expired-room handling.
-- `history-stats.mjs`: Cross-evening player totals, records, location stats, alias linking, recovery code, and WhatsApp ASCII export.
+- `history-stats.mjs`: Cross-evening player totals, records, location stats, alias linking, recovery code, and PNG scorecard download (verifying text export buttons are removed).
 - `m6-table.mjs`: Tavern room rendering, beer glasses, and `T7` crooked-die flow.
 - `m67-coasters.mjs`: Round-table decals, starter coasters, and live Photo Coaster crop/sync.
-- `m68-paused-tutorial.mjs`: Multi-game paused list (`pausedGames`) and 8-step interactive 3D tutorial.
+- `m68-paused-tutorial.mjs`: Multi-game paused list (`pausedGames`) and 10-step interactive tutorial (player select, offline QR lobby & table preview, 8 dice steps, `Apprentice` badge unlock).
 - `post-60-fixes.mjs`: HUD alignment, catch-up drinks, all-players-21 celebration, feedback POST/GET/DELETE auth (`401` unauth / `?key=`, `200` with `X-Admin-Key`).
-- `ui-polish.mjs`: Bottom sheets, Android Back guard, `InviteJoinSheet`, offline Poke, `protocol === 3`, build stamp, and `WhatsNewSheet`.
-- `english-smoke.mjs`: `en-GB` locale smoke test covering core gameplay, English History view, and English WhatsApp ASCII export.
+- `ui-polish.mjs`: Bottom sheets, Android Back guard, `InviteJoinSheet`, offline Poke, `protocol === 3`, build stamp, `WhatsNewSheet`, and `361×720` Dutch button-fit audit.
+- `english-smoke.mjs`: `en-GB` locale smoke test covering core gameplay, English History view, and PNG scorecard download.

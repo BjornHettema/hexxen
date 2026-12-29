@@ -193,7 +193,7 @@ describe('glassLayout', () => {
       const dist = Math.hypot(g.x, g.z);
       if (dist <= matR) expect(g.surfaceY).toBe(0);
       else expect(g.surfaceY).toBe(-0.028);
-      expect(Math.abs(dist - matR)).toBeGreaterThanOrEqual(0.47);
+      expect(Math.abs(dist - matR)).toBeGreaterThanOrEqual(0.61);
       expect(Math.hypot(g.coasterDx, g.coasterDz)).toBeGreaterThanOrEqual(0.014);
     }
     const yaws = new Set(placed.map((g) => Math.round((g.coasterYaw - g.angle) * 1000)));

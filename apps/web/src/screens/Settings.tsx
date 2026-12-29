@@ -171,7 +171,7 @@ export function PlayerIdentitySection({ embedded = false }: { embedded?: boolean
             <label htmlFor="identity-claim-input" className="small muted">
               {t('identity.claimTitle')}
             </label>
-            <div className="row">
+            <div className="row" style={{ flexWrap: 'wrap' }}>
               <input
                 id="identity-claim-input"
                 type="text"
@@ -185,11 +185,12 @@ export function PlayerIdentitySection({ embedded = false }: { embedded?: boolean
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') void submitClaim();
                 }}
-                style={{ flex: 1, minWidth: 0 }}
+                style={{ flex: '1 1 160px', minWidth: 0 }}
               />
               <button
                 type="button"
                 className="btn primary"
+                style={{ flexShrink: 0 }}
                 disabled={!claimCode.trim() || claiming}
                 onClick={() => void submitClaim()}
               >

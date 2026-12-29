@@ -7,21 +7,6 @@ import {
   withServer,
 } from './helpers.mjs';
 
-const EMOJI_RE = /[\p{Extended_Pictographic}\u{1F1E6}-\u{1F1FF}]/u;
-
-function assertValidExport(text, label) {
-  assert(typeof text === 'string' && text.length > 0, `${label}: expected non-empty export text`);
-  assert(!EMOJI_RE.test(text), `${label}: export text must contain zero emojis, got:\n${text}`);
-  const match = text.match(/```\n([\s\S]*?)\n```/);
-  assert(match, `${label}: export text must contain a monospace fenced block`);
-  const lines = match[1].split('\n');
-  assert(lines.length >= 3, `${label}: expected header, divider, and at least one row`);
-  for (const line of lines) {
-    const len = Array.from(line).length;
-    assert(len <= 36, `${label}: line exceeds 36 chars (${len}): "${line}"`);
-  }
-}
-
 async function assertTouchTargets(page, contextLabel) {
   const failures = await page.evaluate(() => {
     const buttons = Array.from(document.querySelectorAll('main.screen button'));
@@ -207,11 +192,12 @@ async function runHistoryStats(baseUrl) {
     await page.getByRole('button', { name: 'Opslaan' }).click();
     await page.locator('.location-btn', { hasText: 'Café de Hoek' }).waitFor({ state: 'visible', timeout: 5000 });
 
-    await page.getByRole('button', { name: 'Deel uitslag' }).click();
-    await page.getByRole('button', { name: 'Gekopieerd!' }).waitFor({ state: 'visible', timeout: 5000 });
-    const eveningExports = await page.evaluate(() => window.__copiedTexts);
-    assert(eveningExports.length === 1, `Expected 1 copied evening export, got ${eveningExports.length}`);
-    assertValidExport(eveningExports[0], 'Evening export');
+    assert((await page.getByRole('button', { name: 'Deel uitslag' }).count()) === 0, 'Expected Deel uitslag text share button removed');
+    const downloadPromise = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Deel scorekaart' }).click();
+    const download = await downloadPromise;
+    assert(/^hexxen-recap-\d{4}-\d{2}-\d{2}\.png$/.test(download.suggestedFilename()), `Unexpected recap filename: ${download.suggestedFilename()}`);
+    await page.getByRole('button', { name: 'Scorekaart opgeslagen!' }).waitFor({ state: 'visible', timeout: 5000 });
     await assertTouchTargets(page, 'Detail view');
 
     await page.getByRole('button', { name: 'Terug' }).click();
@@ -240,13 +226,8 @@ async function runHistoryStats(baseUrl) {
     const recordsText = await page.locator('main.screen').textContent();
     assert(recordsText && recordsText.includes('Café de Hoek'), 'Expected edited location Café de Hoek in location stats');
     assert(recordsText.includes('De Stamkroeg'), 'Expected De Stamkroeg in location stats');
+    assert((await page.getByRole('button', { name: 'Deel totaalstand' }).count()) === 0, 'Expected Deel totaalstand text share button removed');
     await assertTouchTargets(page, 'Records tab');
-
-    await page.getByRole('button', { name: 'Deel totaalstand' }).click();
-    await page.getByRole('button', { name: 'Gekopieerd!' }).waitFor({ state: 'visible', timeout: 5000 });
-    const allExports = await page.evaluate(() => window.__copiedTexts);
-    assert(allExports.length === 2, `Expected 2 copied exports total, got ${allExports.length}`);
-    assertValidExport(allExports[1], 'Overall export');
 
     await page.locator('.record-plaque').first().click();
     await page.locator('.location-btn').waitFor({ state: 'visible', timeout: 5000 });

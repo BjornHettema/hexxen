@@ -485,7 +485,7 @@ export function PlayChoice() {
               {draftCode}
             </strong>
           </div>
-          <button type="button" className="btn" onClick={() => void share()}>
+          <button type="button" className="btn small play-qr-share" onClick={() => void share()}>
             <LinkIcon size={16} />
             <span>{copied ? t('online.copied') : t('online.share')}</span>
           </button>

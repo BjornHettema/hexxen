@@ -17,6 +17,7 @@ const ENAMEL: Record<BadgeId, { center: string; edge: string; accent: string }> 
   'iron-witch': { center: '#353e4a', edge: '#181c22', accent: '#c9d6e5' },
   'high-roller': { center: '#1a4a44', edge: '#0c2421', accent: '#ffd978' },
   'need-glasses': { center: '#5a3a18', edge: '#261708', accent: '#f3d99b' },
+  apprentice: { center: '#24485c', edge: '#10222d', accent: '#f3d078' },
 };
 
 function Motif({ id, unlocked, accent }: { id: BadgeId; unlocked: boolean; accent: string }) {
@@ -124,6 +125,15 @@ function Motif({ id, unlocked, accent }: { id: BadgeId; unlocked: boolean; accen
           <path d="M27.5 21.5 H35.5" strokeWidth="2" />
           <path d="M13 18.5 Q16.5 15.8 20 18.5" fill={unlocked ? fill : 'none'} strokeWidth="1.5" />
           <path d="M28 18.5 Q31.5 15.8 35 18.5" fill={unlocked ? fill : 'none'} strokeWidth="1.5" />
+        </g>
+      );
+    case 'apprentice':
+      return (
+        <g stroke={stroke} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" fill="none">
+          <path d="M24 21 C20.5 18.8 16.5 18.5 12.5 19.5 V33 C16.5 32 20.5 32.3 24 34.5 C27.5 32.3 31.5 32 35.5 33 V19.5 C31.5 18.5 27.5 18.8 24 21 Z" fill={unlocked ? 'rgba(243,208,120,0.16)' : 'none'} />
+          <path d="M24 21 V34.5" strokeWidth="1.6" />
+          <path d="M15.8 24 H20.8 M15.8 28 H20.8 M27.2 24 H32.2 M27.2 28 H32.2" strokeWidth="1.4" />
+          <path d="M24 11 L25.2 14.3 L28.5 15.5 L25.2 16.7 L24 20 L22.8 16.7 L19.5 15.5 L22.8 14.3 Z" fill={fill} stroke="none" />
         </g>
       );
   }

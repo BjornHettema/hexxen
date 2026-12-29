@@ -6,7 +6,7 @@ import { useData } from '../store/data.ts';
 import { orderedBadgeIds } from '../store/badges.ts';
 import { useT } from '../i18n/index.ts';
 import { DieSvg, TopBar } from '../components/ui.tsx';
-import { PlusIcon } from '../components/BrassIcons.tsx';
+import { EditIcon, PlusIcon, TrashIcon } from '../components/BrassIcons.tsx';
 import { BadgeStrip } from '../components/BadgeIcons.tsx';
 import { ProfileTrophySheet } from '../components/BadgeTrophyCase.tsx';
 import { ConfirmSheet } from '../components/ConfirmSheet.tsx';
@@ -39,21 +39,31 @@ export function Profiles() {
               >
                 <span className="dot" style={{ background: p.color }} aria-hidden="true" />
                 <span className="profile-trophy-meta">
-                  <span>{p.name}</span>
+                  <span className="profile-trophy-name">{p.name}</span>
                   <span className="profile-badge-summary">
                     <BadgeStrip badges={earned} size={18} />
-                    <span className="muted small" style={{ fontVariantNumeric: 'tabular-nums' }}>
+                    <span className="profile-badge-count">
                       {earned.length}/{BADGE_IDS.length}
                     </span>
                   </span>
                 </span>
               </button>
-              <DieSvg value={5} style={p.diceStyle} pips={p.pipStyle} size={32} />
-              <button type="button" className="btn ghost small" onClick={() => setDialog({ open: true, profile: p })}>
-                {t('common.edit')}
+              <DieSvg value={5} style={p.diceStyle} pips={p.pipStyle} size={28} />
+              <button
+                type="button"
+                className="icon-btn"
+                aria-label={t('common.edit')}
+                onClick={() => setDialog({ open: true, profile: p })}
+              >
+                <EditIcon size={18} />
               </button>
-              <button type="button" className="btn ghost small danger" onClick={() => setDeleteTarget(p)}>
-                {t('common.delete')}
+              <button
+                type="button"
+                className="icon-btn danger"
+                aria-label={t('common.delete')}
+                onClick={() => setDeleteTarget(p)}
+              >
+                <TrashIcon size={18} />
               </button>
             </li>
           );

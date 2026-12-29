@@ -551,6 +551,85 @@ async function testWhatsNewSheet(browser, baseUrl) {
   }
 }
 
+async function assertDutchButtonsFit(page, label) {
+  const result = await page.evaluate(() => {
+    const overflow = document.documentElement.scrollWidth - document.documentElement.clientWidth;
+    const buttons = Array.from(document.querySelectorAll('main.screen button, .game button'));
+    const clipped = [];
+    for (const btn of buttons) {
+      const style = window.getComputedStyle(btn);
+      if (style.display === 'none' || style.visibility === 'hidden') continue;
+      const rect = btn.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) continue;
+      const clipX = btn.scrollWidth - btn.clientWidth;
+      if (clipX > 1) {
+        clipped.push({
+          text: (btn.textContent || btn.getAttribute('aria-label') || '').trim().slice(0, 40),
+          clipX: Math.round(clipX * 10) / 10,
+          width: Math.round(rect.width * 10) / 10,
+        });
+      }
+    }
+    return { overflow, clipped };
+  });
+  assert(result.overflow <= 0, `${label}: horizontal overflow at 361x720 (${result.overflow}px)`);
+  assert(result.clipped.length === 0, `${label}: clipped Dutch buttons at 361x720: ${JSON.stringify(result.clipped)}`);
+}
+
+async function testDutchButtonFit361(browser, baseUrl) {
+  const ctx = await createMobileContext(browser);
+  const page = await newMobilePage(ctx);
+  try {
+    await page.setViewportSize({ width: 361, height: 720 });
+    await page.goto(baseUrl);
+    await setQualityOff(page);
+    await assertDutchButtonsFit(page, 'NL 361x720 Home');
+
+    await page.getByRole('button', { name: 'Instellingen' }).click();
+    await page.locator('h1', { hasText: 'Instellingen' }).waitFor({ state: 'visible', timeout: 5000 });
+    await assertDutchButtonsFit(page, 'NL 361x720 Settings');
+    await page.getByRole('button', { name: 'Terug' }).click();
+
+    await page.getByRole('button', { name: 'Spelregels' }).click();
+    await page.locator('h1', { hasText: 'Spelregels' }).waitFor({ state: 'visible', timeout: 5000 });
+    await assertDutchButtonsFit(page, 'NL 361x720 Rules');
+    await page.getByRole('button', { name: 'Terug' }).click();
+
+    await page.getByRole('button', { name: 'Speelgeschiedenis' }).click();
+    await page.locator('h1', { hasText: 'Speelgeschiedenis' }).waitFor({ state: 'visible', timeout: 5000 });
+    await assertDutchButtonsFit(page, 'NL 361x720 History');
+    await page.getByRole('button', { name: 'Terug' }).click();
+
+    await page.getByRole('button', { name: 'Opgeslagen spelers' }).click();
+    await page.locator('h1', { hasText: 'Opgeslagen spelers' }).waitFor({ state: 'visible', timeout: 5000 });
+    await createProfile(page, 'Anna');
+    await page.locator('.sheet-drawer').waitFor({ state: 'detached', timeout: 5000 });
+    await createProfile(page, 'Maximiliaan');
+    await page.locator('.sheet-drawer').waitFor({ state: 'detached', timeout: 5000 });
+    await assertDutchButtonsFit(page, 'NL 361x720 Profiles');
+    await page.getByRole('button', { name: 'Terug' }).click();
+
+    await page.getByRole('button', { name: 'Spelen' }).click();
+    await page.locator('.play-qr-bar .room-code').waitFor({ state: 'visible', timeout: 10000 });
+    await assertDutchButtonsFit(page, 'NL 361x720 PlayChoice');
+
+    await page.locator('[role="checkbox"]', { hasText: 'Anna' }).click();
+    await page.locator('[role="checkbox"]', { hasText: 'Maximiliaan' }).click();
+    await page.getByRole('button', { name: 'Start het spel' }).click();
+    await page.locator('.pass-screen button.primary').waitFor({ state: 'visible', timeout: 5000 });
+    await page.locator('.pass-screen button.primary').click();
+    await page.locator('.hud-bottom button', { hasText: /^\s*Gooi\s*$/ }).waitFor({ state: 'visible', timeout: 5000 });
+    await assertDutchButtonsFit(page, 'NL 361x720 GameScreen hand');
+    await page.locator('.hud-bottom button', { hasText: /^\s*Gooi\s*$/ }).click();
+    await page.locator('button.pass-btn').waitFor({ state: 'visible', timeout: 5000 });
+    await assertDutchButtonsFit(page, 'NL 361x720 GameScreen settled');
+
+    assertNoPageErrors(page);
+  } finally {
+    await ctx.close();
+  }
+}
+
 async function runUiPolish(baseUrl) {
   const browser = await launchBrowser();
   try {
@@ -566,6 +645,7 @@ async function runUiPolish(baseUrl) {
     await testOnlineLobbyAndGameConfirmSheets(browser, baseUrl);
     await testOfflinePoke(browser, baseUrl);
     await testWhatsNewSheet(browser, baseUrl);
+    await testDutchButtonFit361(browser, baseUrl);
     console.log('[ui-polish] PASS');
   } finally {
     await browser.close();

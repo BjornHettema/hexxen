@@ -69,7 +69,7 @@ export function PausedGamesListSheet({
                       {g.location}
                     </span>
                   )}
-                  <div className="row" style={{ gap: 8 }}>
+                  <div className="paused-actions">
                     <button type="button" className="btn primary small grow" onClick={() => onResume(g.id)}>
                       {t('paused.resume')}
                     </button>

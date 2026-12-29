@@ -50,6 +50,7 @@ const BADGE_PALETTE: Record<BadgeId, { center: string; edge: string; accent: str
   'iron-witch': { center: '#353e4a', edge: '#181c22', accent: '#c9d6e5' },
   'high-roller': { center: '#1a4a44', edge: '#0c2421', accent: '#ffd978' },
   'need-glasses': { center: '#5a3a18', edge: '#261708', accent: '#f3d99b' },
+  apprentice: { center: '#24485c', edge: '#10222d', accent: '#f3d078' },
 };
 
 function clampText(text: string, maxChars: number): string {

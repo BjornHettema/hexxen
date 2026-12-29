@@ -129,24 +129,12 @@ async function runEnglishSmoke(baseUrl) {
     assert(body.includes('Red Lion'), `Expected English location detail to contain Red Lion, got ${body}`);
     assert(!body.includes('Speelgeschiedenis'), 'Unexpected Dutch text leaked into English History screen');
 
-    await page.evaluate(() => {
-      window.__hexxenCopied = '';
-      Object.defineProperty(navigator, 'share', { value: undefined, configurable: true });
-      Object.defineProperty(navigator, 'clipboard', {
-        value: {
-          writeText: async (text) => {
-            window.__hexxenCopied = text;
-          },
-        },
-        configurable: true,
-      });
-    });
-    await page.getByRole('button', { name: 'Share results' }).click();
-    await page.getByRole('button', { name: 'Copied!' }).waitFor({ state: 'visible', timeout: 5000 });
-    const exported = await page.evaluate(() => window.__hexxenCopied);
-    assert(exported.includes('Player     Sip Low Wit  21 Chk'), `Expected English ASCII export header, got:\n${exported}`);
-    assert(exported.includes('Chk=Chicken out'), `Expected English export legend, got:\n${exported}`);
-    assert(exported.includes('1 round'), `Expected English singular round label, got:\n${exported}`);
+    assert((await page.getByRole('button', { name: 'Share results' }).count()) === 0, 'Expected Share results text button removed');
+    const downloadPromise = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Share scorecard' }).click();
+    const download = await downloadPromise;
+    assert(/^hexxen-recap-\d{4}-\d{2}-\d{2}\.png$/.test(download.suggestedFilename()), `Unexpected recap filename: ${download.suggestedFilename()}`);
+    await page.getByRole('button', { name: 'Scorecard saved!' }).waitFor({ state: 'visible', timeout: 5000 });
 
     assertNoPageErrors(page);
     console.log('[english-smoke] PASS');

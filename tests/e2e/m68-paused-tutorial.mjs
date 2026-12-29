@@ -81,11 +81,25 @@ async function runM68PausedAndTutorial(baseUrl) {
     await page.getByRole('button', { name: 'Spelregels' }).click();
     await page.getByRole('button', { name: 'Interactieve uitleg starten' }).waitFor({ state: 'visible', timeout: 5000 });
     await page.getByRole('button', { name: 'Interactieve uitleg starten' }).click();
-    await page.locator('.tutorial-coach').waitFor({ state: 'visible', timeout: 5000 });
+    await page.locator('.tutorial-setup-screen').waitFor({ state: 'visible', timeout: 5000 });
+    assert((await page.locator('main.screen').textContent())?.includes('Stap 1 / 10'), 'Expected tutorial step 1 / 10');
+    const annaRadio = page.getByRole('radio', { name: /Anna/ });
+    await annaRadio.waitFor({ state: 'visible', timeout: 5000 });
+    await annaRadio.click();
+    assert((await annaRadio.getAttribute('aria-checked')) === 'true', 'Expected Anna selected in tutorial');
+    await page.getByRole('button', { name: 'Volgende' }).click();
 
-    for (let i = 1; i <= 7; i++) {
-      assert((await page.locator('.tutorial-coach').textContent())?.includes(`Stap ${i} / 8`), `Expected step ${i}`);
-      if (i === 1) {
+    await page.locator('.play-qr-bar .room-code').waitFor({ state: 'visible', timeout: 5000 });
+    assert((await page.locator('main.screen').textContent())?.includes('Stap 2 / 10'), 'Expected tutorial step 2 / 10');
+    assert((await page.locator('.play-qr-bar .room-code').textContent())?.trim() === 'DEMO', 'Expected DEMO code in tutorial lobby preview');
+    assert((await page.locator('.play-qr-bar svg').count()) > 0, 'Expected QR svg in tutorial lobby preview');
+    await page.locator('.table-editor').waitFor({ state: 'visible', timeout: 5000 });
+    await page.getByRole('button', { name: 'Volgende' }).click();
+
+    await page.locator('.tutorial-coach').waitFor({ state: 'visible', timeout: 5000 });
+    for (let i = 3; i <= 9; i++) {
+      assert((await page.locator('.tutorial-coach').textContent())?.includes(`Stap ${i} / 10`), `Expected step ${i} / 10`);
+      if (i === 3) {
         await page.locator('.tutorial-coach button.die-chip').nth(1).waitFor({ state: 'visible', timeout: 5000 });
         await page.locator('.tutorial-coach button.die-chip').nth(1).click();
         assert(await page.locator('.tutorial-coach button.pass-btn').isDisabled(), 'Expected Keep disabled when 1 die selected in tutorial');
@@ -96,14 +110,32 @@ async function runM68PausedAndTutorial(baseUrl) {
       await nextBtn.waitFor({ state: 'visible', timeout: 5000 });
       await nextBtn.click();
     }
-    assert((await page.locator('.tutorial-coach').textContent())?.includes('Stap 8 / 8'), 'Expected step 8');
+    assert((await page.locator('.tutorial-coach').textContent())?.includes('Stap 10 / 10'), 'Expected step 10 / 10');
     await page.locator('.tutorial-coach').getByRole('button', { name: 'Klaar' }).click();
+    const completeCard = page.locator('.tutorial-complete-card');
+    await completeCard.waitFor({ state: 'visible', timeout: 5000 });
+    const completeText = (await completeCard.textContent()) ?? '';
+    assert(completeText.includes('Medaille behaald!'), `Expected badge unlocked heading, got "${completeText}"`);
+    assert(completeText.includes('Leerling'), `Expected Leerling badge title, got "${completeText}"`);
+    assert(completeText.includes('Anna'), `Expected Anna awarded message, got "${completeText}"`);
+    await completeCard.getByRole('button', { name: 'Naar spelregels' }).click();
     await page.locator('h1', { hasText: 'Spelregels' }).waitFor({ state: 'visible', timeout: 5000 });
     await page.getByRole('button', { name: 'Terug' }).click();
 
     await page.getByRole('button', { name: 'Speelgeschiedenis' }).click();
     await page.locator('h1', { hasText: 'Speelgeschiedenis' }).waitFor({ state: 'visible', timeout: 5000 });
     assert((await page.locator('main.screen').textContent())?.includes('Nog geen'), 'Expected tutorial not saved to History');
+    await page.getByRole('button', { name: 'Terug' }).click();
+
+    await page.getByRole('button', { name: 'Opgeslagen spelers' }).click();
+    const annaBadgeBtn = page.getByRole('button', { name: 'Bekijk medailles van Anna' });
+    await annaBadgeBtn.waitFor({ state: 'visible', timeout: 5000 });
+    assert(((await annaBadgeBtn.textContent()) ?? '').includes('1/8'), 'Expected Anna to show 1/8 after completing tutorial');
+    await annaBadgeBtn.click();
+    const sheet = page.locator('dialog[open]');
+    await sheet.waitFor({ state: 'visible', timeout: 5000 });
+    assert(((await sheet.textContent()) ?? '').includes('Leerling'), 'Expected Leerling unlocked in Anna trophy sheet');
+    assert(((await sheet.locator('.trophy-card.unlocked').textContent()) ?? '').includes('Leerling'), 'Expected Leerling card unlocked');
 
     assertNoPageErrors(page);
     await context.close();

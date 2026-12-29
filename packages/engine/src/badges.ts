@@ -7,7 +7,8 @@ export type BadgeId =
   | 'centurion-100'
   | 'iron-witch'
   | 'high-roller'
-  | 'need-glasses';
+  | 'need-glasses'
+  | 'apprentice';
 
 export const BADGE_IDS: readonly BadgeId[] = [
   'unlucky-11',
@@ -17,6 +18,7 @@ export const BADGE_IDS: readonly BadgeId[] = [
   'iron-witch',
   'high-roller',
   'need-glasses',
+  'apprentice',
 ];
 
 const BADGE_SET = new Set<string>(BADGE_IDS);

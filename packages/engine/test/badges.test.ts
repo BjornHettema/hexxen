@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { badgesByPlayer, earnedBadgeEvents, type GameEvent } from '../src/index.ts';
+import { BADGE_IDS, badgesByPlayer, earnedBadgeEvents, isBadgeId, type GameEvent } from '../src/index.ts';
 
 describe('badges', () => {
   it('B1: ending a turn on 11 unlocks unlucky-11, excluding coward stops', () => {
@@ -157,5 +157,17 @@ describe('badges', () => {
     ];
     expect(earnedBadgeEvents(events)).toEqual([{ playerId: 'b', badgeId: 'need-glasses', eventIndex: 7 }]);
     expect(badgesByPlayer(events)).toEqual({ b: ['need-glasses'] });
+  });
+
+  it('B8: apprentice is a canonical badge ID that is not awarded by game events', () => {
+    const events: GameEvent[] = [
+      { type: 'roundStarted', round: 1, order: ['a', 'b'] },
+      { type: 'turnStarted', round: 1, playerId: 'a' },
+      { type: 'turnEnded', round: 1, playerId: 'a', score: 21, coward: false, reason: 'stopped' },
+    ];
+    expect(isBadgeId('apprentice')).toBe(true);
+    expect(BADGE_IDS).toContain('apprentice');
+    expect(earnedBadgeEvents(events).some((e) => e.badgeId === 'apprentice')).toBe(false);
+    expect(badgesByPlayer(events)).toEqual({});
   });
 });

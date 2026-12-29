@@ -117,7 +117,14 @@ await withServer(async (baseUrl) => {
     const annaTrigger = page.getByRole('button', { name: 'Bekijk medailles van Anna' });
     await annaTrigger.waitFor({ state: 'visible' });
     const rowText = await annaTrigger.textContent();
-    assert(rowText?.includes('1/7'), `Expected Anna to show 1/7 badges retroactively, got "${rowText}"`);
+    assert(rowText?.includes('1/8'), `Expected Anna to show 1/8 badges retroactively, got "${rowText}"`);
+
+    const pillCheck = await page.evaluate(() => {
+      const el = document.querySelector('.profile-badge-count');
+      if (!el) return { found: false, clip: 0 };
+      return { found: true, clip: el.scrollWidth - el.clientWidth };
+    });
+    assert(pillCheck.found && pillCheck.clip <= 1, `Expected .profile-badge-count to fit without clipping, got ${JSON.stringify(pillCheck)}`);
 
     const overflowBefore = await page.evaluate(
       () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
@@ -128,7 +135,9 @@ await withServer(async (baseUrl) => {
     const sheet = page.locator('dialog[open]');
     await sheet.waitFor({ state: 'visible' });
     const sheetText = await sheet.textContent();
-    assert(sheetText?.includes('1 van 7 ontgrendeld'), `Expected 1 van 7 ontgrendeld, got "${sheetText}"`);
+    assert(sheetText?.includes('1 van 8 ontgrendeld'), `Expected 1 van 8 ontgrendeld, got "${sheetText}"`);
+    const medaillesCount = (sheetText?.match(/Medailles/g) ?? []).length;
+    assert(medaillesCount === 1, `Expected Medailles heading once in ProfileTrophySheet, got ${medaillesCount}`);
     assert(sheetText?.includes('Pechvogel'), 'Expected Pechvogel medallion in trophy case');
     assert(sheetText?.includes('Geluksvogel'), 'Expected Geluksvogel silhouette in trophy case');
     assert(sheetText?.includes('Heksenketel'), 'Expected Heksenketel silhouette in trophy case');
@@ -136,6 +145,7 @@ await withServer(async (baseUrl) => {
     assert(sheetText?.includes('IJzeren Heks'), 'Expected IJzeren Heks silhouette in trophy case');
     assert(sheetText?.includes('High Roller'), 'Expected High Roller silhouette in trophy case');
     assert(sheetText?.includes('Glazen nodig?'), 'Expected Glazen nodig? silhouette in trophy case');
+    assert(sheetText?.includes('Leerling'), 'Expected Leerling silhouette in trophy case');
 
     const overflowSheet = await page.evaluate(
       () => document.documentElement.scrollWidth > document.documentElement.clientWidth,

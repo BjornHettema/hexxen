@@ -1,13 +1,13 @@
 ---
 name: hexxen-rules-events
-description: Implements Hexxen game rules, deterministic badge triggers (B1..B7), event-to-feedback routing, local vs online sound/popup gating, and NL/EN bar-phrasing parity.
+description: Implements Hexxen game rules, deterministic badge triggers (B1..B8), event-to-feedback routing, local vs online sound/popup gating, and NL/EN bar-phrasing parity.
 ---
 
 # Hexxen Rules, Event Feed & Localization
 
 ## Rule-First Engine Workflow
 
-1. **Specs first**: Update `docs/rules-engine.md` (`S1..S5`, `T1..T7`, `D1..D7`, `H1..H3`, `R1..R10`, `B1..B7`) before changing engine behavior. Never modify `docs/rules-source-nl.md` without Bjorn's explicit approval.
+1. **Specs first**: Update `docs/rules-engine.md` (`S1..S5`, `T1..T7`, `D1..D7`, `H1..H3`, `R1..R10`, `B1..B8`) before changing engine behavior. Never modify `docs/rules-source-nl.md` without Bjorn's explicit approval.
 2. **Rule-coded tests second**: Add or update Vitest cases in `packages/engine/test/` (or `packages/room/test/`) with the rule code in the test description string (for example `'D4: rolling 11 makes the thrower the witch'` or `'B1: ending a turn on 11 unlocks unlucky-11'`), never in code comments.
 3. **Pure engine third**: Implement rules in `packages/engine` (`apply`, `replay`, `scoreOf`, `rankValue`, `sipsByPlayer`, `earnedBadgeEvents`, `badgesByPlayer`, `BADGE_IDS`, `SCORES_HIGH_TO_LOW`). Keep `@hexxen/engine` 100% pure and deterministic (no DOM, no network, no `Math.random`).
 

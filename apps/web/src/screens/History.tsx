@@ -10,7 +10,6 @@ import {
   type PlayerAggregate,
   type StatsFilter,
 } from '../store/stats.ts';
-import { formatEveningExport, formatOverallExport } from '../lib/exportText.ts';
 import { shareOrDownloadRecapCard } from '../lib/recapCard.ts';
 import { entryBadges } from '../store/badges.ts';
 import { joinNames, useT, type Key } from '../i18n/index.ts';
@@ -125,53 +124,6 @@ function formatDuration(ms: number | null | undefined, t: ReturnType<typeof useT
   const h = Math.floor(totalMin / 60);
   const m = totalMin % 60;
   return h > 0 ? t('history.durationHm', { h, m }) : t('history.durationMin', { m });
-}
-
-function ShareExportButton({ label, getText }: { label: string; getText: () => string }) {
-  const t = useT();
-  const [copied, setCopied] = useState(false);
-  const copiedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  useEffect(
-    () => () => {
-      if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current);
-    },
-    [],
-  );
-
-  const share = async () => {
-    const text = getText();
-    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
-      try {
-        await navigator.share({ text });
-        return;
-      } catch (err) {
-        if (err instanceof DOMException && err.name === 'AbortError') return;
-      }
-    }
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopied(true);
-      if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current);
-      copiedTimerRef.current = setTimeout(() => {
-        copiedTimerRef.current = null;
-        setCopied(false);
-      }, 2500);
-    } catch {
-      return;
-    }
-  };
-
-  return (
-    <button
-      type="button"
-      className={copied ? 'btn ok block' : 'btn block'}
-      onClick={() => void share()}
-    >
-      {copied ? <CheckIcon size={18} /> : <ShareTableIcon size={18} />}
-      {copied ? t('history.copied') : label}
-    </button>
-  );
 }
 
 function ShareRecapCardButton({ entry }: { entry: HistoryEntry }) {
@@ -290,7 +242,6 @@ function LocationField({ entry }: { entry: HistoryEntry }) {
 
 function Detail({ entry, fresh, onDelete }: { entry: HistoryEntry; fresh: boolean; onDelete: () => void }) {
   const t = useT();
-  const lang = useData((s) => s.settings.lang);
   const fmt = useDateFormat();
   const [confirming, setConfirming] = useState(false);
   const [sort, setSort] = useState<{ key: DetailSortKey; dir: 'asc' | 'desc' }>({ key: 'sips', dir: 'desc' });
@@ -413,7 +364,6 @@ function Detail({ entry, fresh, onDelete }: { entry: HistoryEntry; fresh: boolea
         </section>
       )}
       <ShareRecapCardButton entry={entry} />
-      <ShareExportButton label={t('history.export')} getText={() => formatEveningExport(entry, lang)} />
       <button type="button" className="btn danger block" onClick={() => setConfirming(true)}>
         <TrashIcon size={18} />
         {t('history.delete')}
@@ -649,13 +599,11 @@ function PlayersTab({
 
 function RecordsAndLocationsTab({
   entries,
-  players,
   filter,
   onFilterChange,
   onSelectEntry,
 }: {
   entries: HistoryEntry[];
-  players: PlayerAggregate[];
   filter: StatsFilter;
   onFilterChange: (f: StatsFilter) => void;
   onSelectEntry: (id: string) => void;
@@ -801,13 +749,6 @@ function RecordsAndLocationsTab({
           </div>
         )}
       </section>
-
-      {players.length > 0 && (
-        <ShareExportButton
-          label={t('history.exportAll')}
-          getText={() => formatOverallExport(players, records, lang)}
-        />
-      )}
     </>
   );
 }
@@ -926,7 +867,6 @@ export function History() {
       {tab === 'records' && (
         <RecordsAndLocationsTab
           entries={filteredEntries}
-          players={players}
           filter={filter}
           onFilterChange={setFilter}
           onSelectEntry={(id) => setHistoryId(id)}

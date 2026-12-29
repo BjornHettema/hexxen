@@ -17,7 +17,7 @@ export function badgeFlavorKey(id: BadgeId): Key {
   return `badges.${id}.flavor` as Key;
 }
 
-export function BadgeTrophyCase({ badges }: { badges?: BadgeMap | undefined }) {
+export function BadgeTrophyCase({ badges, dotColor }: { badges?: BadgeMap | undefined; dotColor?: string | undefined }) {
   const t = useT();
   const lang = useData((s) => s.settings.lang);
   const unlockedCount = BADGE_IDS.filter((id) => badges?.[id] !== undefined).length;
@@ -31,7 +31,10 @@ export function BadgeTrophyCase({ badges }: { badges?: BadgeMap | undefined }) {
   return (
     <div className="stack">
       <div className="row" style={{ justifyContent: 'space-between' }}>
-        <span className="kicker">{t('badges.title')}</span>
+        <span className="row" style={{ gap: 8 }}>
+          {dotColor && <span className="dot" style={{ background: dotColor }} aria-hidden="true" />}
+          <span className="kicker">{t('badges.title')}</span>
+        </span>
         <span className="muted small" style={{ fontVariantNumeric: 'tabular-nums' }}>
           {t('badges.count', { n: unlockedCount, total: BADGE_IDS.length })}
         </span>
@@ -90,15 +93,7 @@ export function ProfileTrophySheet({
         </button>
       }
     >
-      {profile && (
-        <div className="stack">
-          <div className="row" style={{ gap: 8 }}>
-            <span className="dot" style={{ background: profile.color }} aria-hidden="true" />
-            <span className="muted small">{t('badges.title')}</span>
-          </div>
-          <BadgeTrophyCase badges={profile.badges} />
-        </div>
-      )}
+      {profile && <BadgeTrophyCase badges={profile.badges} dotColor={profile.color} />}
     </Sheet>
   );
 }

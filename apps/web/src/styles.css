@@ -377,6 +377,7 @@ select {
 
 .btn {
   appearance: none;
+  max-width: 100%;
   border: 1px solid var(--iron);
   border-top-color: var(--brass-hairline);
   background: linear-gradient(180deg, var(--surface-plaque), var(--surface-oak));
@@ -477,6 +478,12 @@ select {
     box-shadow 160ms ease;
 }
 
+.icon-btn.danger {
+  background: rgba(110, 35, 25, 0.38);
+  border-color: rgba(196, 77, 59, 0.55);
+  color: #f4a498;
+}
+
 .icon-btn:not(:disabled):active {
   transform: scale(0.975);
 }
@@ -531,11 +538,16 @@ input[type='range'] {
 
 .segmented button {
   appearance: none;
+  min-width: 0;
+  min-inline-size: var(--target);
+  min-block-size: var(--target);
   border: 1px solid transparent;
   background: transparent;
   border-radius: 9px;
-  padding: 8px 12px;
+  padding: 8px 10px;
+  font-size: clamp(0.82rem, 3.5vw, 0.94rem);
   font-weight: 600;
+  text-align: center;
   color: var(--ink-tan);
   cursor: pointer;
   touch-action: manipulation;
@@ -715,13 +727,13 @@ input[type='range'] {
 .player-row {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
   background: var(--surface-oak);
   border: 0;
   border-top: 1px solid var(--brass-hairline);
   border-bottom: 1px solid var(--iron);
   border-radius: 12px;
-  padding: 10px 14px;
+  padding: 10px 10px;
   min-block-size: 56px;
 }
 
@@ -950,13 +962,17 @@ input[type='range'] {
 
 .action-row {
   display: grid;
-  grid-template-columns: 1fr 1.25fr;
-  gap: 10px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr);
+  gap: 8px;
 }
 
 .action-row .btn {
-  white-space: nowrap;
-  padding-inline: 10px;
+  min-width: 0;
+  white-space: normal;
+  text-align: center;
+  line-height: 1.15;
+  font-size: clamp(0.84rem, 3.8vw, 0.96rem);
+  padding-inline: 8px;
 }
 
 .round-screen {
@@ -1710,6 +1726,12 @@ html:active-view-transition-type(backward)::view-transition-new(root) {
   line-height: 1;
 }
 
+.lobby-code .room-code {
+  font-size: clamp(2rem, 9vw, 2.6rem);
+  letter-spacing: 0.12em;
+  white-space: nowrap;
+}
+
 .lobby-players {
   list-style: none;
   margin: 0;
@@ -1955,8 +1977,13 @@ html:active-view-transition-type(backward)::view-transition-new(root) {
 }
 
 .home-minor .btn {
-  font-size: 0.9rem;
-  padding-inline: 8px;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 8px;
+  font-size: 0.84rem;
+  text-align: center;
+  line-height: 1.18;
+  min-block-size: 62px;
 }
 
 .play-options {
@@ -3106,11 +3133,30 @@ button.menu-item:not(:disabled):active {
   min-inline-size: 0;
 }
 
+.profile-trophy-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .profile-badge-summary {
   display: flex;
   align-items: center;
   gap: 6px;
   flex-wrap: wrap;
+}
+
+.profile-badge-count {
+  font-variant-numeric: tabular-nums;
+  font-size: 0.78rem;
+  line-height: 1.2;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--surface-well);
+  border: 1px solid var(--brass-hairline);
+  color: var(--ink-tan);
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .trophy-grid {
@@ -3228,8 +3274,8 @@ button.menu-item:not(:disabled):active {
 .play-qr-bar {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 10px 12px;
+  gap: 10px;
+  padding: 10px;
 }
 
 .qr-mini-btn {
@@ -3237,10 +3283,10 @@ button.menu-item:not(:disabled):active {
   flex: none;
   display: grid;
   place-items: center;
-  width: 76px;
-  height: 76px;
-  min-width: 76px;
-  min-height: 76px;
+  width: 64px;
+  height: 64px;
+  min-width: 64px;
+  min-height: 64px;
   padding: 4px;
   border-radius: 10px;
   border: 1px solid var(--brass-hairline);
@@ -3259,12 +3305,45 @@ button.menu-item:not(:disabled):active {
   flex-direction: column;
   gap: 2px;
   min-width: 0;
-  flex: 1;
+  flex: 1 1 auto;
 }
 
 .play-qr-meta .room-code {
-  font-size: 1.45rem;
-  letter-spacing: 0.14em;
+  font-size: clamp(1.18rem, 5vw, 1.42rem);
+  letter-spacing: 0.08em;
   line-height: 1.1;
+  white-space: nowrap;
+}
+
+.play-qr-share {
+  flex: none;
+  padding: 8px 10px;
+  gap: 6px;
+  font-size: 0.84rem;
+  white-space: nowrap;
+}
+
+.paused-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.tutorial-complete-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(14, 9, 6, 0.82);
+}
+
+.tutorial-complete-card {
+  width: 100%;
+  max-width: 340px;
+  text-align: center;
+  align-items: center;
+  padding: 22px 18px;
 }
 

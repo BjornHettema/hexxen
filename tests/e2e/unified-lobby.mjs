@@ -41,10 +41,25 @@ async function runUnifiedLobby(baseUrl) {
     await hostPage.goto(baseUrl);
     await setQualityOff(hostPage);
 
+    await hostPage.setViewportSize({ width: 361, height: 720 });
     await hostPage.getByRole('button', { name: 'Spelen' }).click();
     await hostPage.locator('.play-qr-bar .room-code').waitFor({ state: 'visible', timeout: 10000 });
     const draftCode = (await hostPage.locator('.play-qr-bar .room-code').textContent())?.trim() ?? '';
     assert(/^[A-Z]{4}$/.test(draftCode), `Expected Always-Ready 4-letter draft code, got "${draftCode}"`);
+    const qrFit = await hostPage.evaluate(() => {
+      const codeEl = document.querySelector('.play-qr-bar .room-code');
+      const barEl = document.querySelector('.play-qr-bar');
+      if (!codeEl || !barEl) return null;
+      const rect = codeEl.getBoundingClientRect();
+      return {
+        codeHeight: rect.height,
+        codeClip: codeEl.scrollWidth - codeEl.clientWidth,
+        barClip: barEl.scrollWidth - barEl.clientWidth,
+        pageOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      };
+    });
+    assert(qrFit && qrFit.codeHeight < 36 && qrFit.codeClip <= 1 && qrFit.barClip <= 1 && qrFit.pageOverflow <= 0, `Expected 4-letter QR code to fit cleanly at 361x720, got ${JSON.stringify(qrFit)}`);
+    await hostPage.setViewportSize({ width: 390, height: 844 });
     await hostPage.locator('.qr-mini-btn').click();
     const miniInvite = hostPage.locator('dialog.sheet-dialog[open]').filter({ has: hostPage.locator('.room-code') });
     await miniInvite.waitFor({ state: 'visible', timeout: 5000 });

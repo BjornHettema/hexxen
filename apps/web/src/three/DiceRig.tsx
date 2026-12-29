@@ -128,7 +128,7 @@ function overTable(table: TableConfig, x: number, z: number): boolean {
 }
 
 function findGlassMouth(pos: { x: number; y: number; z: number }, glasses: readonly GlassPlacement[]): GlassPlacement | null {
-  if (pos.y < GLASS_HEIGHT - 0.15) return null;
+  if (pos.y < GLASS_HEIGHT - 0.22) return null;
   const maxR = GLASS_TOP_RADIUS + 0.05;
   for (const g of glasses) {
     if (Math.hypot(pos.x - g.x, pos.z - g.z) <= maxR) return g;
