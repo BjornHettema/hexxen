@@ -1,6 +1,6 @@
 # Hexxen roadmap
 
-The single task list for this project. Any assistant picking up work should read this file, then `CLAUDE.md` (conventions, checks, deploy), `docs/v1-plan.md` (V1 master plan & 22-item KV feedback triage), and `handoff.md` (detailed log of what changed and why).
+The single task list for this project. Any assistant picking up work should read this file, then `CLAUDE.md` (conventions, checks, deploy), `docs/v1-plan.md` (V1 master plan), `docs/v2-research.md` (6-track V1.0 → V2 research dossier), and `handoff.md` (detailed log of what changed and why).
 
 Last updated: 29 Dec 2026.
 
@@ -62,7 +62,7 @@ Last updated: 29 Dec 2026.
 - [x] **29 Dec 7-item KV feedback wave:** scaled 3D glasses & coasters (~1.6×), fixed `361×720` Dutch button overflow, deduplicated `Badges` heading & compacted `X/8` row layout, kept 4-letter lobby code on one line, removed text share buttons everywhere (image scorecard only), and added `B8` `apprentice` (*Apprentice / Leerling*) badge + 10-step player & QR lobby tutorial.
 
 Low priority, separate track (Bjorn asked to keep it apart):
-- [ ] **Vibration works on no phone** in the 3-phone test (test #12, #51), Android with system haptics on included. Investigate on its own later.
+- [ ] **Vibration works on no phone** — root cause identified in `docs/v2-research.md` (29 Dec 2026): Chromium Bug `#436751434` (Android 13+ drops `<= 1000ms` `USAGE_UNKNOWN` pulses when touch feedback is off; fixed upstream 17 Dec 2026 via `USAGE_MEDIA`) + async gameplay calls in `GameScreen.tsx` (blocking iOS `<input switch>` and fresh-load Android activation). Fix path queued in **V1.0** (global `pointerdown` unlock + single-pulse iOS guard) and **M7** (`@capacitor/haptics`).
 
 Not tested yet: iPhone haptics (#46), iPhone home-screen app (#49).
 
@@ -153,9 +153,9 @@ Planned from Bjorn's 21 Dec live feedback inbox (single-phone check + 45-round o
 - [x] **Poke button for offline turn** (#10, 23 Dec 2026): add `{ t: 'poke' }` / `{ t: 'poked' }` with a 15s per-turn cooldown and Web Push nudge in `.watch-card` for all watching players when the active player is offline.
 - [x] **Heads-up background Web Push** (#11, 23 Dec 2026): close existing same-tag notifications and call `showNotification` with `renotify: true`, `silent: false`, and `vibrate` pattern; shorten push TTL to 300s.
 
-## Milestone M7 (optional): Play Store app
+## Milestone M7 (optional): Play Store app (Capacitor 8)
 
-- [ ] Wrap the PWA as an Android app (Trusted Web Activity) with the `pwa2play` skill. Needs a Play developer account from Bjorn.
+- [ ] Wrap `apps/web/dist` with **Capacitor 8** (`@capacitor/core@^8`, `@capacitor/android@^8`, **Android 16 / API 36** mandatory on Google Play since 31 Aug 2026) and a thin `native.ts` facade (`@capacitor/haptics`, `@capacitor/share`, `@capacitor/push-notifications`, `@capacitor/app`). Serve `/.well-known/assetlinks.json` on the custom domain, complete the **12-tester / 14-day** Closed Test, and submit an honest IARC 16+/18+ rating. Keep iOS on Safari PWA. (Full playbook in `docs/v2-research.md` Track 5.)
 
 ## Backlog (not planned yet)
 
@@ -184,14 +184,37 @@ Planned from Bjorn's 21 Dec live feedback inbox (single-phone check + 45-round o
 - **Wave 3B** — Done (23 Dec 2026, see Done). `P4-12` (split `styles.css`) skipped. `P1-05` (rate limits, 4 KB body cap, 8-char `HEX-XXXX-XXXX` recovery codes) shipped 29 Dec 2026.
 - **Wave 4** — Done (23 Dec 2026, see Done). Full `@playwright/test` rewrite & renames (`P5-04`/`P5-07`) skipped.
 
-## Forward Advisory stages (accountless PWA-first, decided 23 Dec 2026)
+## V1.0 → V2 Milestones (from 29 Dec 2026 Research Pass — `docs/v2-research.md`)
 
-Full sequenced V1 architecture & 22-item KV feedback triage in `docs/v1-plan.md`.
+All items below stay unchecked until Bjorn picks which wave to build. Earlier V1 stages (`Stage 1` polish & `Stage 2` Round 50/100 milestones, plus `P1-05`) are shipped (see Done); `M4` Real-Dice Tracker is permanently dropped.
 
-- **Stage 1 (Bar-table polish & endurance)** — Done (27 Dec 2026, see Done).
-- **Stage 2 (Core expansion):** Round 50 & Round 100 table progression and 100-sip milestone badge + toast shipped 28 Dec 2026 (`M4` Real-Dice Tracker permanently dropped 29 Dec 2026). Parked ideas: End-of-Night Superlative Awards, Saved `"Table Crew"` presets, Settings `.json` Backup/Restore.
-- **Stage 3 (Pre-public readiness, 100% accountless):** `P1-05` (8-char `HEX-XXXX-XXXX` recovery codes with legacy backup alias, 4 KB body cap, per-IP rate limiting) shipped 29 Dec 2026. Remaining when wanted: permanent custom domain, Privacy Policy, indexable `/rules`, shareable read-only recap links, optional Cloudflare Workers Paid (\$5/mo).
-- **Stage 4 (Play Store Capacitor `M7`):** `/.well-known/assetlinks.json` on custom domain, 12-tester / 14-day closed test, honest IARC rating; iOS stays on Safari PWA.
+### V1.0 — Reliability & Sensory Fixes *(do not build until Bjorn approves)*
+- [ ] **Bar Wi-Fi flap & mid-throw outbox:** add client `actionId` / `expectedVersion` deduplication in `packages/room`, replay unsent `pending` actions after `welcome` in `online.ts`, and add full jitter to reconnect backoff.
+- [ ] **Global `'watch'`-mode AudioContext unlock & haptic guard:** add passive top-level `pointerdown` unlock + `visibilitychange` `ctx.resume()` in `App.tsx`/`sound.ts` (fixes silent `'watch'` mode); restrict iOS `<input switch>` haptic fallback to single synchronous gesture pulses.
+- [ ] **Zero-PII production observability:** enable `"observability": { "enabled": true }` in `wrangler.jsonc` (`0.5 GB/day` free, 7-day retention) with structured JSON logs in `apps/worker/src/index.ts` (zero names, IPs, or secrets).
+
+### V1.1 — Bar-Night Replayability & Tactile Juice *(do not build until Bjorn approves)*
+- [ ] **End-of-Night Tavern Superlative Awards** (pure over `HistoryEntry.actions`, shown in `History` Detail & stamped onto the `1080×1350` PNG recap card).
+- [ ] **Saved "Table Crew" presets** (`{ id, name, profileIds, tableId, defaultLocation }`) for 1-tap group launch.
+- [ ] **10-second bar-guest Quick-Join** fast path inside `InviteJoinSheet` (name only + auto color/default coaster).
+- [ ] **Badge Series 2 (`B9..B14`):** `marathon-50`, `clean-sheet`, `witch-hunter`, `phoenix`, `chicken-coop`, `full-house`.
+- [ ] **Tavern juice:** tap-on-beer-glass `"Proost!"` clink & wobble, rising-pitch `32` streak chimes, dice-cup rattle cue, optional candle flicker (`high`, reduced-motion safe).
+
+### V1.2 — 3D Performance, DO SQLite & Codebase Modularity *(do not build until Bjorn approves)*
+- [ ] **External streaming Rapier `.wasm` (Option A shim):** alias `@dimforge/rapier3d-compat` to a thin `@dimforge/rapier3d` + `vite-plugin-wasm` shim (no-op `init()`) for streaming compile and ~30% faster cold-load 3D.
+- [ ] **Draw-call & lighting trim (`~135 → ~65–75`):** instance 16 rect brackets (`TableMesh.tsx`), tavern beams/sconces/stools/barrels (`TavernRoom.tsx`), and glass sub-meshes (`BeerGlasses.tsx`); cap active `pointLight`s to 3.
+- [ ] **DO append-only SQLite `actions` table:** eliminate full `'room'` JSON rewrite on every turn during 50–100+ round nights.
+- [ ] **Automated 3D visual QA:** opt-in `npm run inspect:canvas` using `threejs-qa-release` (`inspect-threejs-canvas.mjs`) at `361×720`.
+- [ ] **Hotspot refactoring (zero behavior change):** split `styles.css` (3,349), `GameScreen.tsx` (1,239), `online.ts` (1,125), `i18n/index.ts` (1,098), `core.ts` (1,042), `DiceRig.tsx` (904), `History.tsx` (877), `worker/index.ts` (765), `PlayChoice.tsx` (745).
+
+### V1.3 — Public Launch, Custom Domain, Origin Migration & SEO *(do not build until Bjorn approves)*
+- [ ] **`.hexxen.json` backup / restore** (9 user-data `idb-keyval` keys) + dismissible `*.workers.dev` origin migration banner.
+- [ ] **Permanent custom domain** + optional **Cloudflare Workers Paid (\$5/mo)** with Spend Management alerts when KV writes approach 1,000/day.
+- [ ] **Dynamic WhatsApp OG previews** via `HTMLRewriter` on `/join/:code` & `/recap/:id` (`run_worker_first` + Workbox `navigateFallbackDenylist`).
+- [ ] **NL/EN `/privacy` & indexable `/rules`** routes + **iOS Safari Add-to-Home-Screen** 2-step guide sheet.
+
+### M7 — Capacitor 8 Android Play Store *(see Milestone M7 above)*
+- [ ] Capacitor 8 (API 36), `native.ts` facade, `assetlinks.json`, 12-tester / 14-day Closed Test, honest IARC rating; iOS stays on Safari PWA.
 
 ## Known decisions (do not undo without asking)
 

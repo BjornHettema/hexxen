@@ -292,7 +292,13 @@ _Last updated: 29 Dec 2026_
 - **`B8` `apprentice` badge & 10-step interactive tutorial:** updated `docs/rules-engine.md`, `packages/engine/src/badges.ts` + `test/badges.test.ts`, `BadgeIcons.tsx` (open rulebook & sparkle motif), `recapCard.ts`, `i18n/index.ts` (`Apprentice / Leerling`, `whatsNew.item.badges` updated to 8), and `TutorialScreen.tsx` (Step 1 select/create player, Step 2 offline `DEMO` QR lobby & `TableEditor` preview, Steps 3–10 auto-thrown dice scenarios using chosen profile + `tutorialTable`, awarding `apprentice` via `recordLiveBadges` + `badgeChime()` + completion card). Updated `.agents/skills/hexxen-badges-identity`, `.agents/skills/hexxen-rules-events`, and `tests/e2e/README.md`.
 - **Verification:** `npm run lint` PASS, `npm run typecheck` (4/4 clean), `npm test` (132 engine + 48 room + 102 web + 16 worker = **298 Vitest tests**), `npm run build` (`39` precache entries, `4,301.83 KiB`), `npx wrangler deploy --dry-run` (`98.95 KiB` / `23.45 KiB` gzip), and **13/13 Playwright E2E suites PASS** (12/13 in full run + `ui-polish.mjs` green after restoring `min-inline-size: var(--target)` on `.segmented button`, incl. `361×720` Dutch button-fit audit across all core screens).
 
+## 29 Dec 2026: V2 / Pre-1.0 6-Track Research Pass (`docs/v2-research.md`)
+
+- Completed full read-only codebase audit (32,264 LOC) + Dec 2026 platform research across 6 tracks and saved **`docs/v2-research.md`**.
+- **Top 3 discoveries:** (1) Android vibration root cause = Chromium `#436751434` (fixed upstream 17 Dec 2026 in `d66ea4a`) + async gameplay `haptic()` calls in `GameScreen.tsx` + online `'watch'`-mode players never calling `unlockAudio()`; (2) `online.ts` `rawSend()` drops actions during brief Wi-Fi flaps and `reconcileSnapshot()` never replays unsent `pending` actions; (3) Google Play requires Android 16 (API 36) since 31 Aug 2026, so `M7` must use **Capacitor 8** (not 7 or TWA).
+- Sequenced unchecked **V1.0 → V2** waves into `docs/roadmap.md` (`V1.0` Reliability & Sensory Fixes, `V1.1` Replayability & Juice, `V1.2` 3D Perf & Modularity, `V1.3` Public Launch/Domain/SEO, `M7` Capacitor 8).
+
 ## Next step
 
-- Optional future tracks when Bjorn picks them: tavern easter eggs in `docs/roadmap.md` Backlog, permanent custom domain / Privacy Policy / indexable `/rules` / read-only recap links, or Play Store Capacitor packaging (`M7`).
-- Separate low-priority track: investigate Android vibration across devices with system haptics enabled.
+- Review the 4-question Decision Card at the bottom of `docs/v2-research.md` and pick which wave to build first (**V1.0** recommended: Wi-Fi outbox + `'watch'` audio fix + Worker Observability).
+- Optional future tracks: Badge Series 2 (`B9..B14`), custom domain, and `M7` Capacitor 8 Play Store packaging.
