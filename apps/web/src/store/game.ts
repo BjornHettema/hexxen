@@ -21,7 +21,8 @@ interface GameStore {
   lastEvents: GameEvent[];
   seq: number;
   load: () => Promise<void>;
-  start: (players: Profile[], table: TableConfig, location?: string) => void;
+  start: (players: Profile[], table: TableConfig, location?: string, starterId?: string) => void;
+  savePausedRecord: (record: GameRecord) => void;
   dispatch: (action: Action) => GameEvent[] | null;
   undo: () => void;
   pauseCurrent: () => void;
@@ -109,13 +110,14 @@ export const useGame = create<GameStore>((set, get) => ({
     set({ pausedGames: capped, loaded: true });
   },
 
-  start(players, table, location) {
+  start(players, table, location, starterId) {
     const ids = players.map((p) => p.id);
     const order = seatOrder(table, ids);
+    const pickedStarter = starterId && order.includes(starterId) ? starterId : order[randomInt(order.length)]!;
     const actions: Action[] = [
       ...players.map((p): Action => ({ type: 'addPlayer', id: p.id, name: p.name })),
       { type: 'setSeatOrder', seatOrder: order },
-      { type: 'startRound', starterId: order[randomInt(order.length)]! },
+      { type: 'startRound', starterId: pickedStarter },
     ];
     const cleanLocation = location?.replace(/\s+/g, ' ').trim().slice(0, 48);
     const now = Date.now();
@@ -132,6 +134,12 @@ export const useGame = create<GameStore>((set, get) => ({
     const pausedGames = upsertPaused(get().pausedGames, record);
     set({ record, pausedGames, state, events, lastEvents: events, seq: get().seq + 1 });
     flushPersistPaused(pausedGames);
+  },
+
+  savePausedRecord(record) {
+    const nextList = upsertPaused(get().pausedGames, { ...record, updatedAt: Date.now() });
+    set({ pausedGames: nextList });
+    flushPersistPaused(nextList);
   },
 
   dispatch(action) {

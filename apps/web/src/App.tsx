@@ -61,7 +61,8 @@ export function App() {
   const wakeLock = useData((s) => s.settings.wakeLock);
   const hideWhatsNew = useData((s) => !!s.settings.hideWhatsNew);
   const seenWhatsNewVersion = useData((s) => s.settings.seenWhatsNewVersion);
-  const roomCode = useOnline((s) => (s.code && s.status !== 'closed' ? s.code : null));
+  const roomCode = useOnline((s) => (s.code && !s.isDraft && s.status !== 'closed' ? s.code : null));
+  const isDraft = useOnline((s) => s.isDraft);
   const roomPhase = useOnline((s) => (s.joined ? (s.snapshot?.phase ?? null) : null));
   const onlineIdle = useOnline((s) => s.status === 'idle' && !s.code && !s.snapshot && !s.error);
   const [onlineReady, setOnlineReady] = useState(false);
@@ -122,8 +123,10 @@ export function App() {
 
   useEffect(() => {
     const { go } = useApp.getState();
-    if (screen === 'lobby' && (roomPhase === 'playing' || roomPhase === 'ended')) go('onlineGame');
-  }, [screen, roomPhase]);
+    if ((screen === 'lobby' || (screen === 'play' && !isDraft)) && (roomPhase === 'playing' || roomPhase === 'ended')) {
+      go('onlineGame');
+    }
+  }, [screen, isDraft, roomPhase]);
 
   useEffect(() => {
     const pending = getPendingScreen();

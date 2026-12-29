@@ -862,3 +862,91 @@ describe('promote and seat claiming', () => {
     ).toBe(true);
   });
 });
+
+describe('draft lobby syncHostRoster and explicit starterId', () => {
+  it('welcomes host with zero local profiles, syncs roster while preserving remote joiners and claimed seats, and honors token auth', () => {
+    const core = new RoomCore(RoomCore.create('HXDR', 0, HOST), {
+      now: () => 5,
+      random: () => 0,
+      newId: () => 'g1',
+      newToken: () => 'host-tok',
+    });
+
+    const emptyWelcome = core.handle(null, {
+      t: 'syncHostRoster',
+      clientId: HOST,
+      host: null,
+      guests: [],
+    });
+    expect(emptyWelcome.welcome).toBe(true);
+    expect(emptyWelcome.token).toBe('host-tok');
+    expect(emptyWelcome.changed).toBe(true);
+    expect(core.data.players).toEqual([]);
+
+    const noop = core.handle(HOST, {
+      t: 'syncHostRoster',
+      clientId: HOST,
+      token: 'host-tok',
+      host: null,
+      guests: [],
+    });
+    expect(noop.welcome).toBe(true);
+    expect(noop.changed).toBe(false);
+
+    const badToken = core.handle(null, {
+      t: 'syncHostRoster',
+      clientId: HOST,
+      token: 'wrong-tok',
+      host: null,
+      guests: [],
+    });
+    expect(badToken.error?.code).toBe('AUTH_FAILED');
+
+    const hijacked = core.handle(null, {
+      t: 'syncHostRoster',
+      clientId: BAS,
+      host: null,
+      guests: [],
+    });
+    expect(hijacked.error?.code).toBe('NOT_HOST');
+
+    const joined = core.handle(HOST, {
+      t: 'syncHostRoster',
+      clientId: HOST,
+      token: 'host-tok',
+      host: { id: 'prof-anna', profile: profile('Anna', '#d9a441') },
+      guests: [{ id: 'prof-bram', profile: profile('Bram', '#c4473a') }],
+    });
+    expect(joined.changed).toBe(true);
+    expect(core.data.players.map((p) => p.id)).toEqual(['prof-anna', 'prof-bram']);
+
+    const basClaim = core.handle(null, {
+      t: 'hello',
+      clientId: BAS,
+      profile: profile('Bram', '#4f8fd6'),
+      claimSeatId: 'prof-bram',
+    });
+    expect(basClaim.welcome).toBe(true);
+
+    const resynced = core.handle(HOST, {
+      t: 'syncHostRoster',
+      clientId: HOST,
+      token: 'host-tok',
+      host: { id: 'prof-anna', profile: profile('Anna', '#4f8fd6') },
+      guests: [
+        { id: 'prof-bram', profile: profile('Bram', '#c4473a') },
+        { id: 'prof-cas', profile: profile('Cas', '#5bb37a') },
+      ],
+    });
+    expect(resynced.changed).toBe(true);
+    const bram = core.data.players.find((p) => p.id === 'prof-bram');
+    expect(bram).toMatchObject({ ownerId: BAS, guest: false, color: '#4f8fd6' });
+    const anna = core.data.players.find((p) => p.id === 'prof-anna');
+    expect(anna?.color).not.toBe('#4f8fd6');
+    expect(core.data.players.map((p) => p.id)).toEqual(['prof-anna', 'prof-cas', 'prof-bram']);
+
+    const started = core.handle(HOST, { t: 'start', starterId: 'prof-cas' });
+    expect(started.changed).toBe(true);
+    expect(core.game.round?.turn.playerId).toBe('prof-cas');
+  });
+});

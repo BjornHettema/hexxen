@@ -45,6 +45,13 @@ export interface PromoteRoomPayload {
   actions?: Action[] | undefined;
 }
 
+export interface DraftRosterPayload {
+  host: { id: string; profile: ProfileSpec } | null;
+  guests: Array<{ id: string; profile: ProfileSpec }>;
+  table: TableSpec;
+  location: string;
+}
+
 interface SavedRoom {
   code: string;
   profile: ProfileSpec;
@@ -57,6 +64,7 @@ interface OnlineStore {
   profile: ProfileSpec | null;
   status: OnlineStatus;
   joined: boolean;
+  isDraft: boolean;
   inviteOpen: boolean;
   snapshot: RoomSnapshot | null;
   actions: Action[];
@@ -76,6 +84,10 @@ interface OnlineStore {
   init: () => Promise<SavedRoom | null>;
   createRoom: () => Promise<string | null>;
   promoteRoom: (payload: PromoteRoomPayload) => Promise<{ code: string; token: string } | null>;
+  openDraftLobby: () => Promise<string | null>;
+  syncDraftLobby: (payload: DraftRosterPayload) => void;
+  startFromDraftLobby: (payload: DraftRosterPayload, starterId?: string) => Promise<boolean>;
+  cancelDraftLobby: () => void;
   setInviteOpen: (open: boolean) => void;
   join: (code: string, profile: ProfileSpec, token?: string, claimSeatId?: string) => void;
   retryColor: (color: string) => void;
@@ -107,6 +119,14 @@ let seenLoad: { code: string; promise: Promise<number | undefined> } | null = nu
 let persistedSeenCount = 0;
 let sessionToken: string | null = null;
 let pendingClaimSeatId: string | null = null;
+let stashedRoom: SavedRoom | null = null;
+let draftRoster: DraftRosterPayload | null = null;
+let lastDraftRosterJson = '';
+let lastDraftTableJson = '';
+let lastDraftLocation = '';
+let draftReqSeq = 0;
+let welcomeWaiters: Array<(ok: boolean) => void> = [];
+let playingWaiters: Array<(ok: boolean) => void> = [];
 const throwListeners = new Set<(playerId: string, frame: ThrowFrame) => void>();
 const tableLiveListeners = new Set<(playerId: string, live: TableLive) => void>();
 
@@ -199,9 +219,65 @@ export const useOnline = create<OnlineStore>((set, get) => {
     rawSend({ t: 'resync' });
   };
 
+  const resolveWelcome = (ok: boolean) => {
+    const waiters = welcomeWaiters;
+    welcomeWaiters = [];
+    for (const w of waiters) w(ok);
+  };
+
+  const resolvePlaying = (ok: boolean) => {
+    const waiters = playingWaiters;
+    playingWaiters = [];
+    for (const w of waiters) w(ok);
+  };
+
+  const sendDraftPayload = (payload: DraftRosterPayload, force = false) => {
+    const { clientId } = get();
+    if (!clientId || socket?.readyState !== WebSocket.OPEN) return;
+    const rosterJson = JSON.stringify({ host: payload.host, guests: payload.guests });
+    const tableJson = JSON.stringify(payload.table);
+    if (force || rosterJson !== lastDraftRosterJson) {
+      lastDraftRosterJson = rosterJson;
+      rawSend({
+        t: 'syncHostRoster',
+        clientId,
+        protocol: ROOM_PROTOCOL_VERSION,
+        ...(sessionToken ? { token: sessionToken } : {}),
+        host: payload.host,
+        guests: payload.guests,
+      });
+    }
+    if (force || tableJson !== lastDraftTableJson) {
+      lastDraftTableJson = tableJson;
+      rawSend({ t: 'setTable', table: payload.table });
+    }
+    if (force || payload.location !== lastDraftLocation) {
+      lastDraftLocation = payload.location;
+      rawSend({ t: 'setLocation', location: payload.location });
+    }
+  };
+
   const hello = () => {
-    const { clientId, profile } = get();
-    if (clientId && profile) {
+    const { clientId, profile, isDraft } = get();
+    if (!clientId) return;
+    if (isDraft || (draftRoster && !profile)) {
+      const payload = draftRoster;
+      if (payload) {
+        sendDraftPayload(payload, true);
+      } else {
+        lastDraftRosterJson = JSON.stringify({ host: null, guests: [] });
+        rawSend({
+          t: 'syncHostRoster',
+          clientId,
+          protocol: ROOM_PROTOCOL_VERSION,
+          ...(sessionToken ? { token: sessionToken } : {}),
+          host: null,
+          guests: [],
+        });
+      }
+      return;
+    }
+    if (profile) {
       rawSend({
         t: 'hello',
         clientId,
@@ -389,20 +465,35 @@ export const useOnline = create<OnlineStore>((set, get) => {
     }
   };
 
+  const commitDraftIfActive = (snapshot: RoomSnapshot) => {
+    const { code, profile, clientId, isDraft } = get();
+    if (!code) return;
+    const hasRemote = snapshot.players.some((p) => !p.left && p.ownerId !== clientId);
+    const shouldCommit = !isDraft || snapshot.phase !== 'lobby' || hasRemote;
+    if (!shouldCommit) return;
+    if (isDraft) {
+      stashedRoom = null;
+      set({ isDraft: false });
+    }
+    const persistProfile = profile ?? snapshot.players.find((p) => !p.left && p.ownerId === clientId) ?? snapshot.players[0];
+    if (persistProfile) {
+      persist({ code, profile: persistProfile, ...(sessionToken ? { token: sessionToken } : {}) });
+    }
+  };
+
   const onMessage = (msg: ServerMessage) => {
     if (msg.t === 'welcome') {
       resyncPending = false;
       pendingClaimSeatId = null;
-      const { code, profile } = get();
+      const { code } = get();
       const prevCount = get().events.length;
       if (msg.token) sessionToken = msg.token;
       set({ joined: true, error: null, snapshot: msg.snapshot });
-      if (code && profile) {
-        persist({ code, profile, ...(sessionToken ? { token: sessionToken } : {}) });
-      }
+      commitDraftIfActive(msg.snapshot);
       try {
         reconcile(msg.snapshot, true);
       } catch {
+        resolveWelcome(false);
         if (autoRefreshForBuildMismatch(code)) return;
         set({ error: { code: 'VERSION_MISMATCH', message: 'App version mismatch' } });
         return;
@@ -411,14 +502,18 @@ export const useOnline = create<OnlineStore>((set, get) => {
       sendVisibility();
       syncPushSub();
       saveFinished(msg.snapshot);
+      resolveWelcome(true);
+      if (msg.snapshot.phase === 'playing') resolvePlaying(true);
       return;
     }
     if (msg.t === 'snapshot') {
       if (!get().joined) return;
       resyncPending = false;
       set({ snapshot: msg.snapshot });
+      commitDraftIfActive(msg.snapshot);
       reconcile(msg.snapshot);
       saveFinished(msg.snapshot);
+      if (msg.snapshot.phase === 'playing') resolvePlaying(true);
       return;
     }
     if (msg.t === 'delta') {
@@ -607,6 +702,7 @@ export const useOnline = create<OnlineStore>((set, get) => {
     profile: null,
     status: 'idle',
     joined: false,
+    isDraft: false,
     inviteOpen: false,
     snapshot: null,
     actions: [],
@@ -672,12 +768,199 @@ export const useOnline = create<OnlineStore>((set, get) => {
       }
     },
 
+    async openDraftLobby() {
+      const mySeq = ++draftReqSeq;
+      if (get().isDraft && get().code && get().status !== 'closed') {
+        return get().code;
+      }
+      let hostClientId = get().clientId;
+      if (!hostClientId) {
+        await get().init();
+        hostClientId = get().clientId;
+      }
+      if (mySeq !== draftReqSeq) return null;
+      const cur = get();
+      if (!cur.isDraft && cur.code && cur.profile && cur.status !== 'closed') {
+        stashedRoom = { code: cur.code, profile: cur.profile, ...(sessionToken ? { token: sessionToken } : {}) };
+      } else if (!stashedRoom) {
+        const saved = await idbGet<SavedRoom>('onlineRoom').catch(() => undefined);
+        if (saved && saved.code && saved.profile) stashedRoom = saved;
+      }
+      if (mySeq !== draftReqSeq) return null;
+      stopSocket(false);
+      resolveWelcome(false);
+      resolvePlaying(false);
+      sessionToken = null;
+      pendingClaimSeatId = null;
+      lastDraftRosterJson = '';
+      lastDraftTableJson = '';
+      lastDraftLocation = '';
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        set({ code: null, isDraft: false, joined: false, snapshot: null, status: 'idle', error: { code: 'NETWORK', message: 'Offline' } });
+        return null;
+      }
+      try {
+        const res = await fetch('/api/rooms', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(hostClientId ? { hostClientId } : {}),
+        });
+        if (!res.ok) throw new Error(String(res.status));
+        const { code } = (await res.json()) as { code: string };
+        if (mySeq !== draftReqSeq) return null;
+        const upper = code.toUpperCase();
+        seenLoadedFor = null;
+        seenLoad = null;
+        persistedSeenCount = 0;
+        retries = 0;
+        set({
+          code: upper,
+          profile: draftRoster?.host?.profile ?? null,
+          joined: false,
+          isDraft: true,
+          inviteOpen: false,
+          snapshot: null,
+          actions: [],
+          pending: [],
+          state: null,
+          events: [],
+          lastEvents: [],
+          missedEvents: [],
+          error: null,
+          seq: get().seq + 1,
+          resync: get().resync + 1,
+          version: 0,
+          undos: 0,
+          quiet: false,
+          dismissed: [],
+          pokeState: null,
+        });
+        connect();
+        return upper;
+      } catch (e) {
+        if (mySeq !== draftReqSeq) return null;
+        set({ code: null, isDraft: false, joined: false, snapshot: null, status: 'idle', error: { code: 'NETWORK', message: String(e) } });
+        return null;
+      }
+    },
+
+    syncDraftLobby(payload) {
+      draftRoster = payload;
+      if (payload.host?.profile) {
+        set({ profile: payload.host.profile });
+      }
+      if (!get().code || socket?.readyState !== WebSocket.OPEN) return;
+      sendDraftPayload(payload, false);
+    },
+
+    async startFromDraftLobby(payload, starterId) {
+      draftRoster = payload;
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) return false;
+      let code = get().code;
+      if (!code || (!get().isDraft && get().snapshot?.phase !== 'lobby')) {
+        code = await get().openDraftLobby();
+      }
+      if (!code) return false;
+      if (!get().joined || socket?.readyState !== WebSocket.OPEN) {
+        const welcomed = await new Promise<boolean>((resolve) => {
+          const timer = setTimeout(() => {
+            welcomeWaiters = welcomeWaiters.filter((w) => w !== onDone);
+            resolve(false);
+          }, 2500);
+          const onDone = (ok: boolean) => {
+            clearTimeout(timer);
+            resolve(ok);
+          };
+          welcomeWaiters.push(onDone);
+        });
+        if (!welcomed || socket?.readyState !== WebSocket.OPEN) {
+          return false;
+        }
+      }
+      const persistProfile = payload.host?.profile ?? get().snapshot?.players.find((p) => !p.left)?.name;
+      stashedRoom = null;
+      set({ isDraft: false, ...(payload.host?.profile ? { profile: payload.host.profile } : {}) });
+      if (persistProfile && typeof persistProfile !== 'string') {
+        persist({ code, profile: persistProfile, ...(sessionToken ? { token: sessionToken } : {}) });
+      } else {
+        const firstPlayer = get().snapshot?.players.find((p) => !p.left);
+        if (firstPlayer) {
+          persist({ code, profile: firstPlayer, ...(sessionToken ? { token: sessionToken } : {}) });
+        }
+      }
+      sendDraftPayload(payload, true);
+      const started = new Promise<boolean>((resolve) => {
+        const timer = setTimeout(() => {
+          playingWaiters = playingWaiters.filter((w) => w !== onDone);
+          resolve(false);
+        }, 3000);
+        const onDone = (ok: boolean) => {
+          clearTimeout(timer);
+          resolve(ok);
+        };
+        playingWaiters.push(onDone);
+      });
+      rawSend({ t: 'start', ...(starterId ? { starterId } : {}) });
+      return started;
+    },
+
+    cancelDraftLobby() {
+      draftReqSeq += 1;
+      draftRoster = null;
+      lastDraftRosterJson = '';
+      lastDraftTableJson = '';
+      lastDraftLocation = '';
+      const shouldQuit = get().joined && get().isDraft;
+      stopSocket(shouldQuit);
+      resolveWelcome(false);
+      resolvePlaying(false);
+      const prev = stashedRoom;
+      stashedRoom = null;
+      if (prev) {
+        get().join(prev.code, prev.profile, prev.token);
+        return;
+      }
+      sessionToken = null;
+      pendingClaimSeatId = null;
+      set({
+        code: null,
+        profile: null,
+        joined: false,
+        isDraft: false,
+        inviteOpen: false,
+        snapshot: null,
+        actions: [],
+        pending: [],
+        state: null,
+        events: [],
+        lastEvents: [],
+        missedEvents: [],
+        status: 'idle',
+        error: null,
+        seq: get().seq + 1,
+        resync: get().resync + 1,
+        version: 0,
+        undos: 0,
+        quiet: false,
+        dismissed: [],
+        pokeState: null,
+      });
+    },
+
     setInviteOpen(inviteOpen) {
       set({ inviteOpen });
     },
 
     join(code, profile, token, claimSeatId) {
+      draftReqSeq += 1;
+      draftRoster = null;
+      lastDraftRosterJson = '';
+      lastDraftTableJson = '';
+      lastDraftLocation = '';
+      stashedRoom = null;
       stopSocket();
+      resolveWelcome(false);
+      resolvePlaying(false);
       retries = 0;
       sessionToken = token ?? null;
       pendingClaimSeatId = claimSeatId ?? null;
@@ -690,6 +973,7 @@ export const useOnline = create<OnlineStore>((set, get) => {
         code: upper,
         profile,
         joined: false,
+        isDraft: false,
         snapshot: null,
         actions: [],
         pending: [],
@@ -792,6 +1076,12 @@ export const useOnline = create<OnlineStore>((set, get) => {
     },
 
     leave(sendQuit = false) {
+      draftReqSeq += 1;
+      draftRoster = null;
+      lastDraftRosterJson = '';
+      lastDraftTableJson = '';
+      lastDraftLocation = '';
+      stashedRoom = null;
       const shouldQuit = sendQuit && get().joined;
       const code = get().code;
       if (code) void idbDel(`seenEvents:${code}`);
@@ -801,10 +1091,13 @@ export const useOnline = create<OnlineStore>((set, get) => {
       sessionToken = null;
       pendingClaimSeatId = null;
       stopSocket(shouldQuit);
+      resolveWelcome(false);
+      resolvePlaying(false);
       persist(null);
       set({
         code: null,
         joined: false,
+        isDraft: false,
         inviteOpen: false,
         snapshot: null,
         actions: [],

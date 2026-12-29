@@ -310,9 +310,13 @@ export default {
     }
 
     if (url.pathname === '/api/rooms' && request.method === 'POST') {
+      const body = await readJsonBody(request);
+      const hostClientId = typeof body.hostClientId === 'string' && body.hostClientId.length >= 8 && body.hostClientId.length <= 64
+        ? body.hostClientId
+        : undefined;
       for (let attempt = 0; attempt < 8; attempt++) {
         const code = randomCode(CODE_ALPHABET, 4);
-        if (await env.ROOMS.getByName(code).init(code)) return Response.json({ code });
+        if (await env.ROOMS.getByName(code).init(code, hostClientId)) return Response.json({ code });
       }
       return Response.json({ error: 'No free room code' }, { status: 503 });
     }
@@ -398,9 +402,9 @@ export class Room extends DurableObject<Env> {
     });
   }
 
-  async init(code: string): Promise<boolean> {
+  async init(code: string, hostClientId?: string): Promise<boolean> {
     if (this.core) return false;
-    const data = RoomCore.create(code);
+    const data = RoomCore.create(code, Date.now(), hostClientId ?? null);
     await this.ctx.storage.put('room', data);
     this.core = new RoomCore(data);
     this.pushSubs = {};
@@ -551,14 +555,14 @@ export class Room extends DurableObject<Env> {
     if (msgType === 'dismiss' && !this.allowSocketEvent(ws, 'dismiss')) {
       return;
     }
-    const isHello = msgType === 'hello';
+    const isWelcomeMsg = msgType === 'hello' || msgType === 'syncHostRoster';
     const result = this.core.handle(attachment.clientId, parsed);
 
     if (result.error) {
       this.send(ws, { t: 'error', ...result.error });
       return;
     }
-    if (isHello && result.welcome) {
+    if (isWelcomeMsg && result.welcome) {
       const clientId = (parsed as { clientId: string }).clientId;
       ws.serializeAttachment({ clientId, hidden: false } satisfies Attachment);
     }
@@ -592,7 +596,7 @@ export class Room extends DurableObject<Env> {
         }
       }
     }
-    if (isHello && result.welcome) {
+    if (isWelcomeMsg && result.welcome) {
       const connected = this.connectedIds();
       const snapshot = this.core.snapshot(connected);
       this.send(ws, {

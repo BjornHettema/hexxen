@@ -24,8 +24,9 @@ import { OnlineHud, TableDialog, useOnlineMenu } from './OnlineHud.tsx';
 import { ConfirmSheet } from '../components/ConfirmSheet.tsx';
 import { LocalExitSheet } from '../components/PausedGamesSheet.tsx';
 import { useGame } from '../store/game.ts';
-import { profileSpec, useOnline } from '../store/online.ts';
-import { recordLiveBadges } from '../store/badges.ts';
+import { profileSpec, onlineHistoryId, useOnline } from '../store/online.ts';
+import { buildEntry, useHistory } from '../store/history.ts';
+import { reconcileBadgesFromHistory, recordLiveBadges } from '../store/badges.ts';
 
 const Scene = lazy(() => import('../three/Scene.tsx'));
 
@@ -61,6 +62,10 @@ function initialPhase(src: GameSource): Phase {
   if (!src.online) return 'pass';
   const cur = s.round.turn.playerId;
   if (!src.controls(cur)) return 'watch';
+  const controlledCount = s.seatOrder.filter((id) => src.controls(id)).length;
+  if (controlledCount > 1 && s.completedRounds === 0 && s.round.results.length === 0 && s.round.turn.throws.length === 0) {
+    return 'pass';
+  }
   return src.isGuest(cur) ? 'pass' : 'hand';
 }
 
@@ -70,6 +75,13 @@ export function GameScreen({ src }: { src: GameSource }) {
   const showHistory = useApp((s) => s.showHistory);
   const settings = useData((s) => s.settings);
   const { state, events, seq, lastEvents, dispatch, table, players } = src;
+  const onlineSnapshot = useOnline((s) => (src.online ? s.snapshot : null));
+  const onlineClientId = useOnline((s) => (src.online ? s.clientId : null));
+  const soloPhoneOnline =
+    src.online &&
+    !!onlineSnapshot &&
+    !!onlineClientId &&
+    onlineSnapshot.players.filter((p) => !p.left).every((p) => p.ownerId === onlineClientId);
 
   const [phase, setPhase] = useState<Phase>(() => initialPhase(src));
   const [inHand, setInHand] = useState<[boolean, boolean]>([true, true]);
@@ -983,11 +995,31 @@ export function GameScreen({ src }: { src: GameSource }) {
         open={confirm === 'end'}
         icon={<TrophyRecord size={30} />}
         title={t('game.endGameTitle')}
-        body={src.online ? t('game.endGameBodyOnline') : t('game.endGameBody')}
+        body={src.online && !soloPhoneOnline ? t('game.endGameBodyOnline') : t('game.endGameBody')}
         confirmLabel={t('game.endGame')}
         cancelLabel={t('common.cancel')}
         onConfirm={() => {
           setConfirm(null);
+          if (soloPhoneOnline && onlineSnapshot) {
+            endedRef.current = true;
+            const id = onlineHistoryId(onlineSnapshot);
+            if (!useHistory.getState().entries.some((e) => e.id === id)) {
+              const histPlayers = onlineSnapshot.players.map((p) => ({
+                id: p.id,
+                name: p.name,
+                color: p.color,
+                ...(p.profileId ? { profileId: p.profileId } : {}),
+              }));
+              const entry = buildEntry(id, 'online', onlineSnapshot.createdAt, histPlayers, onlineSnapshot.actions, onlineSnapshot.location);
+              if (entry) {
+                useHistory.getState().add(entry);
+                void reconcileBadgesFromHistory();
+              }
+            }
+            showHistory(id, true);
+            useOnline.getState().leave(true);
+            return;
+          }
           if (!src.online) endedRef.current = true;
           const id = src.endGame();
           if (!src.online) showHistory(id, true);
@@ -1101,7 +1133,7 @@ export function GameScreen({ src }: { src: GameSource }) {
               }
         }
         quit={
-          src.online
+          src.online && !soloPhoneOnline
             ? null
             : {
                 title: t('game.quitTitle'),
@@ -1112,23 +1144,79 @@ export function GameScreen({ src }: { src: GameSource }) {
               }
         }
       />
-      {!src.online && (
+      {(!src.online || soloPhoneOnline) && (
         <LocalExitSheet
           open={exitOpen}
           hasPlayed={
-            !!useGame
-              .getState()
-              .record?.actions.some((a) => a.type === 'throw' || a.type === 'invalidThrow' || a.type === 'stop')
+            soloPhoneOnline
+              ? !!onlineSnapshot?.actions.some((a) => a.type === 'throw' || a.type === 'invalidThrow' || a.type === 'stop')
+              : !!useGame
+                  .getState()
+                  .record?.actions.some((a) => a.type === 'throw' || a.type === 'invalidThrow' || a.type === 'stop')
           }
           onSaveAndQuit={() => {
             setExitOpen(false);
             endedRef.current = true;
+            if (soloPhoneOnline && onlineSnapshot) {
+              useGame.getState().savePausedRecord({
+                id: onlineHistoryId(onlineSnapshot),
+                startedAt: onlineSnapshot.createdAt,
+                updatedAt: Date.now(),
+                profileIds: onlineSnapshot.players.filter((p) => !p.left).map((p) => p.id),
+                table: {
+                  ...onlineSnapshot.table,
+                  id: `room-${onlineSnapshot.code}`,
+                  name: '',
+                  updatedAt: Date.now(),
+                },
+                ...(onlineSnapshot.location ? { location: onlineSnapshot.location } : {}),
+                actions: onlineSnapshot.actions,
+              });
+              useOnline.getState().leave(true);
+              go('home');
+              return;
+            }
             useGame.getState().pauseCurrent();
             go('home');
           }}
           onEndAndQuit={() => {
             setExitOpen(false);
             endedRef.current = true;
+            if (soloPhoneOnline && onlineSnapshot) {
+              const played = onlineSnapshot.actions.some(
+                (a) => a.type === 'throw' || a.type === 'invalidThrow' || a.type === 'stop',
+              );
+              if (played) {
+                const id = onlineHistoryId(onlineSnapshot);
+                if (!useHistory.getState().entries.some((e) => e.id === id)) {
+                  const histPlayers = onlineSnapshot.players.map((p) => ({
+                    id: p.id,
+                    name: p.name,
+                    color: p.color,
+                    ...(p.profileId ? { profileId: p.profileId } : {}),
+                  }));
+                  const entry = buildEntry(
+                    id,
+                    'online',
+                    onlineSnapshot.createdAt,
+                    histPlayers,
+                    onlineSnapshot.actions,
+                    onlineSnapshot.location,
+                  );
+                  if (entry) {
+                    useHistory.getState().add(entry);
+                    void reconcileBadgesFromHistory();
+                  }
+                }
+                showHistory(id, true);
+                useOnline.getState().send({ t: 'end' });
+                useOnline.getState().leave();
+              } else {
+                useOnline.getState().leave(true);
+                go('home');
+              }
+              return;
+            }
             const rec = useGame.getState().record;
             const played = !!rec?.actions.some((a) => a.type === 'throw' || a.type === 'invalidThrow' || a.type === 'stop');
             if (played) {

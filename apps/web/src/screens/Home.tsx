@@ -20,7 +20,7 @@ export function Home() {
   const profiles = useData((s) => s.profiles);
   const lastSetup = useData((s) => s.lastSetup);
   const hasGame = pausedGames.length > 0;
-  const roomCode = useOnline((s) => (s.code && s.status !== 'closed' ? s.code : null));
+  const roomCode = useOnline((s) => (s.code && !s.isDraft && s.status !== 'closed' ? s.code : null));
   const roomPhase = useOnline((s) => (s.joined ? (s.snapshot?.phase ?? null) : null));
   const [code, setCode] = useState('');
   const [feedbackOpen, setFeedbackOpen] = useState(false);

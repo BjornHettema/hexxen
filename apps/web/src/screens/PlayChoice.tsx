@@ -1,21 +1,26 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { set as idbSet } from 'idb-keyval';
 import type { Profile, TableConfig } from '../lib/types.ts';
-import { ensurePlayerIdentity } from '../lib/playerIdentity.ts';
-import { useApp } from '../store/app.ts';
+import { ensurePlayerIdentity, getCachedPlayerId } from '../lib/playerIdentity.ts';
+import { getHistoryTrail, setBackGuard, useApp } from '../store/app.ts';
 import { useData } from '../store/data.ts';
 import { useGame } from '../store/game.ts';
-import { profileSpec, useOnline } from '../store/online.ts';
+import { profileSpec, roomLink, useOnline, type DraftRosterPayload } from '../store/online.ts';
 import { joinNames, useT } from '../i18n/index.ts';
 import { DieSvg, DirectionSwitch, Segmented, TopBar } from '../components/ui.tsx';
 import { Sheet } from '../components/Sheet.tsx';
+import { ConfirmSheet } from '../components/ConfirmSheet.tsx';
 import { ProfileDialog } from '../components/ProfileDialog.tsx';
 import { TableEditor } from '../components/TableEditor.tsx';
 import { LocationField } from '../components/LocationField.tsx';
+import { QrCode } from '../components/QrCode.tsx';
+import { RoomInviteSheet } from '../components/RoomInviteSheet.tsx';
+import { BadgeStrip } from '../components/BadgeIcons.tsx';
 import { DEFAULT_ROUND_DECAL_ID, ROUND_DECAL_CATALOG } from '../lib/artCatalog.ts';
-import { CheckIcon, EditIcon, GamesDice, LinkIcon, PlusIcon } from '../components/BrassIcons.tsx';
-import { LIMITS, fillSeats } from '../lib/table.ts';
-import { uid } from '../lib/random.ts';
+import { CheckIcon, CloseIcon, EditIcon, GamesDice, LinkIcon, PlusIcon } from '../components/BrassIcons.tsx';
+import { LIMITS, fillSeats, seatOrder } from '../lib/table.ts';
+import { randomInt, uid } from '../lib/random.ts';
+import { playerPresence } from '../game/presence.ts';
 
 function SaveTableDialog({
   open,
@@ -102,8 +107,18 @@ export function PlayChoice() {
   const { go, draftPlayers, setDraftPlayers, draftTable, setDraftTable } = useApp();
   const { profiles, tables, lastSetup, settings, saveTable, setLastSetup } = useData();
   const startGame = useGame((s) => s.start);
-  const promoteRoom = useOnline((s) => s.promoteRoom);
-  const onlineJoin = useOnline((s) => s.join);
+  const {
+    code: onlineCode,
+    status: onlineStatus,
+    snapshot,
+    clientId,
+    openDraftLobby,
+    syncDraftLobby,
+    startFromDraftLobby,
+    cancelDraftLobby,
+    send,
+    leave,
+  } = useOnline();
 
   const [dialog, setDialog] = useState<{ open: boolean; profile: Profile | null }>({ open: false, profile: null });
   const [table, setTable] = useState<TableConfig>(() => draftTable ?? newTable(draftPlayers.filter((id) => profiles.some((p) => p.id === id))));
@@ -111,19 +126,52 @@ export function PlayChoice() {
   const [isSaved, setIsSaved] = useState(() => tables.some((x) => x.id === table.id));
   const [saving, setSaving] = useState(false);
   const [justSaved, setJustSaved] = useState(false);
-  const [inviting, setInviting] = useState(false);
-  const [inviteError, setInviteError] = useState<string | null>(null);
-  const pendingInviteAfterProfile = useRef(false);
+  const [starting, setStarting] = useState(false);
+  const [qrOpen, setQrOpen] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [loadingDraft, setLoadingDraft] = useState(true);
+  const [confirmLeave, setConfirmLeave] = useState(false);
+  const [kickTarget, setKickTarget] = useState<{ id: string; name: string } | null>(null);
+  const [identityId, setIdentityId] = useState<string | null>(() => getCachedPlayerId());
+  const copiedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const initializedRef = useRef(false);
 
   useEffect(() => {
     if (settings.quality !== 'off') void import('../three/Scene.tsx');
   }, [settings.quality]);
 
   useEffect(() => {
+    return () => {
+      if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
     if (!justSaved) return;
     const timer = setTimeout(() => setJustSaved(false), 1800);
     return () => clearTimeout(timer);
   }, [justSaved]);
+
+  useEffect(() => {
+    if (initializedRef.current) return;
+    initializedRef.current = true;
+    let active = true;
+    void openDraftLobby().finally(() => {
+      if (active) setLoadingDraft(false);
+    });
+    return () => {
+      active = false;
+    };
+  }, [openDraftLobby]);
+
+  const draftCode = onlineCode && onlineStatus !== 'closed' ? onlineCode : null;
+
+  const remotePlayers = useMemo(() => {
+    if (!snapshot || !clientId) return [];
+    return snapshot.players.filter((p) => !p.left && p.ownerId !== clientId);
+  }, [snapshot, clientId]);
+
+  const remoteIdSet = useMemo(() => new Set(remotePlayers.map((p) => p.id)), [remotePlayers]);
 
   const selected = useMemo(
     () => draftPlayers.filter((id) => profiles.some((p) => p.id === id)),
@@ -133,39 +181,145 @@ export function PlayChoice() {
     () => selected.map((id) => profiles.find((p) => p.id === id)).filter((p): p is Profile => !!p),
     [selected, profiles],
   );
-  const selectedKey = selected.join('|');
+  const localUnclaimedProfiles = useMemo(
+    () => selectedProfiles.filter((p) => !remoteIdSet.has(p.id)),
+    [selectedProfiles, remoteIdSet],
+  );
+  const extraRemotePlayers = useMemo(
+    () => remotePlayers.filter((rp) => !profiles.some((lp) => lp.id === rp.id)),
+    [remotePlayers, profiles],
+  );
+
+  const remoteAsProfiles = useMemo<Profile[]>(
+    () =>
+      remotePlayers.map((rp) => ({
+        id: rp.id,
+        name: rp.name,
+        color: rp.color,
+        diceStyle: rp.diceStyle,
+        pipStyle: rp.pipStyle,
+        createdAt: 0,
+        ...(rp.coasterId ? { coasterId: rp.coasterId } : {}),
+        ...(rp.coasterShape ? { coasterShape: rp.coasterShape } : {}),
+        ...(rp.coasterPhoto ? { coasterPhoto: rp.coasterPhoto } : {}),
+        ...(rp.badges ? { badges: Object.fromEntries(rp.badges.map((b) => [b, 1])) } : {}),
+      })),
+    [remotePlayers],
+  );
+
+  const tablePlayers = useMemo(
+    () => [...localUnclaimedProfiles, ...remoteAsProfiles],
+    [localUnclaimedProfiles, remoteAsProfiles],
+  );
+  const allActiveIds = useMemo(() => tablePlayers.map((p) => p.id), [tablePlayers]);
+  const activeKey = allActiveIds.join('|');
+  const totalPlayers = tablePlayers.length;
+
+  useEffect(() => {
+    const first = localUnclaimedProfiles[0];
+    if (!first) return;
+    void idbSet('onlineProfileId', first.id);
+    if (identityId) return;
+    let active = true;
+    void ensurePlayerIdentity(first.name)
+      .then((res) => {
+        if (active && res?.playerId) setIdentityId(res.playerId);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [localUnclaimedProfiles, identityId]);
 
   useEffect(() => {
     setTable((cur) => {
-      const nextSeats = fillSeats(cur.seats, selected);
+      const mergedSeats: Record<string, number> = { ...snapshot?.table.seats, ...cur.seats };
+      const nextSeats = fillSeats(mergedSeats, allActiveIds);
       const changed =
         Object.keys(nextSeats).length !== Object.keys(cur.seats).length ||
-        selected.some((id) => cur.seats[id] !== nextSeats[id]);
+        allActiveIds.some((id) => cur.seats[id] !== nextSeats[id]);
       return changed ? { ...cur, seats: nextSeats } : cur;
     });
-  }, [selectedKey]);
+  }, [activeKey]);
 
   useEffect(() => {
     setDraftTable(table);
   }, [table, setDraftTable]);
 
-  const sameColor = selectedProfiles
-    .filter((p) => selectedProfiles.some((q) => q.id !== p.id && q.color === p.color))
+  const cleanLocation = location.replace(/\s+/g, ' ').trim().slice(0, 48);
+
+  const buildPayload = (
+    hostList: Profile[],
+    tCfg: TableConfig,
+    loc: string,
+    overrideIds?: string[],
+  ): DraftRosterPayload => {
+    const hostProfile = hostList[0] ?? null;
+    const guests = hostList.slice(1);
+    const idsForSeats = overrideIds ?? [...hostList.map((p) => p.id), ...remotePlayers.map((rp) => rp.id)];
+    const cleanLoc = loc.replace(/\s+/g, ' ').trim().slice(0, 48);
+    return {
+      host: hostProfile ? { id: hostProfile.id, profile: profileSpec(hostProfile, identityId ?? hostProfile.id) } : null,
+      guests: guests.map((g) => ({ id: g.id, profile: profileSpec(g, g.id) })),
+      table: {
+        shape: tCfg.shape,
+        diameter: tCfg.diameter,
+        length: tCfg.length,
+        width: tCfg.width,
+        seats: fillSeats(tCfg.seats, idsForSeats),
+        direction: tCfg.direction,
+        ...(tCfg.decalId ? { decalId: tCfg.decalId } : {}),
+      },
+      location: cleanLoc,
+    };
+  };
+
+  useEffect(() => {
+    if (!draftCode) return;
+    syncDraftLobby(buildPayload(localUnclaimedProfiles, table, cleanLocation, allActiveIds));
+  }, [draftCode, localUnclaimedProfiles, table, cleanLocation, activeKey, identityId, syncDraftLobby]);
+
+  useEffect(() => {
+    if (remotePlayers.length === 0) {
+      setBackGuard(() => {
+        cancelDraftLobby();
+        return false;
+      });
+      return () => setBackGuard(null);
+    }
+    setBackGuard(() => {
+      setConfirmLeave(true);
+      return true;
+    });
+    return () => setBackGuard(null);
+  }, [remotePlayers.length, cancelDraftLobby]);
+
+  const presence = useMemo(
+    () => (snapshot ? playerPresence(snapshot, onlineStatus, clientId) : {}),
+    [snapshot, onlineStatus, clientId],
+  );
+
+  const sameColor = tablePlayers
+    .filter((p) => tablePlayers.some((q) => q.id !== p.id && q.color === p.color))
     .map((p) => p.name);
 
-  const toggle = (id: string) =>
+  const toggle = (id: string) => {
+    if (remoteIdSet.has(id)) return;
     setDraftPlayers(selected.includes(id) ? selected.filter((x) => x !== id) : [...selected, id]);
+  };
 
   const lastTable = lastSetup?.tableId ? tables.find((x) => x.id === lastSetup.tableId) : undefined;
   const lastPlayers = (lastSetup?.profileIds ?? [])
     .map((id) => profiles.find((p) => p.id === id))
     .filter((p): p is Profile => !!p);
   const canQuick =
-    !!lastTable && lastPlayers.length >= 2 && lastPlayers.every((p) => lastTable.seats[p.id] !== undefined);
+    remotePlayers.length === 0 &&
+    !!lastTable &&
+    lastPlayers.length >= 2 &&
+    lastPlayers.every((p) => lastTable.seats[p.id] !== undefined);
 
   const withLocation = (tCfg: TableConfig): TableConfig => {
-    const clean = location.replace(/\s+/g, ' ').trim().slice(0, 48);
-    if (clean) return { ...tCfg, location: clean };
+    if (cleanLocation) return { ...tCfg, location: cleanLocation };
     const copy = { ...tCfg };
     delete copy.location;
     return copy;
@@ -174,13 +328,13 @@ export function PlayChoice() {
   const update = (patch: Partial<TableConfig>) => setTable((cur) => ({ ...cur, ...patch }));
 
   const pickSaved = (saved: TableConfig) => {
-    setTable({ ...saved, seats: fillSeats(saved.seats, selected) });
+    setTable({ ...saved, seats: fillSeats(saved.seats, allActiveIds) });
     if (saved.location) setLocation(saved.location);
     setIsSaved(true);
   };
 
   const pickNew = () => {
-    setTable(newTable(selected));
+    setTable(newTable(allActiveIds));
     setIsSaved(false);
   };
 
@@ -198,83 +352,107 @@ export function PlayChoice() {
     setJustSaved(true);
   };
 
-  const quickStart = () => {
-    if (!lastTable) return;
-    const quickTable = { ...lastTable, seats: fillSeats(lastTable.seats, lastPlayers.map((p) => p.id)) };
-    setLastSetup({ profileIds: lastPlayers.map((p) => p.id), tableId: lastTable.id });
-    startGame(lastPlayers, quickTable, lastTable.location);
+  const retryDraft = async () => {
+    setLoadingDraft(true);
+    try {
+      await openDraftLobby();
+    } finally {
+      setLoadingDraft(false);
+    }
+  };
+
+  const share = async () => {
+    if (!draftCode) return;
+    const message = t('online.shareMessage', { url: roomLink(draftCode), code: draftCode });
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: 'Hexxen', text: message });
+        return;
+      }
+    } catch {
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(message);
+      setCopied(true);
+      if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current);
+      copiedTimerRef.current = setTimeout(() => {
+        copiedTimerRef.current = null;
+        setCopied(false);
+      }, 2000);
+    } catch {
+      setCopied(false);
+    }
+  };
+
+  const quickStart = async () => {
+    if (!lastTable || starting) return;
+    setStarting(true);
+    const ids = lastPlayers.map((p) => p.id);
+    const quickTable = { ...lastTable, seats: fillSeats(lastTable.seats, ids) };
+    const order = seatOrder(quickTable, ids);
+    const starterId = order[randomInt(order.length)]!;
+    setLastSetup({ profileIds: ids, tableId: lastTable.id });
+    const payload = buildPayload(lastPlayers, quickTable, lastTable.location ?? '', ids);
+    const ok = await startFromDraftLobby(payload, starterId);
+    setStarting(false);
+    if (ok) {
+      go('onlineGame');
+      return;
+    }
+    startGame(lastPlayers, quickTable, lastTable.location, starterId);
     go('game');
   };
 
-  const startLocal = () => {
-    if (selectedProfiles.length < 2) return;
+  const startPlay = async () => {
+    if (totalPlayers < 2 || starting) return;
+    setStarting(true);
     const finalTable: TableConfig = withLocation({
       ...table,
-      seats: fillSeats(table.seats, selected),
+      seats: fillSeats(table.seats, allActiveIds),
       updatedAt: Date.now(),
     });
     if (isSaved && finalTable.name) store(finalTable);
-    setLastSetup({ profileIds: selected, tableId: isSaved && finalTable.name ? finalTable.id : null });
-    startGame(selectedProfiles, finalTable, location);
-    go('game');
+    if (selectedProfiles.length >= 2) {
+      setLastSetup({ profileIds: selected, tableId: isSaved && finalTable.name ? finalTable.id : null });
+    }
+    const order = seatOrder(finalTable, allActiveIds);
+    const starterId = order[randomInt(order.length)]!;
+    const payload = buildPayload(localUnclaimedProfiles, finalTable, location, allActiveIds);
+    const ok = await startFromDraftLobby(payload, starterId);
+    setStarting(false);
+    if (ok) {
+      go('onlineGame');
+      return;
+    }
+    if (selectedProfiles.length >= 2) {
+      startGame(selectedProfiles, finalTable, location, starterId);
+      go('game');
+    }
   };
 
-  const doInvitePhones = async (roster: Profile[]) => {
-    const hostProfile = roster[0];
-    if (!hostProfile || inviting) return;
-    setInviting(true);
-    setInviteError(null);
-    const guests = roster.slice(1);
-    void idbSet('onlineProfileId', hostProfile.id);
-    const identity = await ensurePlayerIdentity(hostProfile.name).catch(() => null);
-    const hostSpec = profileSpec(hostProfile, identity?.playerId ?? hostProfile.id);
-    const finalTable = withLocation({
-      ...table,
-      seats: fillSeats(table.seats, roster.map((p) => p.id)),
-    });
-    const cleanLocation = location.replace(/\s+/g, ' ').trim().slice(0, 48);
-    const result = await promoteRoom({
-      phase: 'lobby',
-      host: { id: hostProfile.id, profile: hostSpec },
-      guests: guests.map((g) => ({ id: g.id, profile: profileSpec(g, g.id) })),
-      table: {
-        shape: finalTable.shape,
-        diameter: finalTable.diameter,
-        length: finalTable.length,
-        width: finalTable.width,
-        seats: finalTable.seats,
-        direction: finalTable.direction,
-        ...(finalTable.decalId ? { decalId: finalTable.decalId } : {}),
-      },
-      ...(cleanLocation ? { location: cleanLocation } : {}),
-    });
-    setInviting(false);
-    if (!result) {
-      setInviteError(t('online.error.NETWORK'));
+  const exit = () => {
+    if (remotePlayers.length > 0) {
+      setConfirmLeave(true);
       return;
     }
-    onlineJoin(result.code, hostSpec, result.token);
-    go('lobby');
+    setBackGuard(null);
+    cancelDraftLobby();
+    go(getHistoryTrail().some((e) => e.screen === 'home') ? 'home' : 'home');
   };
 
-  const onInviteClick = () => {
-    if (selectedProfiles.length > 0) {
-      void doInvitePhones(selectedProfiles);
-      return;
-    }
-    if (profiles.length > 0) {
-      void doInvitePhones([profiles[0]!]);
-      return;
-    }
-    pendingInviteAfterProfile.current = true;
-    setDialog({ open: true, profile: null });
+  const performLeave = () => {
+    setConfirmLeave(false);
+    setBackGuard(null);
+    leave(true);
+    go('home');
   };
 
   return (
     <main className="screen">
       <TopBar
         title={t('play.title')}
-        onBack={() => go('home')}
+        onBack={exit}
         right={
           <button
             type="button"
@@ -291,8 +469,38 @@ export function PlayChoice() {
         {justSaved ? t('setup.table.savedOk') : ''}
       </span>
 
+      {draftCode ? (
+        <section className="well play-qr-bar" aria-label={t('online.codeLabel')}>
+          <button
+            type="button"
+            className="qr-mini-btn"
+            aria-label={t('online.enlargeQr')}
+            onClick={() => setQrOpen(true)}
+          >
+            <QrCode text={roomLink(draftCode)} label={t('online.scan')} />
+          </button>
+          <div className="play-qr-meta">
+            <span className="kicker">{t('online.codeLabel')}</span>
+            <strong className="room-code" aria-label={draftCode.split('').join(' ')}>
+              {draftCode}
+            </strong>
+          </div>
+          <button type="button" className="btn" onClick={() => void share()}>
+            <LinkIcon size={16} />
+            <span>{copied ? t('online.copied') : t('online.share')}</span>
+          </button>
+        </section>
+      ) : !loadingDraft ? (
+        <section className="well play-qr-bar" role="status">
+          <span className="muted small grow">{t('online.offlineLocal')}</span>
+          <button type="button" className="btn" onClick={() => void retryDraft()}>
+            <span>{t('online.retryRoom')}</span>
+          </button>
+        </section>
+      ) : null}
+
       {canQuick && lastTable && (
-        <button type="button" className="btn block well" style={{ textAlign: 'left', display: 'block' }} onClick={quickStart}>
+        <button type="button" className="btn block well" style={{ textAlign: 'left', display: 'block' }} onClick={() => void quickStart()} disabled={starting}>
           <div className="row" style={{ gap: 8 }}>
             <GamesDice size={18} />
             <strong>{t('setup.same')}</strong>
@@ -307,10 +515,12 @@ export function PlayChoice() {
       )}
 
       <section className="oak-section">
-        <strong>{t('setup.players.title')}</strong>
+        <strong>{totalPlayers > 0 ? t('online.players', { n: totalPlayers }) : t('setup.players.title')}</strong>
         <ul className="list" role="group" aria-label={t('setup.players.title')}>
           {profiles.map((p) => {
-            const on = selected.includes(p.id);
+            const remoteClaim = remotePlayers.find((rp) => rp.id === p.id);
+            const on = selected.includes(p.id) || !!remoteClaim;
+            const pState = remoteClaim ? presence[remoteClaim.id] : undefined;
             return (
               <li key={p.id} className="row" style={{ gap: 8, alignItems: 'center' }}>
                 <button
@@ -321,20 +531,73 @@ export function PlayChoice() {
                   style={{ width: 'auto' }}
                   onClick={() => toggle(p.id)}
                 >
-                  <span className="dot" style={{ background: p.color }} aria-hidden="true" />
-                  <span className="grow" style={{ textAlign: 'left' }}>{p.name}</span>
-                  <DieSvg value={3} style={p.diceStyle} pips={p.pipStyle} size={30} />
+                  <span className="dot" style={{ background: remoteClaim?.color ?? p.color }} aria-hidden="true" />
+                  <span className="grow row" style={{ gap: 6, minWidth: 0, textAlign: 'left' }}>
+                    <span>{remoteClaim?.name ?? p.name}</span>
+                    {remoteClaim && <BadgeStrip badges={remoteClaim.badges} size={18} />}
+                    {remoteClaim && (
+                      <span className="muted small">
+                        {t('online.claimedBadge')}
+                        {pState && (
+                          <span className={`presence-tag ${pState}`}>
+                            {' · '}
+                            {t(pState === 'reconnecting' ? 'online.reconnectingBadge' : 'online.offline')}
+                          </span>
+                        )}
+                      </span>
+                    )}
+                  </span>
+                  <DieSvg value={3} style={remoteClaim?.diceStyle ?? p.diceStyle} pips={remoteClaim?.pipStyle ?? p.pipStyle} size={30} />
                   <span aria-hidden="true" style={{ width: 24, display: 'grid', placeItems: 'center', color: 'var(--enamel-amber-hi)' }}>
                     {on ? <CheckIcon size={18} /> : null}
                   </span>
                 </button>
+                {remoteClaim ? (
+                  <button
+                    type="button"
+                    className="icon-btn"
+                    aria-label={t('online.kick', { name: remoteClaim.name })}
+                    onClick={() => setKickTarget({ id: remoteClaim.id, name: remoteClaim.name })}
+                  >
+                    <CloseIcon size={18} />
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="icon-btn"
+                    aria-label={t('profiles.editNamed', { name: p.name })}
+                    onClick={() => setDialog({ open: true, profile: p })}
+                  >
+                    <EditIcon size={18} />
+                  </button>
+                )}
+              </li>
+            );
+          })}
+          {extraRemotePlayers.map((rp) => {
+            const pState = presence[rp.id];
+            return (
+              <li key={rp.id} className="row" style={{ gap: 8, alignItems: 'center' }}>
+                <div className="player-row grow" style={{ width: 'auto' }}>
+                  <span className="dot" style={{ background: rp.color }} aria-hidden="true" />
+                  <span className="grow row" style={{ gap: 6, minWidth: 0 }}>
+                    <span>{rp.name}</span>
+                    <BadgeStrip badges={rp.badges} size={18} />
+                    {pState && (
+                      <span className={`presence-tag ${pState}`}>
+                        {t(pState === 'reconnecting' ? 'online.reconnectingBadge' : 'online.offline')}
+                      </span>
+                    )}
+                  </span>
+                  <DieSvg value={3} style={rp.diceStyle} pips={rp.pipStyle} size={30} />
+                </div>
                 <button
                   type="button"
                   className="icon-btn"
-                  aria-label={t('profiles.editNamed', { name: p.name })}
-                  onClick={() => setDialog({ open: true, profile: p })}
+                  aria-label={t('online.kick', { name: rp.name })}
+                  onClick={() => setKickTarget({ id: rp.id, name: rp.name })}
                 >
-                  <EditIcon size={18} />
+                  <CloseIcon size={18} />
                 </button>
               </li>
             );
@@ -390,7 +653,7 @@ export function PlayChoice() {
             ]}
           />
         </div>
-        <TableEditor table={table} players={selectedProfiles} onSeatsChange={(seats) => update({ seats })} onResize={update} />
+        <TableEditor table={table} players={tablePlayers} onSeatsChange={(seats) => update({ seats })} onResize={update} />
         {table.shape === 'round' && (
           <div className="field">
             <span className="kicker">{t('decal.title')}</span>
@@ -431,39 +694,51 @@ export function PlayChoice() {
         <LocationField value={location} onChange={(next) => setLocation(next)} id="setup-location" />
       </section>
 
-      {inviteError && (
-        <p className="error-text small" role="alert" style={{ margin: 0 }}>
-          {inviteError}
-        </p>
-      )}
-
       <div className="grow" />
       <div className="bottom-actions" style={{ flexDirection: 'column' }}>
         <p className="muted small" style={{ margin: 0, textAlign: 'center' }}>
-          {selected.length < 2 ? t('setup.players.min') : t('setup.players.selected', { n: selected.length })}
+          {totalPlayers < 2 ? t('setup.players.min') : t('setup.players.selected', { n: totalPlayers })}
         </p>
-        <button type="button" className="btn primary big block" disabled={selected.length < 2} onClick={startLocal}>
-          {t('setup.table.start')}
-        </button>
-        <button type="button" className="btn block" disabled={inviting} onClick={onInviteClick}>
-          <LinkIcon size={18} />
-          <span>{inviting ? t('online.connecting') : t('online.invitePhones')}</span>
+        <button type="button" className="btn primary big block" disabled={totalPlayers < 2 || starting} onClick={() => void startPlay()}>
+          {starting ? t('online.connecting') : t('setup.table.start')}
         </button>
       </div>
+
+      {draftCode && <RoomInviteSheet open={qrOpen} code={draftCode} onClose={() => setQrOpen(false)} />}
 
       <ProfileDialog
         open={dialog.open}
         profile={dialog.profile}
         onClose={(saved) => {
           const creating = dialog.profile === null;
-          const autoInvite = pendingInviteAfterProfile.current;
-          pendingInviteAfterProfile.current = false;
           setDialog({ open: false, profile: null });
-          if (creating && saved) {
-            if (!selected.includes(saved.id)) setDraftPlayers([...selected, saved.id]);
-            if (autoInvite) void doInvitePhones([saved]);
+          if (creating && saved && !selected.includes(saved.id)) {
+            setDraftPlayers([...selected, saved.id]);
           }
         }}
+      />
+
+      <ConfirmSheet
+        open={confirmLeave}
+        title={t('online.leaveTitle')}
+        body={t('online.leaveConfirm')}
+        confirmLabel={t('online.leave')}
+        cancelLabel={t('common.cancel')}
+        onConfirm={performLeave}
+        onCancel={() => setConfirmLeave(false)}
+      />
+
+      <ConfirmSheet
+        open={kickTarget !== null}
+        title={t('online.kickTitle')}
+        body={t('online.kickConfirm', { name: kickTarget?.name ?? '' })}
+        confirmLabel={t('online.kickAction')}
+        cancelLabel={t('common.cancel')}
+        onConfirm={() => {
+          if (kickTarget) send({ t: 'removePlayer', playerId: kickTarget.id });
+          setKickTarget(null);
+        }}
+        onCancel={() => setKickTarget(null)}
       />
     </main>
   );

@@ -106,10 +106,18 @@ export interface RoomInfo {
 
 export type ClientMessage =
   | { t: 'hello'; clientId: string; profile: ProfileSpec; protocol?: number; token?: string; claimSeatId?: string }
+  | {
+      t: 'syncHostRoster';
+      clientId: string;
+      protocol?: number;
+      token?: string;
+      host: { id: string; profile: ProfileSpec } | null;
+      guests: Array<{ id: string; profile: ProfileSpec }>;
+    }
   | { t: 'addGuest'; profile: ProfileSpec }
   | { t: 'setTable'; table: TableSpec }
   | { t: 'setLocation'; location: string }
-  | { t: 'start' }
+  | { t: 'start'; starterId?: string }
   | { t: 'action'; action: Action }
   | { t: 'skip' }
   | { t: 'undo' }
