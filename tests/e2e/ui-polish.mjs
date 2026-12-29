@@ -73,7 +73,7 @@ async function testSheetMechanicsAndProfiles(page, baseUrl) {
   await page.locator('h1', { hasText: 'Instellingen' }).waitFor({ state: 'visible', timeout: 5000 });
   await assertLayoutInvariants(page, 'Settings');
   const buildText = (await page.locator('.build-version').textContent())?.trim() ?? '';
-  assert(/^Hexxen v0\.8 · [0-9a-z]{5,}/.test(buildText), `Expected build version stamp, got ${buildText}`);
+  assert(/^Hexxen v0\.9 · [0-9a-z]{5,}/.test(buildText), `Expected build version stamp, got ${buildText}`);
   await page.getByRole('button', { name: 'App herladen' }).click();
   const reloadSheet = await waitForSheetSettled(page, 'dialog.sheet-dialog.confirm-sheet[open] .sheet-drawer');
   assert((await reloadSheet.textContent())?.includes('App herladen?'), 'Expected reload confirm sheet in Settings');
@@ -477,7 +477,8 @@ async function testWhatsNewSheet(browser, baseUrl) {
     await page.getByRole('button', { name: 'Wat is er nieuw' }).click();
     const manualDrawer = await waitForSheetSettled(page, 'dialog.sheet-dialog[open] .sheet-drawer');
     const manualText = (await manualDrawer.textContent()) ?? '';
-    assert(manualText.includes('Versie 0.8'), `Expected Versie 0.8 in WhatsNewSheet, got ${manualText}`);
+    assert(manualText.includes('Versie 0.9'), `Expected Versie 0.9 in WhatsNewSheet, got ${manualText}`);
+    assert(manualText.includes('QR-lobby'), `Expected QR-lobby bullet in NL WhatsNewSheet, got ${manualText}`);
     const nlCheckBox = await manualDrawer.locator('.whats-new-optout input[type="checkbox"]').boundingBox();
     const nlSpanBox = await manualDrawer.locator('.whats-new-optout span').boundingBox();
     assert(nlCheckBox && nlSpanBox, 'Expected NL WhatsNew opt-out checkbox and label boxes');
@@ -489,6 +490,8 @@ async function testWhatsNewSheet(browser, baseUrl) {
     await page.getByRole('button', { name: 'English' }).click();
     await page.getByRole('button', { name: "What's new" }).click();
     const enManualDrawer = await waitForSheetSettled(page, 'dialog.sheet-dialog[open] .sheet-drawer');
+    const enManualText = (await enManualDrawer.textContent()) ?? '';
+    assert(enManualText.includes('Version 0.9'), `Expected Version 0.9 in EN WhatsNewSheet, got ${enManualText}`);
     const enCheckBox = await enManualDrawer.locator('.whats-new-optout input[type="checkbox"]').boundingBox();
     const enSpanBox = await enManualDrawer.locator('.whats-new-optout span').boundingBox();
     assert(enCheckBox && enSpanBox, 'Expected EN WhatsNew opt-out checkbox and label boxes');
@@ -514,13 +517,13 @@ async function testWhatsNewSheet(browser, baseUrl) {
     await page.getByRole('button', { name: 'Geluiden & trillen testen' }).click();
     await page.setViewportSize({ width: 390, height: 844 });
 
-    await seedSettings(page, { seenWhatsNewVersion: '0.7', hideWhatsNew: false });
+    await seedSettings(page, { seenWhatsNewVersion: '0.8', hideWhatsNew: false });
     await page.goto(`${baseUrl}/?room=ZZZZ`);
     await waitForSheetSettled(page, 'dialog.sheet-dialog.invite-sheet[open] .sheet-drawer');
     assert((await page.getByRole('dialog', { name: 'Wat is er nieuw' }).count()) === 0, 'Invite link must suppress WhatsNewSheet');
     await page.locator('dialog.sheet-dialog.invite-sheet[open]').getByRole('button', { name: 'Sluiten' }).click();
     const afterInvite = await waitForSheetSettled(page, 'dialog.sheet-dialog[open] .sheet-drawer');
-    assert(((await afterInvite.textContent()) ?? '').includes('Versie 0.8'), 'Expected WhatsNewSheet on Home after dismissing invite');
+    assert(((await afterInvite.textContent()) ?? '').includes('Versie 0.9'), 'Expected WhatsNewSheet on Home after dismissing invite');
     await afterInvite.getByRole('button', { name: 'Begrepen' }).click();
     await afterInvite.waitFor({ state: 'detached', timeout: 5000 });
 
@@ -529,14 +532,14 @@ async function testWhatsNewSheet(browser, baseUrl) {
     await page.waitForTimeout(200);
     assert((await page.getByRole('dialog', { name: 'Wat is er nieuw' }).count()) === 0, 'Closing WhatsNewSheet must mark current version as seen');
 
-    await seedSettings(page, { seenWhatsNewVersion: '0.7', hideWhatsNew: false });
+    await seedSettings(page, { seenWhatsNewVersion: '0.8', hideWhatsNew: false });
     await page.reload();
     const muteDrawer = await waitForSheetSettled(page, 'dialog.sheet-dialog[open] .sheet-drawer');
     await muteDrawer.locator('input[type="checkbox"]').check();
     await muteDrawer.getByRole('button', { name: 'Begrepen' }).click();
     await muteDrawer.waitFor({ state: 'detached', timeout: 5000 });
 
-    await seedSettings(page, { seenWhatsNewVersion: '0.7' });
+    await seedSettings(page, { seenWhatsNewVersion: '0.8' });
     await page.reload();
     await page.getByRole('button', { name: 'Spelen', exact: true }).waitFor({ state: 'visible', timeout: 10000 });
     await page.waitForTimeout(200);

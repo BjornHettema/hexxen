@@ -225,7 +225,7 @@ export function PlayerIdentitySection({ embedded = false }: { embedded?: boolean
 }
 
 export function BuildVersionLine() {
-  const version = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : 'v0.8';
+  const version = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : 'v0.9';
   return (
     <p className="muted small build-version" style={{ margin: 0, fontVariantNumeric: 'tabular-nums' }}>
       Hexxen {version}
