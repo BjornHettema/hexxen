@@ -1,7 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { replay, type Action } from '@hexxen/engine';
 import type { RoomSnapshot } from '@hexxen/room';
-import { applyDelta, buildHardSync, reconcileSnapshot, type DeltaMessage, type OnlineSyncState } from '../src/store/onlineSync.ts';
+import {
+  applyDelta,
+  buildHardSync,
+  reconcileSnapshot,
+  reconnectDelayMs,
+  trimOutbox,
+  type DeltaMessage,
+  type OnlineSyncState,
+  type OutboxEntry,
+} from '../src/store/onlineSync.ts';
 
 function makeSnapshot(actions: Action[], overrides: Partial<RoomSnapshot> = {}): RoomSnapshot {
   return {
@@ -31,6 +40,7 @@ function makeLocal(actions: Action[], overrides: Partial<OnlineSyncState> = {}):
     undos: 0,
     actions,
     pending: [],
+    outbox: [],
     state,
     events,
     seq: 1,
@@ -208,7 +218,7 @@ describe('onlineSync', () => {
     const local = makeLocal([], { version: 0, undos: 0, pending: [{ type: 'stop' }] });
     const snap = makeSnapshot([], { version: 3, undos: 0 });
     const patch = reconcileSnapshot(local, snap, true);
-    expect(patch).toEqual({ version: 3, undos: 0, pending: [] });
+    expect(patch).toEqual({ version: 3, undos: 0, pending: [], outbox: [] });
   });
 
   it('reconciles behind, optimistic, and diverged snapshots cleanly', () => {
@@ -240,6 +250,7 @@ describe('onlineSync', () => {
     expect(built.seq).toBe(5);
     expect(built.resync).toBe(10);
     expect(built.pending).toEqual([]);
+    expect(built.outbox).toEqual([]);
   });
 
   it('requests resync on duplicate or skipped deltas and missing local state', () => {
@@ -293,7 +304,7 @@ describe('onlineSync', () => {
 
     const bumpedSnap = makeSnapshot(round1, { version: 9, connected: ['p1'] });
     const snapPatch = reconcileSnapshot(local, bumpedSnap, false);
-    expect(snapPatch).toEqual({ version: 9, undos: 0, pending: [...batch, extraThrow] });
+    expect(snapPatch).toEqual({ version: 9, undos: 0, pending: [...batch, extraThrow], outbox: [] });
 
     const afterSnap: OnlineSyncState = { ...local, version: 9, snapshot: bumpedSnap };
     const delta1: DeltaMessage = {
@@ -332,5 +343,71 @@ describe('onlineSync', () => {
     if (res2.kind !== 'patch') return;
     expect(res2.patch.pending).toEqual([]);
     expect(res2.patch.version).toBe(11);
+  });
+
+  it('tracks, trims, replays, and clears outbox entries across delta and snapshot sync', () => {
+    const round1: Action[] = [...baseActions, { type: 'throw', dice: [4, 1] }, { type: 'stop' }, { type: 'throw', dice: [5, 2] }, { type: 'stop' }];
+    const startBatch: Action[] = [{ type: 'setSeatOrder', seatOrder: ['p2', 'p1'] }, { type: 'startRound' }];
+    const extraThrow: Action = { type: 'throw', dice: [6, 1] };
+    const outbox: OutboxEntry[] = [
+      { actionId: 'id-start', action: { type: 'startRound' }, batchLen: 2 },
+      { actionId: 'id-throw', action: extraThrow, batchLen: 1 },
+    ];
+    expect(trimOutbox(outbox, 1)).toEqual([
+      { actionId: 'id-start', action: { type: 'startRound' }, batchLen: 1 },
+      { actionId: 'id-throw', action: extraThrow, batchLen: 1 },
+    ]);
+    expect(trimOutbox(outbox, 2)).toEqual([{ actionId: 'id-throw', action: extraThrow, batchLen: 1 }]);
+    expect(trimOutbox(outbox, 3)).toEqual([]);
+
+    const full = replay([...round1, ...startBatch, extraThrow]);
+    const local = makeLocal(round1, {
+      version: 8,
+      actions: [...round1, ...startBatch, extraThrow],
+      pending: [...startBatch, extraThrow],
+      outbox,
+      state: full.state,
+      events: full.events,
+      snapshot: makeSnapshot(round1, { version: 8 }),
+    });
+
+    const behindSnap = makeSnapshot(round1, { version: 8 });
+    const retained = reconcileSnapshot(local, behindSnap, true);
+    expect(retained.outbox).toEqual(outbox);
+
+    const partialSnap = makeSnapshot([...round1, ...startBatch], { version: 9 });
+    const partial = reconcileSnapshot(local, partialSnap, true);
+    expect(partial.pending).toEqual([extraThrow]);
+    expect(partial.outbox).toEqual([{ actionId: 'id-throw', action: extraThrow, batchLen: 1 }]);
+
+    const deltaStart: DeltaMessage = {
+      t: 'delta',
+      version: 9,
+      prevVersion: 8,
+      undos: 0,
+      actions: startBatch,
+      events: [],
+      connected: ['p1', 'p2'],
+    };
+    const res = applyDelta(local, deltaStart, false);
+    expect(res.kind).toBe('patch');
+    if (res.kind !== 'patch') return;
+    expect(res.patch.outbox).toEqual([{ actionId: 'id-throw', action: extraThrow, batchLen: 1 }]);
+
+    const caughtUpSnap = makeSnapshot([...round1, ...startBatch, extraThrow], { version: 10 });
+    expect(reconcileSnapshot(local, caughtUpSnap, true).outbox).toEqual([]);
+  });
+
+  it('computes full-jitter reconnect backoff bounded between 250ms and 8000ms', () => {
+    expect(reconnectDelayMs(1, 0)).toBe(250);
+    expect(reconnectDelayMs(1, 0.5)).toBe(400);
+    expect(reconnectDelayMs(1, 1)).toBe(800);
+    expect(reconnectDelayMs(2, 1)).toBe(1600);
+    expect(reconnectDelayMs(3, 1)).toBe(3200);
+    expect(reconnectDelayMs(4, 1)).toBe(6400);
+    expect(reconnectDelayMs(5, 1)).toBe(8000);
+    expect(reconnectDelayMs(12, 1)).toBe(8000);
+    expect(reconnectDelayMs(12, 0)).toBe(250);
+    expect(reconnectDelayMs(12, 0.25)).toBe(2000);
   });
 });

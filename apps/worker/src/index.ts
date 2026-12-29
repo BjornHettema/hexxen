@@ -20,6 +20,7 @@ import {
   consumeRateToken,
   createRateBucket,
   hydrateRoomFromStorage,
+  logEvent,
   mergeBadges,
   normalizeRecoveryCode,
   randomCode,
@@ -89,10 +90,22 @@ async function loadBuildId(requestUrl: string, env: Env): Promise<string | undef
   }
 }
 
+function rateLimited(route: string): Response {
+  logEvent('http_rate_limited', { route });
+  return Response.json({ error: 'Too many requests' }, { status: 429 });
+}
+
+function bodyErrorResponse(route: string, parsed: { status: 400 | 413; error: string }): Response {
+  if (parsed.status === 413) {
+    logEvent('http_payload_too_large', { route });
+  }
+  return Response.json({ error: parsed.error }, { status: parsed.status });
+}
+
 async function handleRegisterPlayer(request: Request, env: Env): Promise<Response> {
   if (!env.PLAYERS) return Response.json({ error: 'Player registry unavailable' }, { status: 503 });
   const parsed = await readBoundedJsonBody(request, MAX_JSON_BODY_BYTES);
-  if (!parsed.ok) return Response.json({ error: parsed.error }, { status: parsed.status });
+  if (!parsed.ok) return bodyErrorResponse('/api/players/register', parsed);
   const body = parsed.body;
   const displayName = typeof body.displayName === 'string' ? body.displayName.trim().slice(0, 32) : '';
   const playerId = crypto.randomUUID();
@@ -118,7 +131,7 @@ async function handleRegisterPlayer(request: Request, env: Env): Promise<Respons
 async function handleClaimPlayer(request: Request, env: Env): Promise<Response> {
   if (!env.PLAYERS) return Response.json({ error: 'Player registry unavailable' }, { status: 503 });
   const parsed = await readBoundedJsonBody(request, MAX_JSON_BODY_BYTES);
-  if (!parsed.ok) return Response.json({ error: parsed.error }, { status: parsed.status });
+  if (!parsed.ok) return bodyErrorResponse('/api/players/claim', parsed);
   const body = parsed.body;
   const code = normalizeRecoveryCode(body.code ?? body.recoveryCode);
   if (!code) return Response.json({ error: 'Invalid recovery code' }, { status: 400 });
@@ -140,7 +153,7 @@ async function handleClaimPlayer(request: Request, env: Env): Promise<Response> 
 async function handleSyncPlayerBadges(request: Request, env: Env): Promise<Response> {
   if (!env.PLAYERS) return Response.json({ error: 'Player registry unavailable' }, { status: 503 });
   const parsed = await readBoundedJsonBody(request, MAX_JSON_BODY_BYTES);
-  if (!parsed.ok) return Response.json({ error: parsed.error }, { status: parsed.status });
+  if (!parsed.ok) return bodyErrorResponse('/api/players/badges', parsed);
   const body = parsed.body;
   const playerId = typeof body.playerId === 'string' ? body.playerId.trim() : '';
   const code = normalizeRecoveryCode(body.recoveryCode ?? body.code);
@@ -188,7 +201,7 @@ function sanitizeContext(raw: unknown): Record<string, string | number | boolean
 async function handleCreateFeedback(request: Request, env: Env): Promise<Response> {
   if (!env.PLAYERS) return Response.json({ error: 'Feedback storage unavailable' }, { status: 503 });
   const parsed = await readBoundedJsonBody(request, MAX_JSON_BODY_BYTES);
-  if (!parsed.ok) return Response.json({ error: parsed.error }, { status: parsed.status });
+  if (!parsed.ok) return bodyErrorResponse('/api/feedback', parsed);
   const body = parsed.body;
   const category = typeof body.category === 'string' && FEEDBACK_CATS.has(body.category) ? (body.category as FeedbackItem['category']) : 'idea';
   const message = typeof body.message === 'string' ? body.message.trim().slice(0, 1000) : '';
@@ -244,17 +257,17 @@ export default {
     const url = new URL(request.url);
 
     if (url.pathname === '/api/players/register' && request.method === 'POST') {
-      if (!allowIpRequest(request, 'write')) return Response.json({ error: 'Too many requests' }, { status: 429 });
+      if (!allowIpRequest(request, 'write')) return rateLimited('/api/players/register');
       return handleRegisterPlayer(request, env);
     }
 
     if (url.pathname === '/api/players/claim' && request.method === 'POST') {
-      if (!allowIpRequest(request, 'claim')) return Response.json({ error: 'Too many requests' }, { status: 429 });
+      if (!allowIpRequest(request, 'claim')) return rateLimited('/api/players/claim');
       return handleClaimPlayer(request, env);
     }
 
     if (url.pathname === '/api/players/badges' && request.method === 'POST') {
-      if (!allowIpRequest(request, 'write')) return Response.json({ error: 'Too many requests' }, { status: 429 });
+      if (!allowIpRequest(request, 'write')) return rateLimited('/api/players/badges');
       return handleSyncPlayerBadges(request, env);
     }
 
@@ -269,7 +282,7 @@ export default {
     }
 
     if (url.pathname === '/api/feedback' && request.method === 'POST') {
-      if (!allowIpRequest(request, 'write')) return Response.json({ error: 'Too many requests' }, { status: 429 });
+      if (!allowIpRequest(request, 'write')) return rateLimited('/api/feedback');
       return handleCreateFeedback(request, env);
     }
 
@@ -291,9 +304,9 @@ export default {
     }
 
     if (url.pathname === '/api/rooms' && request.method === 'POST') {
-      if (!allowIpRequest(request, 'write')) return Response.json({ error: 'Too many requests' }, { status: 429 });
+      if (!allowIpRequest(request, 'write')) return rateLimited('/api/rooms');
       const parsed = await readBoundedJsonBody(request, MAX_JSON_BODY_BYTES, true);
-      if (!parsed.ok) return Response.json({ error: parsed.error }, { status: parsed.status });
+      if (!parsed.ok) return bodyErrorResponse('/api/rooms', parsed);
       const body = parsed.body;
       const hostClientId = typeof body.hostClientId === 'string' && body.hostClientId.length >= 8 && body.hostClientId.length <= 64
         ? body.hostClientId
@@ -306,9 +319,9 @@ export default {
     }
 
     if (url.pathname === '/api/rooms/promote' && request.method === 'POST') {
-      if (!allowIpRequest(request, 'write')) return Response.json({ error: 'Too many requests' }, { status: 429 });
+      if (!allowIpRequest(request, 'write')) return rateLimited('/api/rooms/promote');
       const parsed = await readBoundedJsonBody(request, 262_144);
-      if (!parsed.ok) return Response.json({ error: parsed.error }, { status: parsed.status });
+      if (!parsed.ok) return bodyErrorResponse('/api/rooms/promote', parsed);
       const body = parsed.body;
       for (let attempt = 0; attempt < 8; attempt++) {
         const code = randomCode(CODE_ALPHABET, 4);
@@ -388,6 +401,7 @@ export class Room extends DurableObject<Env> {
     this.pokeMap.clear();
     this.lastCoastersJson = '{}';
     await this.ctx.storage.setAlarm(Date.now() + ROOM_TTL_MS);
+    logEvent('room_created', { code, hasHost: Boolean(hostClientId) });
     return true;
   }
 
@@ -427,6 +441,12 @@ export class Room extends DurableObject<Env> {
     this.pushSubs = {};
     this.pokeMap.clear();
     this.lastCoastersJson = coastersJson;
+    logEvent('room_promoted', {
+      code,
+      phase: promoted.data.phase,
+      players: promoted.data.players.length,
+      actions: promoted.data.actions.length,
+    });
     return { ok: true, code, token: promoted.hostToken };
   }
 
@@ -461,6 +481,7 @@ export class Room extends DurableObject<Env> {
   override async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
     if (!this.core || typeof message !== 'string') return;
     if (message.length > MAX_WS_MESSAGE_BYTES) {
+      logEvent('ws_message_too_large', { code: this.core.data.code, bytes: message.length });
       this.send(ws, { t: 'error', code: 'BAD_MESSAGE', message: 'Message too large' });
       return;
     }
@@ -533,6 +554,7 @@ export class Room extends DurableObject<Env> {
       return;
     }
     const isWelcomeMsg = msgType === 'hello' || msgType === 'syncHostRoster';
+    const prevPhase = this.core.data.phase;
     const result = this.core.handle(attachment.clientId, parsed);
 
     if (result.error) {
@@ -552,6 +574,13 @@ export class Room extends DurableObject<Env> {
       return;
     }
     if (result.changed) {
+      if (prevPhase !== 'ended' && this.core.data.phase === 'ended') {
+        logEvent('room_ended', {
+          code: this.core.data.code,
+          players: this.core.data.players.length,
+          actions: this.core.data.actions.length,
+        });
+      }
       const { room, coasters } = splitRoomForStorage(this.core.data);
       const coastersJson = JSON.stringify(coasters);
       const writes: Promise<void>[] = [
@@ -657,6 +686,13 @@ export class Room extends DurableObject<Env> {
         const payload = buildPushPayload(entry.lang, this.core!.data.code, turnFor.get(clientId) ?? null, drinksFor.get(clientId) ?? []);
         if (!payload) return;
         const res = await sendWebPush(entry.subscription, payload, vapid);
+        if (!res.ok) {
+          logEvent('push_failed', {
+            code: this.core!.data.code,
+            status: res.status ?? 0,
+            gone: Boolean(res.gone),
+          });
+        }
         if (res.gone) goneEntries.push({ id: clientId, endpoint });
       }),
     );
@@ -692,6 +728,13 @@ export class Room extends DurableObject<Env> {
       url: `/?room=${code}`,
     };
     const res = await sendWebPush(entry.subscription, payload, vapid, 300);
+    if (!res.ok) {
+      logEvent('push_failed', {
+        code,
+        status: res.status ?? 0,
+        gone: Boolean(res.gone),
+      });
+    }
     if (res.gone && this.pushSubs[ownerId]?.subscription.endpoint === endpoint) {
       delete this.pushSubs[ownerId];
       await this.ctx.storage.put('pushSubs', this.pushSubs);
@@ -711,6 +754,7 @@ export class Room extends DurableObject<Env> {
 
   override async webSocketError(ws: WebSocket): Promise<void> {
     this.socketLimits.delete(ws);
+    logEvent('ws_error', { code: this.core?.data.code ?? 'unknown' });
     try {
       ws.close(1011, 'socket error');
     } catch {
@@ -725,6 +769,10 @@ export class Room extends DurableObject<Env> {
       await this.ctx.storage.setAlarm(Date.now() + ROOM_TTL_MS);
       return;
     }
+    logEvent('room_expired', {
+      code: this.core?.data.code ?? 'unknown',
+      actions: this.core?.data.actions.length ?? 0,
+    });
     for (const socket of this.ctx.getWebSockets()) socket.close(4000, 'room expired');
     await this.ctx.storage.deleteAll();
     this.core = null;

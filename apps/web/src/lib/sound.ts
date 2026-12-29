@@ -50,12 +50,18 @@ function getSplashBuffer(ac: AudioContext): AudioBuffer {
 }
 
 export function unlockAudio(): void {
+  if (typeof window === 'undefined') return;
   if (!ctx) {
     const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!AC) return;
     ctx = new AC();
   }
-  if (ctx.state !== 'running') void ctx.resume();
+  if (ctx.state !== 'running') void ctx.resume().catch(() => undefined);
+}
+
+export function resumeAudio(): void {
+  if (!ctx || ctx.state === 'running') return;
+  void ctx.resume().catch(() => undefined);
 }
 
 function running(): AudioContext | null {

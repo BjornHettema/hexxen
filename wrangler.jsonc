@@ -2,6 +2,7 @@
   "name": "hexxen",
   "main": "apps/worker/src/index.ts",
   "compatibility_date": "2026-11-01",
+  "observability": { "enabled": true },
   "assets": {
     "directory": "./apps/web/dist",
     "binding": "ASSETS",

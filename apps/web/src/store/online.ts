@@ -19,7 +19,7 @@ import { autoRefreshForBuildMismatch } from '../lib/reload.ts';
 import { useData } from './data.ts';
 import { buildEntry, useHistory } from './history.ts';
 import { orderedBadgeIds, reconcileBadgesFromHistory } from './badges.ts';
-import { applyDelta, buildHardSync, reconcileSnapshot, sameValue } from './onlineSync.ts';
+import { applyDelta, buildHardSync, reconcileSnapshot, reconnectDelayMs, sameValue, type OutboxEntry } from './onlineSync.ts';
 
 export type OnlineStatus = 'idle' | 'connecting' | 'open' | 'reconnecting' | 'closed';
 
@@ -69,6 +69,7 @@ interface OnlineStore {
   snapshot: RoomSnapshot | null;
   actions: Action[];
   pending: Action[];
+  outbox: OutboxEntry[];
   state: GameState | null;
   events: GameEvent[];
   lastEvents: GameEvent[];
@@ -206,6 +207,13 @@ export function roomLink(code: string): string {
 
 function socketUrl(code: string): string {
   return `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/rooms/${code}/ws`;
+}
+
+function makeActionId(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
 export const useOnline = create<OnlineStore>((set, get) => {
@@ -389,7 +397,7 @@ export const useOnline = create<OnlineStore>((set, get) => {
     set({ status: 'reconnecting' });
     if (!get().joined || retries === 1 || retries % 3 === 0) void checkRoom();
     if (retryTimer) clearTimeout(retryTimer);
-    retryTimer = setTimeout(connect, Math.min(8000, 400 * 2 ** Math.min(retries, 5)));
+    retryTimer = setTimeout(connect, reconnectDelayMs(retries));
   };
 
   const fail = (s: WebSocket) => {
@@ -481,6 +489,19 @@ export const useOnline = create<OnlineStore>((set, get) => {
     }
   };
 
+  const flushOutbox = () => {
+    const { outbox, snapshot } = get();
+    if (outbox.length === 0) return;
+    if (snapshot?.phase !== 'playing') {
+      set({ pending: [], outbox: [] });
+      return;
+    }
+    if (socket?.readyState !== WebSocket.OPEN) return;
+    for (const entry of outbox) {
+      rawSend({ t: 'action', action: entry.action, actionId: entry.actionId });
+    }
+  };
+
   const onMessage = (msg: ServerMessage) => {
     if (msg.t === 'welcome') {
       resyncPending = false;
@@ -498,6 +519,7 @@ export const useOnline = create<OnlineStore>((set, get) => {
         set({ error: { code: 'VERSION_MISMATCH', message: 'App version mismatch' } });
         return;
       }
+      flushOutbox();
       if (code) checkMissedOnWelcome(code, get().events.length, prevCount);
       sendVisibility();
       syncPushSub();
@@ -707,6 +729,7 @@ export const useOnline = create<OnlineStore>((set, get) => {
     snapshot: null,
     actions: [],
     pending: [],
+    outbox: [],
     state: null,
     events: [],
     lastEvents: [],
@@ -822,6 +845,7 @@ export const useOnline = create<OnlineStore>((set, get) => {
           snapshot: null,
           actions: [],
           pending: [],
+          outbox: [],
           state: null,
           events: [],
           lastEvents: [],
@@ -931,6 +955,7 @@ export const useOnline = create<OnlineStore>((set, get) => {
         snapshot: null,
         actions: [],
         pending: [],
+        outbox: [],
         state: null,
         events: [],
         lastEvents: [],
@@ -977,6 +1002,7 @@ export const useOnline = create<OnlineStore>((set, get) => {
         snapshot: null,
         actions: [],
         pending: [],
+        outbox: [],
         state: null,
         events: [],
         lastEvents: [],
@@ -1004,7 +1030,7 @@ export const useOnline = create<OnlineStore>((set, get) => {
     },
 
     dispatch(action) {
-      const { state, snapshot, clientId, actions, pending } = get();
+      const { state, snapshot, clientId, actions, pending, outbox } = get();
       if (!state || !snapshot || !clientId || snapshot.phase !== 'playing') return null;
       if (TURN_ACTIONS.has(action.type)) {
         const current = state.round?.turn.playerId;
@@ -1036,16 +1062,18 @@ export const useOnline = create<OnlineStore>((set, get) => {
         }
         throw e;
       }
+      const actionId = makeActionId();
       set({
         actions: [...actions, ...batch],
         pending: [...pending, ...batch],
+        outbox: [...outbox, { actionId, action, batchLen: batch.length }],
         state: next,
         events: [...get().events, ...fresh],
         lastEvents: fresh,
         seq: get().seq + 1,
         quiet: false,
       });
-      rawSend({ t: 'action', action });
+      rawSend({ t: 'action', action, actionId });
       return fresh;
     },
 
@@ -1102,6 +1130,7 @@ export const useOnline = create<OnlineStore>((set, get) => {
         snapshot: null,
         actions: [],
         pending: [],
+        outbox: [],
         state: null,
         events: [],
         lastEvents: [],

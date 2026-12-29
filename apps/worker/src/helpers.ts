@@ -351,5 +351,11 @@ export async function upgradeLegacyRecordIfNeeded(
   return upgraded;
 }
 
+export type LogMeta = Record<string, string | number | boolean>;
+
+export function logEvent(event: string, data?: LogMeta): void {
+  console.log(JSON.stringify({ event, ...(data ?? {}) }));
+}
+
 
 

@@ -50,9 +50,10 @@ export interface RoomData {
   createdAt: number;
   updatedAt: number;
   tokens?: Record<string, string>;
+  recentActionIds?: string[];
 }
 
-export interface RoomSnapshot extends Omit<RoomData, 'updatedAt' | 'tokens'> {
+export interface RoomSnapshot extends Omit<RoomData, 'updatedAt' | 'tokens' | 'recentActionIds'> {
   connected: string[];
 }
 
@@ -118,7 +119,7 @@ export type ClientMessage =
   | { t: 'setTable'; table: TableSpec }
   | { t: 'setLocation'; location: string }
   | { t: 'start'; starterId?: string }
-  | { t: 'action'; action: Action }
+  | { t: 'action'; action: Action; actionId?: string }
   | { t: 'skip' }
   | { t: 'undo' }
   | { t: 'removePlayer'; playerId: string }

@@ -18,6 +18,7 @@ import {
 
 export const MAX_ROOM_PLAYERS = 32;
 export const MAX_ROOM_ACTIONS = 4000;
+const MAX_RECENT_ACTION_IDS = 64;
 
 export interface HandleResult {
   changed: boolean;
@@ -522,8 +523,8 @@ export class RoomCore {
   }
 
   snapshot(connected: string[]): RoomSnapshot {
-    const { updatedAt: _u, tokens: _t, ...rest } = this.data;
-    return { ...(JSON.parse(JSON.stringify(rest)) as Omit<RoomData, 'updatedAt' | 'tokens'>), connected };
+    const { updatedAt: _u, tokens: _t, recentActionIds: _r, ...rest } = this.data;
+    return { ...(JSON.parse(JSON.stringify(rest)) as Omit<RoomData, 'updatedAt' | 'tokens' | 'recentActionIds'>), connected };
   }
 
   handle(clientId: string | null, raw: unknown): HandleResult {
@@ -559,7 +560,7 @@ export class RoomCore {
       case 'start':
         return isHost ? this.start(msg.starterId) : hostOnly();
       case 'action':
-        return this.action(clientId, isHost, msg.action);
+        return this.action(clientId, isHost, msg.action, msg.actionId);
       case 'skip':
         return isHost ? this.skip() : hostOnly();
       case 'undo':
@@ -910,8 +911,24 @@ export class RoomCore {
     return this.touch(r);
   }
 
-  private action(clientId: string, isHost: boolean, rawAction: unknown): HandleResult {
+  private recordActionId(dedupKey: string | null): void {
+    if (!dedupKey) return;
+    const list = (this.data.recentActionIds ??= []);
+    list.push(dedupKey);
+    if (list.length > MAX_RECENT_ACTION_IDS) {
+      list.splice(0, list.length - MAX_RECENT_ACTION_IDS);
+    }
+  }
+
+  private action(clientId: string, isHost: boolean, rawAction: unknown, rawActionId?: unknown): HandleResult {
     if (this.data.phase !== 'playing') return fail('WRONG_PHASE', 'The game is not running');
+    if (rawActionId !== undefined && (typeof rawActionId !== 'string' || !SAFE_ID_RE.test(rawActionId))) {
+      return fail('BAD_MESSAGE', 'Invalid action id');
+    }
+    const dedupKey = typeof rawActionId === 'string' ? `${clientId}:${rawActionId}` : null;
+    if (dedupKey && this.data.recentActionIds?.includes(dedupKey)) {
+      return { changed: false };
+    }
     if (!rawAction || typeof rawAction !== 'object' || typeof (rawAction as { type?: unknown }).type !== 'string') {
       return fail('BAD_MESSAGE', 'Invalid action');
     }
@@ -925,7 +942,9 @@ export class RoomCore {
       if (!current || owner !== clientId) return fail('NOT_YOUR_TURN', 'It is not your turn');
       const prevVersion = this.data.version;
       const r = this.runEngine([clean]);
-      return Array.isArray(r) ? { ...this.touch(r), delta: { prevVersion, actions: [clean] } } : r;
+      if (!Array.isArray(r)) return r;
+      this.recordActionId(dedupKey);
+      return { ...this.touch(r), delta: { prevVersion, actions: [clean] } };
     }
 
     if (actionType === 'startRound') {
@@ -940,6 +959,7 @@ export class RoomCore {
       const prevVersion = this.data.version;
       const r = this.runEngine(actions);
       if (!Array.isArray(r)) return r;
+      this.recordActionId(dedupKey);
       this.data.pendingSeats = [];
       return { ...this.touch(r), delta: { prevVersion, actions, pendingSeats: [] } };
     }

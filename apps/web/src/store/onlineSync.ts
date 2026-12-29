@@ -3,11 +3,18 @@ import type { RoomSnapshot, ServerMessage } from '@hexxen/room';
 
 export type DeltaMessage = Extract<ServerMessage, { t: 'delta' }>;
 
+export interface OutboxEntry {
+  actionId: string;
+  action: Action;
+  batchLen: number;
+}
+
 export interface OnlineSyncState {
   version: number;
   undos: number;
   actions: Action[];
   pending: Action[];
+  outbox?: OutboxEntry[];
   state: GameState | null;
   events: GameEvent[];
   seq: number;
@@ -20,6 +27,7 @@ export interface SyncPatch {
   undos?: number;
   actions?: Action[];
   pending?: Action[];
+  outbox?: OutboxEntry[];
   state?: GameState | null;
   events?: GameEvent[];
   lastEvents?: GameEvent[];
@@ -38,6 +46,27 @@ export function sameValue(a: unknown, b: unknown): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
 }
 
+export function trimOutbox(outbox: OutboxEntry[], confirmedCount: number): OutboxEntry[] {
+  let remaining = confirmedCount;
+  let i = 0;
+  while (i < outbox.length && remaining > 0) {
+    const entry = outbox[i]!;
+    if (remaining >= entry.batchLen) {
+      remaining -= entry.batchLen;
+      i += 1;
+    } else {
+      return [{ ...entry, batchLen: entry.batchLen - remaining }, ...outbox.slice(i + 1)];
+    }
+  }
+  return outbox.slice(i);
+}
+
+export function reconnectDelayMs(retries: number, rand = Math.random()): number {
+  const cap = Math.min(8000, 400 * 2 ** Math.min(Math.max(1, retries), 5));
+  const clamped = Math.min(1, Math.max(0, rand));
+  return Math.max(250, Math.floor(clamped * cap));
+}
+
 export function fullReplay(actions: Action[]): { state: GameState | null; events: GameEvent[] } {
   if (actions.length === 0) return { state: null, events: [] };
   return replay(actions);
@@ -50,6 +79,7 @@ export function buildHardSync(snapshot: RoomSnapshot, seq: number, resync: numbe
     undos: snapshot.undos,
     actions: snapshot.actions,
     pending: [],
+    outbox: [],
     state,
     events,
     lastEvents: [],
@@ -84,6 +114,7 @@ export function applyDelta(local: OnlineSyncState, msg: DeltaMessage, isCatchUp:
     const patch: SyncPatch = {
       version: msg.version,
       pending: local.pending.slice(msg.actions.length),
+      outbox: trimOutbox(local.outbox ?? [], msg.actions.length),
       ...(nextSnapshot ? { snapshot: nextSnapshot } : {}),
     };
     return { kind: 'patch', patch, snapshot: nextSnapshot };
@@ -120,7 +151,7 @@ export function reconcileSnapshot(local: OnlineSyncState, snapshot: RoomSnapshot
   const server = snapshot.actions;
   if (local.actions.length === 0 || !local.state) {
     if (server.length > 0 || local.state) return buildHardSync(snapshot, local.seq, local.resync);
-    return { version: snapshot.version, undos: snapshot.undos, pending: [] };
+    return { version: snapshot.version, undos: snapshot.undos, pending: [], outbox: [] };
   }
   if (snapshot.undos !== local.undos) {
     return buildHardSync(snapshot, local.seq, local.resync);
@@ -131,7 +162,7 @@ export function reconcileSnapshot(local: OnlineSyncState, snapshot: RoomSnapshot
   }
   if (common === local.actions.length) {
     if (server.length === local.actions.length) {
-      return { version: snapshot.version, undos: snapshot.undos, pending: [] };
+      return { version: snapshot.version, undos: snapshot.undos, pending: [], outbox: [] };
     }
     let nextState = local.state;
     const fresh: GameEvent[] = [];
@@ -149,6 +180,7 @@ export function reconcileSnapshot(local: OnlineSyncState, snapshot: RoomSnapshot
       undos: snapshot.undos,
       actions: server,
       pending: [],
+      outbox: [],
       state: nextState,
       events: [...local.events, ...fresh],
       lastEvents: fresh,
@@ -157,10 +189,13 @@ export function reconcileSnapshot(local: OnlineSyncState, snapshot: RoomSnapshot
     };
   }
   if (common === server.length) {
+    const remaining = local.actions.slice(common);
+    const confirmedCount = Math.max(0, local.pending.length - remaining.length);
     return {
       version: snapshot.version,
       undos: snapshot.undos,
-      pending: local.actions.slice(common),
+      pending: remaining,
+      outbox: trimOutbox(local.outbox ?? [], confirmedCount),
     };
   }
   return buildHardSync(snapshot, local.seq, local.resync);

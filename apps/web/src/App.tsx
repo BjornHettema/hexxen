@@ -11,6 +11,7 @@ import { SettingsScreen } from './screens/Settings.tsx';
 import { Rules } from './screens/Rules.tsx';
 import { PlayChoice } from './screens/PlayChoice.tsx';
 import { checkBuildFreshness } from './lib/reload.ts';
+import { resumeAudio, unlockAudio } from './lib/sound.ts';
 import { useScreenWakeLock } from './lib/wakeLock.ts';
 import { InviteJoinSheet } from './components/InviteJoinSheet.tsx';
 import { WhatsNewSheet } from './components/WhatsNewSheet.tsx';
@@ -102,8 +103,17 @@ export function App() {
   }, []);
 
   useEffect(() => {
+    const onPointerDown = () => {
+      if (useData.getState().settings.sound) unlockAudio();
+    };
+    document.addEventListener('pointerdown', onPointerDown, { passive: true, capture: true });
+    return () => document.removeEventListener('pointerdown', onPointerDown, { capture: true });
+  }, []);
+
+  useEffect(() => {
     const onVis = () => {
       if (document.visibilityState !== 'visible') return;
+      if (useData.getState().settings.sound) resumeAudio();
       const cur = useApp.getState().screen;
       if (cur === 'home' || cur === 'play') {
         void checkBuildFreshness(useApp.getState().inviteCode ?? null);

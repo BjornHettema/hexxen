@@ -302,4 +302,21 @@ describe('P1-05 hardening and 8-char recovery codes', () => {
     expect(secondPass.recoveryCode).toBe(upgraded.recoveryCode);
     expect(secondPass.updatedAt).toBe(5000);
   });
+
+  it('logs zero-PII structured JSON events', async () => {
+    const { logEvent } = await import('../src/helpers.ts');
+    const spy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    try {
+      logEvent('room_created', { code: 'ABCD', hasHost: true, players: 2 });
+      expect(spy).toHaveBeenCalledTimes(1);
+      expect(JSON.parse(String(spy.mock.calls[0]?.[0]))).toEqual({
+        event: 'room_created',
+        code: 'ABCD',
+        hasHost: true,
+        players: 2,
+      });
+    } finally {
+      spy.mockRestore();
+    }
+  });
 });

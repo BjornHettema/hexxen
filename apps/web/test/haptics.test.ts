@@ -9,6 +9,7 @@ function stubNavigator(userAgent: string, vibrate?: (pattern: number | number[])
 }
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -31,7 +32,8 @@ describe('haptics diagnostic', () => {
     expect(testHapticPulse()).toBe('unsupported');
   });
 
-  it('reports sent on iOS Safari via hidden switch label click', () => {
+  it('fires exactly one synchronous switch label click on iOS Safari for multi-pulse patterns', () => {
+    vi.useFakeTimers();
     const click = vi.fn();
     const fakeLabel = {
       htmlFor: '',
@@ -53,6 +55,34 @@ describe('haptics diagnostic', () => {
     stubNavigator('Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) Version/18.2 Safari/605.1.15');
     expect(browserName()).toBe('Safari 18 · iOS');
     expect(testHapticPulse()).toBe('sent');
+    vi.advanceTimersByTime(1000);
     expect(click).toHaveBeenCalledTimes(1);
+  });
+
+  it('blocks iOS switch haptic fallback when userActivation is inactive', () => {
+    const click = vi.fn();
+    const fakeLabel = {
+      htmlFor: '',
+      style: { cssText: '' },
+      setAttribute: vi.fn(),
+      appendChild: vi.fn(),
+      click,
+    };
+    const fakeInput = {
+      type: '',
+      id: '',
+      tabIndex: 0,
+      setAttribute: vi.fn(),
+    };
+    vi.stubGlobal('document', {
+      createElement: (tag: string) => (tag === 'input' ? fakeInput : fakeLabel),
+      body: { appendChild: vi.fn() },
+    });
+    vi.stubGlobal('navigator', {
+      userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) Version/18.2 Safari/605.1.15',
+      userActivation: { isActive: false },
+    });
+    expect(testHapticPulse()).toBe('blocked');
+    expect(click).toHaveBeenCalledTimes(0);
   });
 });

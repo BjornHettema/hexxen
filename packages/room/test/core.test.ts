@@ -950,3 +950,59 @@ describe('draft lobby syncHostRoster and explicit starterId', () => {
     expect(core.game.round?.turn.playerId).toBe('prof-cas');
   });
 });
+
+describe('action deduplication', () => {
+  it('applies duplicate actionId once and strips recentActionIds from snapshots', () => {
+    const core = started();
+    const first = core.handle(HOST, { t: 'action', action: { type: 'throw', dice: [5, 3] }, actionId: 'act-1' });
+    expect(first.changed).toBe(true);
+    const versionAfterFirst = core.data.version;
+    const actionCountAfterFirst = core.data.actions.length;
+
+    const duplicate = core.handle(HOST, { t: 'action', action: { type: 'throw', dice: [5, 3] }, actionId: 'act-1' });
+    expect(duplicate).toEqual({ changed: false });
+    expect(core.data.version).toBe(versionAfterFirst);
+    expect(core.data.actions).toHaveLength(actionCountAfterFirst);
+
+    const snap = core.snapshot([HOST, BAS]) as unknown as Record<string, unknown>;
+    expect('recentActionIds' in snap).toBe(false);
+  });
+
+  it('scopes actionId deduplication per client', () => {
+    const core = started();
+    expect(core.handle(HOST, { t: 'action', action: { type: 'throw', dice: [5, 4] }, actionId: 'shared-1' }).changed).toBe(true);
+    expect(core.handle(HOST, { t: 'action', action: { type: 'throw', dice: [6, 2] }, actionId: 'shared-2' }).changed).toBe(true);
+    expect(core.handle(HOST, { t: 'action', action: { type: 'stop' }, actionId: 'shared-3' }).changed).toBe(true);
+    const basMove = core.handle(BAS, { t: 'action', action: { type: 'throw', dice: [4, 3] }, actionId: 'shared-1' });
+    expect(basMove.changed).toBe(true);
+  });
+
+  it('rejects invalid actionId values and ignores rejected actions for dedup', () => {
+    const core = started();
+    expect(core.handle(HOST, { t: 'action', action: { type: 'throw', dice: [5, 3] }, actionId: '' }).error?.code).toBe('BAD_MESSAGE');
+    expect(core.handle(HOST, { t: 'action', action: { type: 'throw', dice: [5, 3] }, actionId: 'bad id!' }).error?.code).toBe('BAD_MESSAGE');
+
+    const badStop = core.handle(HOST, { t: 'action', action: { type: 'stop' }, actionId: 'retry-id' });
+    expect(badStop.error?.code).toBe('ENGINE');
+    expect(core.data.recentActionIds).toBeUndefined();
+
+    const validThrow = core.handle(HOST, { t: 'action', action: { type: 'throw', dice: [5, 3] }, actionId: 'retry-id' });
+    expect(validThrow.changed).toBe(true);
+    expect(core.data.recentActionIds).toEqual([`${HOST}:retry-id`]);
+  });
+
+  it('caps recentActionIds at 64 entries', () => {
+    const core = started();
+    let seq = 0;
+    for (let round = 0; round < 17; round++) {
+      while (core.game.round !== null) {
+        const id = core.game.round.turn.playerId;
+        expect(core.handle(id, { t: 'action', action: { type: 'throw', dice: [5, 4] }, actionId: `a-${++seq}` }).changed).toBe(true);
+        expect(core.handle(id, { t: 'action', action: { type: 'stop' }, actionId: `a-${++seq}` }).changed).toBe(true);
+      }
+      expect(core.handle(HOST, { t: 'action', action: { type: 'startRound' }, actionId: `r-${round}` }).changed).toBe(true);
+    }
+    expect((core.data.recentActionIds?.length ?? 0) <= 64).toBe(true);
+    expect(core.data.recentActionIds?.length).toBe(64);
+  });
+});
