@@ -41,6 +41,19 @@ async function runUnifiedLobby(baseUrl) {
     await hostPage.goto(baseUrl);
     await setQualityOff(hostPage);
 
+    await hostPage.getByRole('button', { name: 'Spelen' }).click();
+    await hostPage.locator('.play-qr-bar .room-code').waitFor({ state: 'visible', timeout: 10000 });
+    const draftCode = (await hostPage.locator('.play-qr-bar .room-code').textContent())?.trim() ?? '';
+    assert(/^[A-Z]{4}$/.test(draftCode), `Expected Always-Ready 4-letter draft code, got "${draftCode}"`);
+    await hostPage.locator('.qr-mini-btn').click();
+    const miniInvite = hostPage.locator('dialog.sheet-dialog[open]').filter({ has: hostPage.locator('.room-code') });
+    await miniInvite.waitFor({ state: 'visible', timeout: 5000 });
+    assert((await miniInvite.locator('svg').count()) > 0, 'Expected enlarged QR svg in RoomInviteSheet');
+    await miniInvite.locator('button.btn.primary.block', { hasText: 'Sluiten' }).click();
+    await miniInvite.waitFor({ state: 'detached', timeout: 5000 });
+    await hostPage.locator('.topbar').getByRole('button', { name: 'Terug' }).click();
+    await hostPage.getByRole('button', { name: 'Spelen', exact: true }).waitFor({ state: 'visible', timeout: 5000 });
+
     await hostCtx.setOffline(true);
     await hostPage.getByRole('button', { name: 'Spelen' }).click();
     await createProfile(hostPage, 'Anna');

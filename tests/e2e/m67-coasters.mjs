@@ -43,7 +43,6 @@ async function runM67Coasters(baseUrl) {
     await profileSheet.getByRole('button', { name: 'Opslaan' }).click();
     await profileSheet.waitFor({ state: 'detached', timeout: 5000 });
 
-    await hostPage.getByRole('button', { name: 'Andere telefoons uitnodigen' }).click();
     await hostPage.locator('.room-code').waitFor({ state: 'visible', timeout: 10000 });
     const code = (await hostPage.locator('.room-code').textContent())?.trim() ?? '';
     assert(/^[A-Z]{4}$/.test(code), `Expected 4-letter room code, got ${code}`);

@@ -202,13 +202,12 @@ async function runPost60Fixes(baseUrl) {
     await hostPage.getByLabel('Naam').fill('Anna');
     await hostPage.getByRole('button', { name: 'Opslaan', exact: true }).click();
     await hostPage.locator('.sheet-drawer').waitFor({ state: 'detached', timeout: 5000 });
-    await hostPage.getByRole('button', { name: 'Andere telefoons uitnodigen' }).click();
     await hostPage.locator('.room-code').waitFor({ state: 'visible', timeout: 10000 });
 
     const code = (await hostPage.locator('.room-code').textContent())?.trim() ?? '';
     assert(/^[A-Z]{4}$/.test(code), `Expected 4-letter room code, got ${code}`);
-    await hostPage.locator('#lobby-location').fill('De Stamkroeg');
-    await hostPage.locator('#lobby-location').blur();
+    await hostPage.locator('#setup-location').fill('De Stamkroeg');
+    await hostPage.locator('#setup-location').blur();
 
     await joinPage.goto(baseUrl);
     await setQualityOff(joinPage);

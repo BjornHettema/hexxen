@@ -6,6 +6,7 @@ import {
   installRiggedRandom,
   launchBrowser,
   newMobilePage,
+  setQualityOff,
   withServer,
 } from './helpers.mjs';
 
@@ -151,42 +152,48 @@ async function runM6Table(baseUrl) {
     assert(failedRequests.length === 0, `Unexpected network failures:\n${failedRequests.join('\n')}`);
     await page.close();
 
-    const riggedPage = await newMobilePage(context);
-    await installRiggedRandom(riggedPage, [5, 3, 4, 1, 0]);
-    await riggedPage.goto(baseUrl);
-    await riggedPage.locator('.home-backdrop').waitFor({ state: 'attached', timeout: 5000 });
-    await seedGameWithCockedThrow(riggedPage);
-    await riggedPage.reload();
+    const riggedContext = await createMobileContext(browser);
+    try {
+      const riggedPage = await newMobilePage(riggedContext);
+      await installRiggedRandom(riggedPage, [5, 3, 4, 1, 0]);
+      await riggedPage.goto(baseUrl);
+      await riggedPage.locator('.home-backdrop').waitFor({ state: 'attached', timeout: 5000 });
+      await setQualityOff(riggedPage);
+      await seedGameWithCockedThrow(riggedPage);
+      await riggedPage.reload();
 
-    await riggedPage.getByRole('button', { name: 'Verder spelen', exact: true }).click();
-    await riggedPage.locator('.pass-screen button.primary').click();
+      await riggedPage.getByRole('button', { name: 'Verder spelen', exact: true }).click();
+      await riggedPage.locator('.pass-screen button.primary').click();
 
-    await riggedPage.locator('.hud-bottom button', { hasText: /^\s*Gooi\s*$/ }).click();
-    await riggedPage.locator('.hud-bottom .result').waitFor({ state: 'visible', timeout: 5000 });
-    const score1 = (await riggedPage.locator('.hud-bottom .result').textContent())?.trim();
-    assert(score1 === '64', `Expected 64 after throw-1 cocked rethrow, got ${score1}`);
+      await riggedPage.locator('.hud-bottom button', { hasText: /^\s*Gooi\s*$/ }).click();
+      await riggedPage.locator('.hud-bottom .result').waitFor({ state: 'visible', timeout: 5000 });
+      const score1 = (await riggedPage.locator('.hud-bottom .result').textContent())?.trim();
+      assert(score1 === '64', `Expected 64 after throw-1 cocked rethrow, got ${score1}`);
 
-    const hintAfterThrow1 = await riggedPage.locator('.hud-bottom .hint.small').textContent();
-    assert(
-      hintAfterThrow1 && !hintAfterThrow1.includes('Vasthouden al gebruikt'),
-      `Expected holdUsed to remain false after cockedThrow, got hint: ${hintAfterThrow1}`,
-    );
+      const hintAfterThrow1 = await riggedPage.locator('.hud-bottom .hint.small').textContent();
+      assert(
+        hintAfterThrow1 && !hintAfterThrow1.includes('Vasthouden al gebruikt'),
+        `Expected holdUsed to remain false after cockedThrow, got hint: ${hintAfterThrow1}`,
+      );
 
-    await riggedPage.locator('button.die-chip').first().click();
-    await riggedPage.getByRole('button', { name: 'Gooi 1 opnieuw' }).click();
-    await riggedPage.locator('.hud-bottom button', { hasText: /^\s*Gooi\s*$/ }).click();
+      await riggedPage.locator('button.die-chip').first().click();
+      await riggedPage.getByRole('button', { name: 'Gooi 1 opnieuw' }).click();
+      await riggedPage.locator('.hud-bottom button', { hasText: /^\s*Gooi\s*$/ }).click();
 
-    const hintAfterHold = await riggedPage.locator('.hud-bottom .hint.small').textContent();
-    assert(
-      hintAfterHold && hintAfterHold.includes('Vasthouden al gebruikt'),
-      `Expected holdUsed to be true after 1-die hold on throw 2, got hint: ${hintAfterHold}`,
-    );
+      const hintAfterHold = await riggedPage.locator('.hud-bottom .hint.small').textContent();
+      assert(
+        hintAfterHold && hintAfterHold.includes('Vasthouden al gebruikt'),
+        `Expected holdUsed to be true after 1-die hold on throw 2, got hint: ${hintAfterHold}`,
+      );
 
-    await riggedPage.getByRole('button', { name: 'Gooi beide opnieuw' }).click();
-    await riggedPage.locator('.hud-bottom button', { hasText: /^\s*Gooi\s*$/ }).click();
-    await riggedPage.locator('.turn-done-pop .plaque-badge-21').waitFor({ state: 'visible', timeout: 5000 });
+      await riggedPage.getByRole('button', { name: 'Gooi beide opnieuw' }).click();
+      await riggedPage.locator('.hud-bottom button', { hasText: /^\s*Gooi\s*$/ }).click();
+      await riggedPage.locator('.turn-done-pop .plaque-badge-21').waitFor({ state: 'visible', timeout: 5000 });
 
-    assertNoPageErrors(riggedPage);
+      assertNoPageErrors(riggedPage);
+    } finally {
+      await riggedContext.close();
+    }
     console.log('[m6-table] PASS');
   } finally {
     await browser.close();

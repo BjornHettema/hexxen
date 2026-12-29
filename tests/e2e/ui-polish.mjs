@@ -162,6 +162,8 @@ async function testAndroidBackAndLocalGameMenu(page, baseUrl) {
 
   await menuDrawer.getByRole('button', { name: 'Instellingen' }).click();
   await menuDrawer.locator('#menu-title', { hasText: 'Instellingen' }).waitFor({ state: 'visible', timeout: 5000 });
+  assert((await menuDrawer.getByText('Taal', { exact: true }).count()) === 0, 'Expected Language section hidden in in-game Settings');
+  assert((await menuDrawer.getByText('Spelerscode & meldingen', { exact: true }).count()) === 0, 'Expected Player code section hidden in in-game Settings');
   await menuDrawer.locator('.sheet-header').getByRole('button', { name: 'Terug' }).click();
   await menuDrawer.locator('#menu-title', { hasText: 'Menu' }).waitFor({ state: 'visible', timeout: 5000 });
 
@@ -265,14 +267,10 @@ async function testOnlineLobbyAndGameConfirmSheets(browser, baseUrl) {
     await leaveHostPage.getByLabel('Naam').fill('HostLeave');
     await leaveHostPage.getByRole('button', { name: 'Opslaan', exact: true }).click();
     await leaveHostPage.locator('.sheet-drawer').waitFor({ state: 'detached', timeout: 5000 });
-    await leaveHostPage.getByRole('button', { name: 'Andere telefoons uitnodigen' }).click();
-    await leaveHostPage.locator('.room-code').waitFor({ state: 'visible', timeout: 10000 });
+    await leaveHostPage.locator('.play-qr-bar .room-code').waitFor({ state: 'visible', timeout: 10000 });
     await leaveHostPage.locator('.topbar').getByRole('button', { name: 'Terug' }).click();
-    const hostLeaveConfirm = await waitForSheetSettled(leaveHostPage, 'dialog.sheet-dialog.confirm-sheet[open] .sheet-drawer');
-    await hostLeaveConfirm.getByRole('button', { name: 'Spel verlaten' }).click();
-    await hostLeaveConfirm.waitFor({ state: 'detached', timeout: 5000 });
-    await leaveHostPage.waitForTimeout(350);
-    await leaveHostPage.locator('h1', { hasText: 'Spelen' }).waitFor({ state: 'visible', timeout: 5000 });
+    await leaveHostPage.getByRole('button', { name: 'Spelen', exact: true }).waitFor({ state: 'visible', timeout: 5000 });
+    assert((await leaveHostPage.locator('dialog.sheet-dialog.confirm-sheet[open]').count()) === 0, 'Expected silent Back exit when solo in draft lobby');
     assertNoPageErrors(leaveHostPage);
 
     await hostPage.goto(baseUrl);
@@ -282,10 +280,9 @@ async function testOnlineLobbyAndGameConfirmSheets(browser, baseUrl) {
     await hostPage.getByLabel('Naam').fill('Anna');
     await hostPage.getByRole('button', { name: 'Opslaan', exact: true }).click();
     await hostPage.locator('.sheet-drawer').waitFor({ state: 'detached', timeout: 5000 });
-    await hostPage.getByRole('button', { name: 'Andere telefoons uitnodigen' }).click();
 
-    await hostPage.locator('.room-code').waitFor({ state: 'visible', timeout: 10000 });
-    const code = (await hostPage.locator('.room-code').textContent())?.trim() ?? '';
+    await hostPage.locator('.play-qr-bar .room-code').waitFor({ state: 'visible', timeout: 10000 });
+    const code = (await hostPage.locator('.play-qr-bar .room-code').textContent())?.trim() ?? '';
     assert(/^[A-Z]{4}$/.test(code), `Expected 4-letter room code, got ${code}`);
     await assertLayoutInvariants(hostPage, 'Lobby host');
 
@@ -299,18 +296,6 @@ async function testOnlineLobbyAndGameConfirmSheets(browser, baseUrl) {
     assert(infoJson.protocol === 3, `Expected room protocol 3, got ${infoJson.protocol}`);
     assert(infoJson.buildId === verJson.buildId, `Expected matching buildId ${verJson.buildId}, got ${infoJson.buildId}`);
     assert(infoJson.hostName === 'Anna', `Expected hostName Anna, got ${infoJson.hostName}`);
-
-    await hostPage.getByRole('button', { name: /Extra speler op deze telefoon toevoegen/ }).click();
-    await hostPage.getByLabel('Naam').fill('Guest1');
-    await hostPage.getByRole('button', { name: 'Toevoegen' }).click();
-    await hostPage.locator('.lobby-players li', { hasText: 'Guest1' }).waitFor({ state: 'visible', timeout: 5000 });
-
-    await hostPage.getByRole('button', { name: 'Guest1 uit het spel halen' }).click();
-    const kickLobbyDrawer = await waitForSheetSettled(hostPage, 'dialog.sheet-dialog.confirm-sheet[open] .sheet-drawer');
-    assert(await hostPage.locator('.confirm-sheet').isVisible(), 'Expected .confirm-sheet for Lobby kick');
-    await kickLobbyDrawer.getByRole('button', { name: 'Verwijderen' }).click();
-    await kickLobbyDrawer.waitFor({ state: 'detached', timeout: 5000 });
-    await hostPage.locator('.lobby-players li', { hasText: 'Guest1' }).waitFor({ state: 'detached', timeout: 5000 });
 
     await joinPage.goto(baseUrl);
     await setQualityOff(joinPage);
@@ -326,6 +311,13 @@ async function testOnlineLobbyAndGameConfirmSheets(browser, baseUrl) {
     await hostPage.locator('strong', { hasText: 'Spelers (2)' }).waitFor({ state: 'visible', timeout: 10000 });
     await joinPage.locator('strong', { hasText: 'Spelers (2)' }).waitFor({ state: 'visible', timeout: 10000 });
     await assertLayoutInvariants(joinPage, 'Lobby joiner');
+
+    await hostPage.getByRole('button', { name: 'Bram uit het spel halen' }).click();
+    const kickLobbyDrawer = await waitForSheetSettled(hostPage, 'dialog.sheet-dialog.confirm-sheet[open] .sheet-drawer');
+    assert(await hostPage.locator('.confirm-sheet').isVisible(), 'Expected .confirm-sheet for Lobby kick');
+    await kickLobbyDrawer.getByRole('button', { name: 'Annuleren' }).click();
+    await kickLobbyDrawer.waitFor({ state: 'detached', timeout: 5000 });
+    await hostPage.locator('strong', { hasText: 'Spelers (2)' }).waitFor({ state: 'visible', timeout: 5000 });
 
     await joinPage.locator('.topbar').getByRole('button', { name: 'Terug' }).click();
     const lobbyLeaveDrawer = await waitForSheetSettled(joinPage, 'dialog.sheet-dialog.confirm-sheet[open] .sheet-drawer');
@@ -412,9 +404,8 @@ async function testOfflinePoke(browser, baseUrl) {
     await hostPage.getByLabel('Naam').fill('Anna');
     await hostPage.getByRole('button', { name: 'Opslaan', exact: true }).click();
     await hostPage.locator('.sheet-drawer').waitFor({ state: 'detached', timeout: 5000 });
-    await hostPage.getByRole('button', { name: 'Andere telefoons uitnodigen' }).click();
-    await hostPage.locator('.room-code').waitFor({ state: 'visible', timeout: 10000 });
-    const code = (await hostPage.locator('.room-code').textContent())?.trim() ?? '';
+    await hostPage.locator('.play-qr-bar .room-code').waitFor({ state: 'visible', timeout: 10000 });
+    const code = (await hostPage.locator('.play-qr-bar .room-code').textContent())?.trim() ?? '';
 
     await joinPage.goto(baseUrl);
     await setQualityOff(joinPage);
@@ -514,13 +505,13 @@ async function testWhatsNewSheet(browser, baseUrl) {
     assert((await wakeToggle.isChecked()) !== wakeBefore, 'Expected Wake Lock toggle to flip state');
     await wakeToggle.click();
 
-    await page.getByRole('button', { name: 'Geluiden beluisteren' }).click();
+    await page.getByRole('button', { name: 'Geluiden & trillen testen' }).click();
     const previewBtns = page.locator('.sound-preview-grid button');
     assert((await previewBtns.count()) === 8, `Expected 8 sound preview buttons, got ${await previewBtns.count()}`);
     await assertLayoutInvariants(page, 'Settings with sound preview board');
     await previewBtns.first().click();
-    await page.getByRole('button', { name: 'Geluiden verbergen' }).click();
     await page.getByRole('button', { name: 'Test', exact: true }).click();
+    await page.getByRole('button', { name: 'Geluiden & trillen testen' }).click();
     await page.setViewportSize({ width: 390, height: 844 });
 
     await seedSettings(page, { seenWhatsNewVersion: '0.7', hideWhatsNew: false });

@@ -149,7 +149,6 @@ async function setupRoom(browser, baseUrl, options) {
   await hostPage.getByLabel('Naam').fill('Anna');
   await hostPage.getByRole('button', { name: 'Opslaan', exact: true }).click();
   await hostPage.locator('.sheet-drawer').waitFor({ state: 'detached', timeout: 5000 });
-  await hostPage.getByRole('button', { name: 'Andere telefoons uitnodigen' }).click();
 
   const codeLocator = hostPage.locator('.room-code');
   await codeLocator.waitFor({ state: 'visible', timeout: 10000 });
