@@ -326,5 +326,6 @@ _Last updated: 30 Dec 2026_
 
 ## Next step
 
-- Build **Wave V1.2 — 3D Performance, DO SQLite & Codebase Modularity** (Option A external Rapier `.wasm` shim + stale `0.12.0` cleanup, draw-call trim `~135 → ~65–75` + 3-light cap, DO append-only SQLite `actions` table, `inspect:canvas` 3D QA, and zero-behavior-change hotspot splits).
+- **Build approved QA Fix & Polish Wave (`docs/qa-fix-plan.md`, locked 30 Dec 2026):** 4 batches covering all 21 verified defects (`S1-1..S1-3`, `S2-1..S2-9`, `S3-1..S3-9`) plus Bjorn's 4 UX picks (`C1-1A`, `C1-2A`, `C2-1A/B`, `C3-1`), turning `npm run test:chaos` 3/3 green.
+- Then **Wave V1.2 — 3D Performance, DO SQLite & Codebase Modularity** (note `BeerGlasses` instancing overlaps Batch 3 `S2-6`; remaining V1.2 items: Option A external Rapier `.wasm` shim + stale `0.12.0` cleanup, remaining draw-call trim + 3-light cap, DO append-only SQLite `actions` table, `inspect:canvas` 3D QA, and zero-behavior-change hotspot splits).
 - Then **V1.3** (`.hexxen.json` 9-key backup/restore, `HTMLRewriter` OG previews on `/join/:code` & `/recap/:id`, NL/EN `/privacy` & `/rules`, iOS Add-to-Home-Screen guide — staying on `hexxen.bjornhettema.workers.dev`) and **M7** (Capacitor 8 / API 36 Android packaging).
