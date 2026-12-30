@@ -64,3 +64,27 @@ self.addEventListener('notificationclick', (event) => {
     }),
   );
 });
+
+self.addEventListener('activate', (event) => {
+  if (typeof caches === 'undefined') return;
+  event.waitUntil(
+    caches
+      .keys()
+      .then(async (keys) => {
+        const legacy = keys.filter((k) => k.startsWith('workbox-precache-v2'));
+        if (legacy.length === 0) return;
+        await Promise.all(legacy.map((k) => caches.delete(k)));
+        const windowClients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+        await Promise.all(
+          windowClients.map((client) => {
+            if (client.url.startsWith(self.location.origin) && typeof client.navigate === 'function') {
+              return client.navigate(client.url).catch(() => undefined);
+            }
+            return undefined;
+          }),
+        );
+      })
+      .catch(() => undefined),
+  );
+});
+

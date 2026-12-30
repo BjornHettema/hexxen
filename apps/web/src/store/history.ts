@@ -193,6 +193,9 @@ export const useHistory = create<HistoryStore>((set, get) => ({
         if (hadEntryMutations) void idbSet(KEY, mergedEntries);
         if (hadAliasMutations) void idbSet(ALIASES_KEY, mergedAliases);
       })
+      .catch(() => {
+        set({ loaded: true });
+      })
       .finally(() => {
         loadPromise = null;
       });

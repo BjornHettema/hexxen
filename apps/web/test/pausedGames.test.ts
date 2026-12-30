@@ -2,13 +2,19 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Profile, TableConfig } from '../src/lib/types.ts';
 
 const idbMemory = new Map<string, unknown>();
+let idbShouldThrow = false;
 
 vi.mock('idb-keyval', () => ({
-  get: async (key: string) => idbMemory.get(key),
+  get: async (key: string) => {
+    if (idbShouldThrow) throw new Error('IDB blocked');
+    return idbMemory.get(key);
+  },
   set: async (key: string, val: unknown) => {
+    if (idbShouldThrow) throw new Error('IDB blocked');
     idbMemory.set(key, val);
   },
   del: async (key: string) => {
+    if (idbShouldThrow) throw new Error('IDB blocked');
     idbMemory.delete(key);
   },
 }));
@@ -33,6 +39,7 @@ const table: TableConfig = {
 describe('paused local games store', () => {
   beforeEach(() => {
     idbMemory.clear();
+    idbShouldThrow = false;
     useGame.setState({ record: null, pausedGames: [], state: null, events: [], lastEvents: [], seq: 0 });
     useHistory.setState({ entries: [], playerAliases: {}, loaded: true });
   });
@@ -171,6 +178,17 @@ describe('paused local games store', () => {
     expect(state.loaded).toBe(true);
     expect(state.pausedGames.map((g) => g.id)).toEqual(['valid-legacy', 'bad-ts']);
     expect(idbMemory.has('currentGame')).toBe(false);
+  });
+
+  it('resolves with loaded true and empty list when idbGet rejects', async () => {
+    idbShouldThrow = true;
+    useGame.setState({ record: null, pausedGames: [], loaded: false, state: null, events: [], lastEvents: [], seq: 0 });
+
+    await useGame.getState().load();
+
+    const state = useGame.getState();
+    expect(state.loaded).toBe(true);
+    expect(state.pausedGames).toEqual([]);
   });
 });
 

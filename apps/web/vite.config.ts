@@ -55,6 +55,7 @@ export default defineConfig({
         ],
       },
       workbox: {
+        cacheId: 'hexxen-v2',
         importScripts: ['/push-sw.js'],
         globPatterns: ['**/*.{js,css,html,svg,png,webp,woff2,wasm}'],
         globIgnores: [

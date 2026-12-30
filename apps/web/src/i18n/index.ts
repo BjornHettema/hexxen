@@ -526,6 +526,9 @@ const nl = {
   'online.error.SEAT_TAKEN': 'Die plek is al overgenomen.',
   'menu.tableGroup': 'Tafel',
   'common.loading': 'Laden…',
+  'error.title': 'Er ging iets mis',
+  'error.body': 'Hexxen kon dit scherm niet laden. Je opgeslagen spelers en geschiedenis blijven veilig bewaard.',
+  'error.reload': 'App opnieuw laden',
 } as const;
 
 export type Key = keyof typeof nl;
@@ -1054,6 +1057,9 @@ const en: Record<Key, string> = {
   'online.error.SEAT_TAKEN': 'That seat was already claimed.',
   'menu.tableGroup': 'Table',
   'common.loading': 'Loading…',
+  'error.title': 'Something went wrong',
+  'error.body': 'Hexxen could not load this screen. Your saved players and history are safe.',
+  'error.reload': 'Reload app',
 };
 
 const dicts: Record<Lang, Record<Key, string>> = { nl, en };

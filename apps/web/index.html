@@ -10,9 +10,77 @@
     <link rel="icon" href="/favicon.png" type="image/png" sizes="64x64" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180" />
     <title>Hexxen</title>
+    <style>html,body,#root{margin:0;min-height:100dvh;background:#120d0a;color:#efe3cd;font-family:system-ui,-apple-system,sans-serif}</style>
   </head>
   <body>
     <div id="root"></div>
+    <script>
+      window.__hexxenBootOk = false;
+      window.__hexxenHardReset = function () {
+        var clearCaches = typeof caches !== 'undefined'
+          ? caches.keys().then(function (keys) {
+              return Promise.all(keys.map(function (k) { return caches.delete(k); }));
+            }).catch(function () {})
+          : Promise.resolve();
+        var clearSw = typeof navigator !== 'undefined' && navigator.serviceWorker
+          ? navigator.serviceWorker.getRegistrations().then(function (regs) {
+              return Promise.all(regs.map(function (r) { return r.unregister(); }));
+            }).catch(function () {})
+          : Promise.resolve();
+        return Promise.all([clearCaches, clearSw]).then(
+          function () { location.reload(); },
+          function () { location.reload(); }
+        );
+      };
+      window.addEventListener('error', function (event) {
+        if (window.__hexxenBootOk) return;
+        var el = event && event.target;
+        if (!el || (el.tagName !== 'SCRIPT' && el.tagName !== 'LINK')) return;
+        if (el.tagName === 'LINK' && el.rel !== 'stylesheet') return;
+        var url = el.tagName === 'SCRIPT' ? el.src : el.href;
+        if (!url) return;
+        try {
+          if (new URL(url, location.href).origin !== location.origin) return;
+        } catch (e) {
+          return;
+        }
+        if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+        try {
+          var key = 'hexxen:bootRecoverAt';
+          var last = Number(sessionStorage.getItem(key) || '0');
+          if (Date.now() - last < 15000) return;
+          sessionStorage.setItem(key, String(Date.now()));
+        } catch (e) {
+          return;
+        }
+        window.__hexxenHardReset();
+      }, true);
+      setTimeout(function () {
+        if (window.__hexxenBootOk) return;
+        var root = document.getElementById('root');
+        if (!root || root.children.length > 0) return;
+        var wrap = document.createElement('div');
+        wrap.style.cssText = 'min-height:100dvh;display:flex;align-items:center;justify-content:center;padding:24px;box-sizing:border-box;background:#120d0a;color:#efe3cd;';
+        var card = document.createElement('div');
+        card.style.cssText = 'width:100%;max-width:340px;padding:24px;border-radius:16px;border:1px solid rgba(176,141,87,0.45);background:#1e1610;text-align:center;';
+        var title = document.createElement('h1');
+        title.textContent = 'Hexxen';
+        title.style.cssText = 'margin:0 0 10px;font-size:26px;font-weight:700;color:#efe3cd;';
+        var msg = document.createElement('p');
+        msg.textContent = 'Hexxen could not finish loading.';
+        msg.style.cssText = 'margin:0 0 20px;font-size:15px;line-height:1.45;color:#a89478;';
+        var btn = document.createElement('button');
+        btn.type = 'button';
+        btn.textContent = 'Reload Hexxen';
+        btn.style.cssText = 'width:100%;min-height:48px;padding:12px 18px;border-radius:12px;border:1px solid #e9a84c;background:#d4882a;color:#120d0a;font-size:16px;font-weight:700;cursor:pointer;';
+        btn.onclick = function () { window.__hexxenHardReset(); };
+        card.appendChild(title);
+        card.appendChild(msg);
+        card.appendChild(btn);
+        wrap.appendChild(card);
+        root.appendChild(wrap);
+      }, 8000);
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

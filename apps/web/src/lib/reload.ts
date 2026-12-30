@@ -93,3 +93,30 @@ export async function checkBuildFreshness(roomCode?: string | null): Promise<boo
     return false;
   }
 }
+
+export async function hardReloadCaches(): Promise<void> {
+  if (typeof window === 'undefined') return;
+  const tasks: Array<Promise<unknown>> = [];
+  if (typeof caches !== 'undefined') {
+    tasks.push(
+      caches
+        .keys()
+        .then((keys) => Promise.all(keys.map((k) => caches.delete(k))))
+        .catch(() => undefined),
+    );
+  }
+  if (typeof navigator !== 'undefined' && navigator.serviceWorker) {
+    tasks.push(
+      navigator.serviceWorker
+        .getRegistrations()
+        .then((regs) => Promise.all(regs.map((r) => r.unregister())))
+        .catch(() => undefined),
+    );
+  }
+  try {
+    await Promise.all(tasks);
+  } finally {
+    window.location.reload();
+  }
+}
+

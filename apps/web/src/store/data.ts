@@ -232,26 +232,36 @@ export const useData = create<DataState>((set, get) => ({
   lastSetup: null,
 
   async load() {
-    const [profiles, tables, settings, lastSetup] = await Promise.all([
-      idbGet<unknown>('profiles'),
-      idbGet<unknown>('tables'),
-      idbGet<unknown>('settings'),
-      idbGet<unknown>('lastSetup'),
-    ]);
-    const isFresh =
-      profiles === undefined &&
-      tables === undefined &&
-      settings === undefined &&
-      lastSetup === undefined;
-    const mergedSettings = sanitizeSettings(settings, isFresh);
-    if (isFresh) void idbSet('settings', mergedSettings);
-    set({
-      loaded: true,
-      profiles: sanitizeProfiles(profiles),
-      tables: sanitizeTables(tables),
-      settings: mergedSettings,
-      lastSetup: sanitizeLastSetup(lastSetup),
-    });
+    try {
+      const [profiles, tables, settings, lastSetup] = await Promise.all([
+        idbGet<unknown>('profiles'),
+        idbGet<unknown>('tables'),
+        idbGet<unknown>('settings'),
+        idbGet<unknown>('lastSetup'),
+      ]);
+      const isFresh =
+        profiles === undefined &&
+        tables === undefined &&
+        settings === undefined &&
+        lastSetup === undefined;
+      const mergedSettings = sanitizeSettings(settings, isFresh);
+      if (isFresh) void idbSet('settings', mergedSettings);
+      set({
+        loaded: true,
+        profiles: sanitizeProfiles(profiles),
+        tables: sanitizeTables(tables),
+        settings: mergedSettings,
+        lastSetup: sanitizeLastSetup(lastSetup),
+      });
+    } catch {
+      set({
+        loaded: true,
+        profiles: [],
+        tables: [],
+        settings: DEFAULT_SETTINGS,
+        lastSetup: null,
+      });
+    }
   },
 
   saveProfile(p) {

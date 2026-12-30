@@ -9,9 +9,13 @@ interface MockWindowClient {
   navigate?: ReturnType<typeof vi.fn>;
 }
 
-function loadPushSw(windowClients: MockWindowClient[] = []) {
+function loadPushSw(
+  windowClients: MockWindowClient[] = [],
+  cacheKeys: string[] = [],
+) {
   const listeners = new Map<string, (event: unknown) => void>();
   const closed: string[] = [];
+  const deletedCaches: string[] = [];
   const shown: Array<{ title: string; options: Record<string, unknown> }> = [];
   const showNotification = vi.fn(async (title: string, options: Record<string, unknown>) => {
     shown.push({ title, options });
@@ -20,6 +24,13 @@ function loadPushSw(windowClients: MockWindowClient[] = []) {
     { tag, close: () => closed.push(tag) },
   ]);
   const openWindow = vi.fn(async () => undefined);
+  const cachesMock = {
+    keys: vi.fn(async () => [...cacheKeys]),
+    delete: vi.fn(async (key: string) => {
+      deletedCaches.push(key);
+      return true;
+    }),
+  };
   const selfMock = {
     location: { origin: 'https://hexxen.test' },
     registration: { getNotifications, showNotification },
@@ -27,8 +38,8 @@ function loadPushSw(windowClients: MockWindowClient[] = []) {
     addEventListener: (type: string, fn: (event: unknown) => void) => listeners.set(type, fn),
   };
   const code = readFileSync(resolve(__dirname, '../public/push-sw.js'), 'utf8');
-  vm.runInNewContext(code, { self: selfMock, Date, URL });
-  return { listeners, closed, shown, getNotifications, showNotification, openWindow };
+  vm.runInNewContext(code, { self: selfMock, caches: cachesMock, Date, URL });
+  return { listeners, closed, deletedCaches, shown, getNotifications, showNotification, openWindow, cachesMock };
 }
 
 describe('push-sw heads-up notifications', () => {
@@ -128,6 +139,56 @@ describe('push-sw heads-up notifications', () => {
     await waitSame;
     expect(sameClient.navigate).not.toHaveBeenCalled();
     expect(sameClient.focus).toHaveBeenCalledTimes(1);
+  });
+
+  it('purges legacy workbox-precache-v2 caches on activate and reloads same-origin clients', async () => {
+    const sameOriginClient: MockWindowClient = {
+      url: 'https://hexxen.test/?room=ABCD',
+      focus: vi.fn(async () => undefined),
+      navigate: vi.fn(async () => sameOriginClient),
+    };
+    const otherOriginClient: MockWindowClient = {
+      url: 'https://other.test/',
+      focus: vi.fn(async () => undefined),
+      navigate: vi.fn(async () => otherOriginClient),
+    };
+    const sw = loadPushSw(
+      [sameOriginClient, otherOriginClient],
+      ['workbox-precache-v2-https://hexxen.test/', 'hexxen-v2-precache-v2-https://hexxen.test/', 'hexxen-art'],
+    );
+    const activateHandler = sw.listeners.get('activate');
+    expect(activateHandler).toBeDefined();
+
+    let waitPromise: Promise<unknown> = Promise.resolve();
+    activateHandler!({
+      waitUntil: (p: Promise<unknown>) => {
+        waitPromise = p;
+      },
+    });
+    await waitPromise;
+
+    expect(sw.deletedCaches).toEqual(['workbox-precache-v2-https://hexxen.test/']);
+    expect(sameOriginClient.navigate).toHaveBeenCalledWith('https://hexxen.test/?room=ABCD');
+    expect(otherOriginClient.navigate).not.toHaveBeenCalled();
+  });
+
+  it('does not navigate clients on activate when no legacy precache exists', async () => {
+    const client: MockWindowClient = {
+      url: 'https://hexxen.test/',
+      focus: vi.fn(async () => undefined),
+      navigate: vi.fn(async () => client),
+    };
+    const sw = loadPushSw([client], ['hexxen-v2-precache-v2-https://hexxen.test/', 'hexxen-art']);
+    let waitPromise: Promise<unknown> = Promise.resolve();
+    sw.listeners.get('activate')!({
+      waitUntil: (p: Promise<unknown>) => {
+        waitPromise = p;
+      },
+    });
+    await waitPromise;
+
+    expect(sw.deletedCaches).toEqual([]);
+    expect(client.navigate).not.toHaveBeenCalled();
   });
 });
 

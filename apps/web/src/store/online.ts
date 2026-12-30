@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { del as idbDel, get as idbGet, set as idbSet } from 'idb-keyval';
 import { EngineError, apply, nextRoundStarter, type Action, type GameEvent, type GameState } from '@hexxen/engine';
 import {
+  CODE_PATTERN,
   ROOM_PROTOCOL_VERSION,
   seatOrderOf,
   type ClientMessage,
@@ -744,13 +745,52 @@ export const useOnline = create<OnlineStore>((set, get) => {
     error: null,
 
     async init() {
-      let clientId = await idbGet<string>('clientId');
+      let clientId: string | undefined;
+      try {
+        const storedId = await idbGet<unknown>('clientId');
+        if (typeof storedId === 'string' && storedId.length > 0) clientId = storedId;
+      } catch {
+        clientId = undefined;
+      }
       if (!clientId) {
-        clientId = crypto.randomUUID();
-        await idbSet('clientId', clientId);
+        clientId =
+          typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+            ? crypto.randomUUID()
+            : `client-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+        try {
+          await idbSet('clientId', clientId);
+        } catch {
+          void 0;
+        }
       }
       set({ clientId });
-      return (await idbGet<SavedRoom>('onlineRoom')) ?? null;
+      try {
+        const rawSaved = await idbGet<unknown>('onlineRoom');
+        if (rawSaved === undefined || rawSaved === null) return null;
+        if (
+          typeof rawSaved !== 'object' ||
+          Array.isArray(rawSaved)
+        ) {
+          void idbDel('onlineRoom').catch(() => undefined);
+          return null;
+        }
+        const rec = rawSaved as Record<string, unknown>;
+        const profile = rec.profile;
+        const validCode = typeof rec.code === 'string' && CODE_PATTERN.test(rec.code);
+        const validProfile =
+          typeof profile === 'object' &&
+          profile !== null &&
+          !Array.isArray(profile) &&
+          typeof (profile as Record<string, unknown>).name === 'string' &&
+          ((profile as Record<string, unknown>).name as string).trim().length > 0;
+        if (!validCode || !validProfile) {
+          void idbDel('onlineRoom').catch(() => undefined);
+          return null;
+        }
+        return rawSaved as SavedRoom;
+      } catch {
+        return null;
+      }
     },
 
     async createRoom() {

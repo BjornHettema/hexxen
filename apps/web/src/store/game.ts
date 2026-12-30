@@ -100,10 +100,17 @@ export const useGame = create<GameStore>((set, get) => ({
   seq: 0,
 
   async load() {
-    const [stored, legacy] = await Promise.all([
-      idbGet<unknown>(PAUSED_KEY),
-      idbGet<unknown>(LEGACY_KEY),
-    ]);
+    let stored: unknown;
+    let legacy: unknown;
+    try {
+      [stored, legacy] = await Promise.all([
+        idbGet<unknown>(PAUSED_KEY),
+        idbGet<unknown>(LEGACY_KEY),
+      ]);
+    } catch {
+      set({ pausedGames: [], loaded: true });
+      return;
+    }
     let list: GameRecord[] = Array.isArray(stored) ? stored.filter(isGameRecordCandidate) : [];
     if (legacy !== undefined) {
       if (isGameRecordCandidate(legacy)) {

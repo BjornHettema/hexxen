@@ -2,13 +2,19 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Lang } from '../src/lib/types.ts';
 
 const idbMemory = new Map<string, unknown>();
+let idbShouldThrow = false;
 
 vi.mock('idb-keyval', () => ({
-  get: async (key: string) => idbMemory.get(key),
+  get: async (key: string) => {
+    if (idbShouldThrow) throw new Error('IDB blocked');
+    return idbMemory.get(key);
+  },
   set: async (key: string, val: unknown) => {
+    if (idbShouldThrow) throw new Error('IDB blocked');
     idbMemory.set(key, val);
   },
   del: async (key: string) => {
+    if (idbShouldThrow) throw new Error('IDB blocked');
     idbMemory.delete(key);
   },
 }));
@@ -19,6 +25,7 @@ import { translate } from '../src/i18n/index.ts';
 describe('useData.load validation', () => {
   beforeEach(() => {
     idbMemory.clear();
+    idbShouldThrow = false;
     useData.setState({
       loaded: false,
       profiles: [],
@@ -145,6 +152,19 @@ describe('useData.load validation', () => {
     idbMemory.set('lastSetup', ['not', 'an', 'object']);
     await useData.getState().load();
     expect(useData.getState().lastSetup).toBeNull();
+  });
+
+  it('resolves with loaded true and safe defaults when idbGet rejects', async () => {
+    idbShouldThrow = true;
+
+    await useData.getState().load();
+
+    const state = useData.getState();
+    expect(state.loaded).toBe(true);
+    expect(state.profiles).toEqual([]);
+    expect(state.tables).toEqual([]);
+    expect(state.settings).toEqual(DEFAULT_SETTINGS);
+    expect(state.lastSetup).toBeNull();
   });
 });
 
