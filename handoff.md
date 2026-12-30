@@ -318,6 +318,12 @@ _Last updated: 30 Dec 2026_
 - **Chaos runner (`tests/chaos/run.mjs`, `package.json`, `.gitignore`):** added `npm run test:chaos` discovering `tests/chaos/*.mjs` suites against an isolated ephemeral-port `wrangler dev` server, writing failure artifacts to gitignored `tests/chaos/artifacts/`.
 - **Swarm team skill (`.agents/skills/hexxen-qa-swarm/`):** added `SKILL.md` (Mode A audit-only default, Mode B opt-in `S0`/`S1` fixes, Merge-Before-Kill rule, `swarm_pane` protocol), `references/worker-briefs.md` (Full 6+1 and Lean 4-worker briefs with disjoint ownership & dedicated ports `8791..8795`), and `references/rubric-and-report.md` (6-pillar scorecard, `S0`–`S3` vs `C1`–`C3` rubrics, and `docs/qa-audit-report.md` template).
 
+## 30 Dec 2026: Full QA, Critique & Red-Team `/swarm` Audit (Mode A)
+
+- Integrated verified fuzz & chaos suites onto `main` (`9fcfc58`, from `lead-verifier` `327841e`): `packages/engine/test/fuzz.test.ts`, `packages/room/test/fuzz.test.ts`, `tests/chaos/net-chaos.mjs`, `tests/chaos/physics-3d.mjs`, and `tests/chaos/storage-pwa.mjs` (zero comments, zero production code edits).
+- Full findings and 6-pillar scorecard published in **`docs/qa-audit-report.md`**: **0 `S0`**, **3 `S1`** (`profiles`/`tables` non-array crash, `pausedGames` null + legacy `currentGame` infinite spinner, landscape 12p `.scoreboard` overflow), **9 `S2`** (prototype-key `tokens[clientId]`/`seats[id]`, `history` null crash, `i18n` unchecked lang, 50 cm 12-glass overlaps, unguarded `setPointerCapture`, 12p uninstanced glasses `145–211` draw calls, landscape `BigMoment` CTA clip, unstyled grey inputs, buried toasts behind `showModal()`), **9 `S3`**, and **4 `C1`–`C3`** UX critiques awaiting Bjorn's decision.
+- Verified: `npm run lint` PASS, `npm run typecheck` PASS, `npm test` **329/329** PASS, `npm run build` PASS, `wrangler deploy --dry-run` PASS, `npm run test:e2e` **13/13** PASS, `test:chaos` 2/3 PASS + `storage-pwa.mjs` deterministically reproducing the 3 unfixed corrupt-IDB bugs.
+
 ## Next step
 
 - Build **Wave V1.2 — 3D Performance, DO SQLite & Codebase Modularity** (Option A external Rapier `.wasm` shim + stale `0.12.0` cleanup, draw-call trim `~135 → ~65–75` + 3-light cap, DO append-only SQLite `actions` table, `inspect:canvas` 3D QA, and zero-behavior-change hotspot splits).
