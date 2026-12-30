@@ -183,3 +183,14 @@ export function dieGeometry(style: DiceStyle, quality: Quality): THREE.BufferGeo
   boxCache.set(key, g);
   return g;
 }
+
+export function disposeDiceAssets(): void {
+  for (const tex of faceCache.values()) tex.dispose();
+  faceCache.clear();
+  stoneTex?.dispose();
+  stoneTex = null;
+  for (const mat of decalCache.values()) mat.dispose();
+  decalCache.clear();
+  for (const mat of bodyCache.values()) mat.dispose();
+  bodyCache.clear();
+}

@@ -1,4 +1,4 @@
-import { useRef, type MutableRefObject } from 'react';
+import { useEffect, useRef, type MutableRefObject } from 'react';
 import type { Finger } from '../three/types.ts';
 import { unlockAudio } from '../lib/sound.ts';
 
@@ -12,17 +12,30 @@ export interface SwipeThrow {
 export function useSwipe(enabled: boolean, finger: MutableRefObject<Finger>, onThrow: (s: SwipeThrow) => void) {
   const samples = useRef<{ t: number; x: number; y: number }[]>([]);
   const start = useRef<{ x: number; y: number } | null>(null);
+  const activePointerId = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (enabled) return;
+    activePointerId.current = null;
+    finger.current.active = false;
+    start.current = null;
+    samples.current = [];
+  }, [enabled, finger]);
 
   const setNdc = (e: React.PointerEvent<HTMLElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
+    if (r.width <= 0 || r.height <= 0) return;
     finger.current.x = ((e.clientX - r.left) / r.width) * 2 - 1;
     finger.current.y = -(((e.clientY - r.top) / r.height) * 2 - 1);
   };
 
   const onPointerDown = (e: React.PointerEvent<HTMLElement>) => {
     unlockAudio();
-    if (!enabled || e.button !== 0) return;
-    e.currentTarget.setPointerCapture(e.pointerId);
+    if (!enabled || e.button !== 0 || activePointerId.current !== null) return;
+    activePointerId.current = e.pointerId;
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {}
     finger.current.active = true;
     setNdc(e);
     start.current = { x: e.clientX, y: e.clientY };
@@ -30,7 +43,7 @@ export function useSwipe(enabled: boolean, finger: MutableRefObject<Finger>, onT
   };
 
   const onPointerMove = (e: React.PointerEvent<HTMLElement>) => {
-    if (!finger.current.active) return;
+    if (!finger.current.active || activePointerId.current !== e.pointerId) return;
     setNdc(e);
 
     const native = e.nativeEvent;
@@ -41,10 +54,18 @@ export function useSwipe(enabled: boolean, finger: MutableRefObject<Finger>, onT
   };
 
   const end = (e: React.PointerEvent<HTMLElement>, cancelled: boolean) => {
-    if (!finger.current.active) return;
+    if (!finger.current.active || activePointerId.current !== e.pointerId) return;
+    activePointerId.current = null;
+    try {
+      if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+    } catch {}
     finger.current.active = false;
     const s = samples.current;
     const st = start.current;
+    start.current = null;
+    samples.current = [];
 
     const prev = s[s.length - 1];
     if (prev && e.timeStamp > prev.t && (e.clientX !== prev.x || e.clientY !== prev.y)) {

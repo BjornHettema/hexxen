@@ -8,6 +8,13 @@ import { FLOOR_Y } from './TableMesh.tsx';
 let cachedWallTex: THREE.CanvasTexture | null = null;
 let cachedTimberTex: THREE.CanvasTexture | null = null;
 
+export function disposeTavernTextures(): void {
+  cachedWallTex?.dispose();
+  cachedWallTex = null;
+  cachedTimberTex?.dispose();
+  cachedTimberTex = null;
+}
+
 function wallTexture(): THREE.CanvasTexture {
   if (cachedWallTex) return cachedWallTex;
   const W = 512;
@@ -125,14 +132,14 @@ export function WarmLanternEnvironment({ enabled }: { enabled: boolean }) {
     envScene.add(lantern);
 
     const bounceGeo = new THREE.PlaneGeometry(14, 14);
-    const bounceMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.62, 0.36, 0.18), side: THREE.DoubleSide });
+    const bounceMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.85, 0.52, 0.28), side: THREE.DoubleSide });
     const bounce = new THREE.Mesh(bounceGeo, bounceMat);
     bounce.rotation.x = -Math.PI / 2;
     bounce.position.set(0, -5.8, 0);
     envScene.add(bounce);
 
     const sconceGeo = new THREE.SphereGeometry(1.1, 10, 8);
-    const sconceMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.1, 1.25, 0.55) });
+    const sconceMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.6, 1.6, 0.78) });
     const s1 = new THREE.Mesh(sconceGeo, sconceMat);
     s1.position.set(-7.5, 1.8, -6.5);
     envScene.add(s1);
@@ -314,6 +321,8 @@ export function TavernRoom({ table, milestone = 0 }: { table: TableConfig; miles
   useEffect(
     () => () => {
       timberMat.dispose();
+      cachedTimberTex?.dispose();
+      cachedTimberTex = null;
       ironMat.dispose();
       brassMat.dispose();
       bottleMat.dispose();

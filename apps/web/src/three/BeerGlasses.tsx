@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useRef, type MutableRefObject } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, type MutableRefObject } from 'react';
 import * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
 import { CylinderCollider, RigidBody } from '@react-three/rapier';
 import type { Quality, TableConfig } from '../lib/types.ts';
-import { glassLayout } from '../lib/table.ts';
+import { glassLayout, type GlassPlacement } from '../lib/table.ts';
 import { coasterUrl as resolveCoasterUrl } from '../lib/artCatalog.ts';
 import type { SeatInfo } from './types.ts';
 
@@ -23,6 +23,18 @@ interface CoasterCacheEntry {
   tex: THREE.Texture;
 }
 const coasterLru = new Map<string, CoasterCacheEntry>();
+
+export function disposeCoasterTextures(): void {
+  cachedCoasterTex?.dispose();
+  cachedCoasterTex = null;
+  defaultCoasterMat?.dispose();
+  defaultCoasterMat = null;
+  for (const entry of coasterLru.values()) {
+    entry.mat.dispose();
+    entry.tex.dispose();
+  }
+  coasterLru.clear();
+}
 
 function coasterCacheKey(url: string): string {
   let hash = 0x811c9dc5;
@@ -196,6 +208,53 @@ const candleWaxGeo = new THREE.CylinderGeometry(0.09, 0.1, 0.34, 10);
 const candleFlameGeo = new THREE.ConeGeometry(0.04, 0.12, 8);
 const witchRingGeo = new THREE.TorusGeometry(0.59, 0.022, 6, 20);
 const dropletGeo = new THREE.SphereGeometry(0.055, 6, 5);
+const instanceDummy = new THREE.Object3D();
+
+interface CoasterBatch {
+  key: string;
+  geometry: THREE.BufferGeometry;
+  material: THREE.Material | THREE.Material[];
+  items: GlassPlacement[];
+}
+
+function CoasterBatchMesh({
+  geometry,
+  material,
+  items,
+  receiveShadow,
+}: {
+  geometry: THREE.BufferGeometry;
+  material: THREE.Material | THREE.Material[];
+  items: GlassPlacement[];
+  receiveShadow: boolean;
+}) {
+  const { invalidate } = useThree();
+  const meshRef = useRef<THREE.InstancedMesh>(null);
+
+  useLayoutEffect(() => {
+    const mesh = meshRef.current;
+    if (!mesh) return;
+    for (let i = 0; i < items.length; i++) {
+      const g = items[i]!;
+      instanceDummy.position.set(g.x + g.coasterDx, g.surfaceY + COASTER_THICKNESS / 2, g.z + g.coasterDz);
+      instanceDummy.rotation.set(0, g.coasterYaw, 0);
+      instanceDummy.scale.set(1, 1, 1);
+      instanceDummy.updateMatrix();
+      mesh.setMatrixAt(i, instanceDummy.matrix);
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+    invalidate();
+  }, [items, invalidate]);
+
+  return (
+    <instancedMesh
+      ref={meshRef}
+      args={[geometry, material as THREE.Material, items.length]}
+      receiveShadow={receiveShadow}
+      frustumCulled={false}
+    />
+  );
+}
 
 interface DropletState {
   active: boolean;
@@ -324,8 +383,16 @@ export function BeerGlasses({
   const placements = useMemo(() => glassLayout(table, seats), [table, seats]);
   const seatMap = useMemo(() => new Map(seats.map((s) => [s.id, s])), [seats]);
   const witchIds = useMemo(() => new Set(seats.filter((s) => s.isWitch).map((s) => s.id)), [seats]);
+  const beerFillRef = useRef<THREE.InstancedMesh>(null);
+  const foamHighRef = useRef<THREE.InstancedMesh>(null);
+  const glassShellRef = useRef<THREE.InstancedMesh>(null);
+  const glassBodyLowRef = useRef<THREE.InstancedMesh>(null);
+  const foamLowRef = useRef<THREE.InstancedMesh>(null);
 
-  const fallbackCoasterMat = useMemo(() => coasterMaterialFor(coasterUrl, () => invalidate()), [coasterUrl, invalidate]);
+  const fallbackCoasterMat = useMemo(
+    () => (high ? coasterMaterialFor(coasterUrl, () => invalidate()) : null),
+    [high, coasterUrl, invalidate],
+  );
   const coasterLowMat = useMemo(() => new THREE.MeshStandardMaterial({ color: '#291e15', roughness: 0.9 }), []);
   const glassHighMat = useMemo(
     () =>
@@ -369,14 +436,80 @@ export function BeerGlasses({
     [coasterLowMat, glassHighMat, beerHighMat, beerLowMat, foamMat, brassMat, waxMat, flameMat],
   );
 
+  useEffect(() => {
+    if (!high) disposeCoasterTextures();
+  }, [high]);
+
+  const coasterBatches = useMemo<CoasterBatch[]>(() => {
+    if (placements.length === 0) return [];
+    const groups = new Map<string, CoasterBatch>();
+    for (const g of placements) {
+      const seat = seatMap.get(g.seatId);
+      const isSquare = seat?.coasterShape === 'roundedSquare';
+      if (high) {
+        const seatCoasterUrl = seat?.coasterPhoto ?? (seat?.coasterId ? resolveCoasterUrl(seat.coasterId) : coasterUrl);
+        const seatCoasterMat = seatCoasterUrl
+          ? coasterMaterialFor(seatCoasterUrl, () => invalidate())
+          : fallbackCoasterMat!;
+        const groupKey = `h-${isSquare ? 'sq' : 'rd'}-${seatCoasterMat.uuid}`;
+        let batch = groups.get(groupKey);
+        if (!batch) {
+          batch = {
+            key: groupKey,
+            geometry: isSquare ? coasterSquareHighGeo : coasterHighGeo,
+            material: isSquare ? [seatCoasterMat, coasterEdgeMat] : [coasterEdgeMat, seatCoasterMat, coasterEdgeMat],
+            items: [],
+          };
+          groups.set(groupKey, batch);
+        }
+        batch.items.push(g);
+      } else {
+        const groupKey = `l-${isSquare ? 'sq' : 'rd'}`;
+        let batch = groups.get(groupKey);
+        if (!batch) {
+          batch = {
+            key: groupKey,
+            geometry: isSquare ? coasterSquareLowGeo : coasterLowGeo,
+            material: coasterLowMat,
+            items: [],
+          };
+          groups.set(groupKey, batch);
+        }
+        batch.items.push(g);
+      }
+    }
+    return Array.from(groups.values(), (b) => ({ ...b, key: `${b.key}-${b.items.length}` }));
+  }, [placements, seatMap, high, coasterUrl, fallbackCoasterMat, coasterLowMat, invalidate]);
+
+  useLayoutEffect(() => {
+    if (placements.length === 0) return;
+    const setInstances = (mesh: THREE.InstancedMesh | null, yOffset: number) => {
+      if (!mesh) return;
+      for (let i = 0; i < placements.length; i++) {
+        const g = placements[i]!;
+        instanceDummy.position.set(g.x, g.surfaceY + yOffset, g.z);
+        instanceDummy.rotation.set(0, 0, 0);
+        instanceDummy.scale.set(1, 1, 1);
+        instanceDummy.updateMatrix();
+        mesh.setMatrixAt(i, instanceDummy.matrix);
+      }
+      mesh.instanceMatrix.needsUpdate = true;
+    };
+    if (high) {
+      setInstances(beerFillRef.current, COASTER_THICKNESS + GLASS_HEIGHT * 0.38);
+      setInstances(foamHighRef.current, COASTER_THICKNESS + GLASS_HEIGHT * 0.82);
+      setInstances(glassShellRef.current, COASTER_THICKNESS + GLASS_HALF_H);
+    } else {
+      setInstances(glassBodyLowRef.current, COASTER_THICKNESS + GLASS_HEIGHT * 0.41);
+      setInstances(foamLowRef.current, COASTER_THICKNESS + GLASS_HEIGHT * 0.91);
+    }
+    invalidate();
+  }, [placements, high, invalidate]);
+
   return (
     <group>
       {placements.map((g) => {
         const isWitch = witchIds.has(g.seatId);
-        const seat = seatMap.get(g.seatId);
-        const seatCoasterUrl = seat?.coasterPhoto ?? (seat?.coasterId ? resolveCoasterUrl(seat.coasterId) : coasterUrl);
-        const seatCoasterMat = seatCoasterUrl ? coasterMaterialFor(seatCoasterUrl, () => invalidate()) : fallbackCoasterMat;
-        const isSquare = seat?.coasterShape === 'roundedSquare';
         const candleOffsetX = g.nz * 0.62;
         const candleOffsetZ = -g.nx * 0.62;
         return (
@@ -388,38 +521,6 @@ export function BeerGlasses({
             userData={{ kind: 'glass', seatId: g.seatId }}
           >
             <CylinderCollider args={[GLASS_HALF_H, GLASS_RADIUS]} position={[0, GLASS_HALF_H, 0]} friction={0.25} restitution={0.45} />
-            {high ? (
-              <group>
-                <mesh
-                  position={[g.coasterDx, COASTER_THICKNESS / 2, g.coasterDz]}
-                  rotation={[0, g.coasterYaw, 0]}
-                  geometry={isSquare ? coasterSquareHighGeo : coasterHighGeo}
-                  material={isSquare ? [seatCoasterMat, coasterEdgeMat] : [coasterEdgeMat, seatCoasterMat, coasterEdgeMat]}
-                  castShadow
-                  receiveShadow
-                />
-                <mesh position={[0, COASTER_THICKNESS + GLASS_HEIGHT * 0.38, 0]} geometry={beerFillHighGeo} material={beerHighMat} castShadow />
-                <mesh position={[0, COASTER_THICKNESS + GLASS_HEIGHT * 0.82, 0]} geometry={foamHighGeo} material={foamMat} castShadow />
-                <mesh
-                  position={[0, COASTER_THICKNESS + GLASS_HALF_H, 0]}
-                  geometry={glassShellHighGeo}
-                  material={glassHighMat}
-                  castShadow
-                  renderOrder={3}
-                />
-              </group>
-            ) : (
-              <group>
-                <mesh
-                  position={[g.coasterDx, COASTER_THICKNESS / 2, g.coasterDz]}
-                  rotation={[0, g.coasterYaw, 0]}
-                  geometry={isSquare ? coasterSquareLowGeo : coasterLowGeo}
-                  material={coasterLowMat}
-                />
-                <mesh position={[0, COASTER_THICKNESS + GLASS_HEIGHT * 0.41, 0]} geometry={glassBodyLowGeo} material={beerLowMat} />
-                <mesh position={[0, COASTER_THICKNESS + GLASS_HEIGHT * 0.91, 0]} geometry={foamLowGeo} material={foamMat} />
-              </group>
-            )}
             {isWitch && (
               <group>
                 <mesh position={[0, 0.024, 0]} rotation={[Math.PI / 2, 0, 0]} geometry={witchRingGeo} material={brassMat} />
@@ -433,6 +534,57 @@ export function BeerGlasses({
           </RigidBody>
         );
       })}
+      {coasterBatches.map((batch) => (
+        <CoasterBatchMesh
+          key={batch.key}
+          geometry={batch.geometry}
+          material={batch.material}
+          items={batch.items}
+          receiveShadow={high}
+        />
+      ))}
+      {placements.length > 0 &&
+        (high ? (
+          <>
+            <instancedMesh
+              key={`beer-h-${placements.length}`}
+              ref={beerFillRef}
+              args={[beerFillHighGeo, beerHighMat, placements.length]}
+              castShadow
+              frustumCulled={false}
+            />
+            <instancedMesh
+              key={`foam-h-${placements.length}`}
+              ref={foamHighRef}
+              args={[foamHighGeo, foamMat, placements.length]}
+              castShadow
+              frustumCulled={false}
+            />
+            <instancedMesh
+              key={`shell-h-${placements.length}`}
+              ref={glassShellRef}
+              args={[glassShellHighGeo, glassHighMat, placements.length]}
+              castShadow
+              renderOrder={3}
+              frustumCulled={false}
+            />
+          </>
+        ) : (
+          <>
+            <instancedMesh
+              key={`beer-l-${placements.length}`}
+              ref={glassBodyLowRef}
+              args={[glassBodyLowGeo, beerLowMat, placements.length]}
+              frustumCulled={false}
+            />
+            <instancedMesh
+              key={`foam-l-${placements.length}`}
+              ref={foamLowRef}
+              args={[foamLowGeo, foamMat, placements.length]}
+              frustumCulled={false}
+            />
+          </>
+        ))}
       <FoamSplashBurst triggerRef={splashRef} />
     </group>
   );

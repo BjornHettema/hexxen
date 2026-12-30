@@ -5,9 +5,11 @@ import { Physics } from '@react-three/rapier';
 import type { TableLive, ThrowFrame } from '@hexxen/room';
 import type { DiceStyle, PipStyle, Quality, TableConfig } from '../lib/types.ts';
 import { extent, seatWorld } from '../lib/table.ts';
-import { TableMesh } from './TableMesh.tsx';
-import { TavernRoom, WarmLanternEnvironment } from './TavernRoom.tsx';
-import { BeerGlasses } from './BeerGlasses.tsx';
+import { TableMesh, disposeTableTextures } from './TableMesh.tsx';
+import { TavernRoom, WarmLanternEnvironment, disposeTavernTextures } from './TavernRoom.tsx';
+import { BeerGlasses, disposeCoasterTextures } from './BeerGlasses.tsx';
+import { disposeDieGlowTexture } from './DieGlow.tsx';
+import { disposeDiceAssets } from './diceAssets.ts';
 import { DiceRig } from './DiceRig.tsx';
 import { CameraRig } from './CameraRig.tsx';
 import type { StreamPlayer } from './throwStream.ts';
@@ -42,6 +44,28 @@ export interface SceneProps {
   onContextRestored?: (() => void) | undefined;
 }
 
+function disposeRendererEmptyTextures(gl: THREE.WebGLRenderer): void {
+  const raw = gl.getContext();
+  if (raw.isContextLost()) return;
+  const targets: Array<[number, number]> = [
+    [raw.TEXTURE_2D, raw.TEXTURE_BINDING_2D],
+    [raw.TEXTURE_CUBE_MAP, raw.TEXTURE_BINDING_CUBE_MAP],
+  ];
+  if ('TEXTURE_2D_ARRAY' in raw && 'TEXTURE_BINDING_2D_ARRAY' in raw) {
+    targets.push([raw.TEXTURE_2D_ARRAY, raw.TEXTURE_BINDING_2D_ARRAY]);
+  }
+  if ('TEXTURE_3D' in raw && 'TEXTURE_BINDING_3D' in raw) {
+    targets.push([raw.TEXTURE_3D, raw.TEXTURE_BINDING_3D]);
+  }
+  for (const [target, binding] of targets) {
+    gl.state.bindTexture(target, null as unknown as WebGLTexture);
+    const tex = raw.getParameter(binding) as WebGLTexture | null;
+    raw.bindTexture(target, null);
+    if (tex) raw.deleteTexture(tex);
+  }
+  gl.state.reset();
+}
+
 function SceneWakeBridge({
   wakeRef,
   props,
@@ -51,7 +75,7 @@ function SceneWakeBridge({
   props: SceneProps;
   milestone: 0 | 50 | 100;
 }) {
-  const { invalidate } = useThree();
+  const { gl, invalidate } = useThree();
   useEffect(() => {
     if (!wakeRef) return;
     wakeRef.current = invalidate;
@@ -59,6 +83,18 @@ function SceneWakeBridge({
       if (wakeRef.current === invalidate) wakeRef.current = null;
     };
   }, [wakeRef, invalidate]);
+
+  useEffect(
+    () => () => {
+      disposeTableTextures();
+      disposeTavernTextures();
+      disposeCoasterTextures();
+      disposeDieGlowTexture();
+      disposeDiceAssets();
+      disposeRendererEmptyTextures(gl);
+    },
+    [gl],
+  );
 
   useEffect(() => {
     if (!props.paused) invalidate();
@@ -94,6 +130,7 @@ export default function Scene(props: SceneProps) {
   const milestone: 0 | 50 | 100 = (props.round ?? 0) >= 100 ? 100 : (props.round ?? 0) >= 50 ? 50 : 0;
   const focus = useRef<Focus>({ point: new THREE.Vector3(), valid: false, spread: 0, streaming: false });
   const splashRef = useRef<((x: number, y: number, z: number) => void) | null>(null);
+  const dirLightRef = useRef<THREE.DirectionalLight>(null);
   const glCleanupRef = useRef<(() => void) | null>(null);
   const lostRef = useRef(onContextLost);
   const restoredRef = useRef(onContextRestored);
@@ -103,6 +140,12 @@ export default function Scene(props: SceneProps) {
     glCleanupRef.current?.();
     glCleanupRef.current = null;
   }, []);
+  useEffect(() => {
+    if (!high && dirLightRef.current?.shadow.map) {
+      dirLightRef.current.shadow.map.dispose();
+      dirLightRef.current.shadow.map = null;
+    }
+  }, [high]);
   const viewerT = seats.find((s) => s.id === viewerId)?.t ?? 0;
   const viewer = useMemo(() => seatWorld(table, viewerT), [table, viewerT]);
   const watchProp = props.watch;
@@ -133,10 +176,10 @@ export default function Scene(props: SceneProps) {
   const overheadColor = milestone === 100 ? '#ff8f3a' : milestone === 50 ? '#ffa24c' : '#ffb366';
   const overheadIntensity = high
     ? milestone === 100
-      ? 74
+      ? 82
       : milestone === 50
-        ? 68
-        : 64
+        ? 74
+        : 68
     : milestone > 0
       ? 60
       : 55;
@@ -172,10 +215,11 @@ export default function Scene(props: SceneProps) {
       <color attach="background" args={[high ? '#120d0a' : '#0d0906']} />
       <fog attach="fog" args={['#120d0a', high ? 26 : 30, high ? 84 : 90]} />
       <WarmLanternEnvironment enabled={high} />
-      <hemisphereLight args={['#ffe2b8', '#1a0f08', high ? 0.45 : 0.6]} />
+      <hemisphereLight args={['#ffe6c4', high ? '#2c1b10' : '#1a0f08', high ? 0.72 : 0.6]} />
       <directionalLight
+        ref={dirLightRef}
         position={[5, 16, 7]}
-        intensity={2}
+        intensity={high ? 2.25 : 2}
         color="#fff1dc"
         castShadow={high}
         shadow-mapSize={[1024, 1024]}
@@ -188,8 +232,14 @@ export default function Scene(props: SceneProps) {
         shadow-bias={-0.0002}
         shadow-normalBias={0.012}
       />
-      <pointLight position={[0, 6.2, 0]} intensity={overheadIntensity} distance={42} decay={1.6} color={overheadColor} />
-      {high && <pointLight position={[-6, 4.5, -8]} intensity={18} distance={32} decay={1.8} color="#d4882a" />}
+      <pointLight
+        position={[0, high ? 6.8 : 6.2, 0]}
+        intensity={overheadIntensity}
+        distance={42}
+        decay={high ? 1.45 : 1.6}
+        color={overheadColor}
+      />
+      {high && <pointLight position={[-6, 4.5, -8]} intensity={26} distance={36} decay={1.6} color="#e09840" />}
       {high && milestone === 100 && <pointLight position={[7, 3.8, 8]} intensity={22} distance={34} decay={1.8} color="#e86f2c" />}
       {high && <TavernRoom table={table} milestone={milestone} />}
       <Suspense fallback={null}>

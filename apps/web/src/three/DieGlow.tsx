@@ -1,11 +1,13 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
-import { useFrame, useThree } from '@react-three/fiber';
+import { useThree } from '@react-three/fiber';
 import { DIE_SIZE } from './diceAssets.ts';
 
 let haloTexture: THREE.CanvasTexture | null = null;
+let haloUsers = 0;
 
-function halo(): THREE.CanvasTexture {
+function acquireHalo(): THREE.CanvasTexture {
+  haloUsers += 1;
   if (haloTexture) return haloTexture;
   const S = 128;
   const c = document.createElement('canvas');
@@ -22,41 +24,62 @@ function halo(): THREE.CanvasTexture {
   return haloTexture;
 }
 
-export function DieGlow({ light, visible }: { light: boolean; visible: boolean }) {
+function releaseHalo(): void {
+  haloUsers = Math.max(0, haloUsers - 1);
+  if (haloUsers === 0 && haloTexture) {
+    haloTexture.dispose();
+    haloTexture = null;
+  }
+}
+
+export function disposeDieGlowTexture(): void {
+  haloUsers = 0;
+  haloTexture?.dispose();
+  haloTexture = null;
+}
+
+function DieGlowActive({ light }: { light: boolean }) {
   const { invalidate } = useThree();
   const haloMat = useMemo(
     () =>
       new THREE.SpriteMaterial({
-        map: halo(),
         transparent: true,
+        opacity: 0.72,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
         toneMapped: false,
       }),
     [],
   );
-  const sprite = useRef<THREE.Sprite>(null);
-  const lamp = useRef<THREE.PointLight>(null);
+
+  useEffect(() => {
+    haloMat.map = acquireHalo();
+    haloMat.needsUpdate = true;
+    invalidate();
+    return () => {
+      haloMat.map = null;
+      releaseHalo();
+      invalidate();
+    };
+  }, [haloMat, invalidate]);
 
   useEffect(() => () => haloMat.dispose(), [haloMat]);
 
-  useEffect(() => {
-    if (visible) invalidate();
-  }, [visible, invalidate]);
-
-  useFrame((state) => {
-    if (!visible) return;
-    const pulse = 0.5 + 0.5 * Math.sin(state.clock.elapsedTime * 4);
-    haloMat.opacity = 0.55 + 0.2 * pulse;
-    sprite.current?.scale.setScalar(DIE_SIZE * (2.3 + 0.15 * pulse));
-    if (lamp.current) lamp.current.intensity = 1.2 + 0.6 * pulse;
-    state.invalidate();
-  });
-
   return (
     <group>
-      <sprite ref={sprite} material={haloMat} renderOrder={2} visible={visible} />
-      {light && visible && <pointLight ref={lamp} color="#ffb347" intensity={1.2} distance={1.8} decay={2} />}
+      <sprite scale={DIE_SIZE * 2.42} material={haloMat} renderOrder={2} />
+      {light && <pointLight color="#ffb347" intensity={1.6} distance={1.8} decay={2} />}
     </group>
   );
+}
+
+export function DieGlow({ light, visible }: { light: boolean; visible: boolean }) {
+  const { invalidate } = useThree();
+
+  useEffect(() => {
+    invalidate();
+  }, [visible, light, invalidate]);
+
+  if (!visible) return null;
+  return <DieGlowActive light={light} />;
 }

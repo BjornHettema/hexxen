@@ -114,6 +114,41 @@ function clampInsideRim(table, x, z, margin) {
   };
 }
 
+const GLASS_SAFE_PAIR_DIST = 0.9;
+
+function innerRectPoint(hx, hz, frac) {
+  const perim = 4 * (hx + hz);
+  let d = wrap(frac) * perim;
+  if (d < 2 * hz) return { x: -hx, z: hz - d };
+  d -= 2 * hz;
+  if (d < 2 * hx) return { x: -hx + d, z: -hz };
+  d -= 2 * hx;
+  if (d < 2 * hz) return { x: hx, z: -hz + d };
+  d -= 2 * hz;
+  return { x: hx - d, z: hz };
+}
+
+function perimeterGlassFallback(table, ordered) {
+  const count = ordered.length;
+  const result = [];
+  if (table.shape === 'round') {
+    const maxR = Math.max(0.2, table.diameter / 20 - GLASS_RIM_MARGIN);
+    const baseAngle = Math.PI / 2 + ordered[0].t * Math.PI * 2 - (count > 1 ? Math.PI / count : 0);
+    for (let i = 0; i < count; i++) {
+      const a = baseAngle + (i / count) * Math.PI * 2;
+      result.push({ seatId: ordered[i].id, x: maxR * Math.cos(a), z: maxR * Math.sin(a) });
+    }
+    return result;
+  }
+  const hx = Math.max(0.2, table.length / 20 - GLASS_RIM_MARGIN);
+  const hz = Math.max(0.2, table.width / 20 - GLASS_RIM_MARGIN);
+  for (let i = 0; i < count; i++) {
+    const pt = innerRectPoint(hx, hz, i / count);
+    result.push({ seatId: ordered[i].id, x: pt.x, z: pt.z });
+  }
+  return result;
+}
+
 function analyzeGlassLayout(table, seats) {
   const ordered = [...seats].sort((a, b) => a.t - b.t || a.id.localeCompare(b.id));
   const markers = ordered.map((s) => {
@@ -123,10 +158,11 @@ function analyzeGlassLayout(table, seats) {
   const perim = perimeterWorld(table);
   const minHalf = table.shape === 'round' ? table.diameter / 20 : Math.min(table.length, table.width) / 20;
   const preferredMargin = Math.min(1.0, Math.max(GLASS_RIM_MARGIN, minHalf * 0.25));
+  const maxInset = Math.max(GLASS_RIM_MARGIN, minHalf - Math.min(1.35, minHalf * 0.52));
   const matR = rectMatRadius(table);
   const fallbackOffsets = [-1.04, -0.86, -1.24, -1.44, 1.04, 0.86, 1.24, -0.68, 0.68, -1.64, 1.44, 1.64, -1.84, 1.84];
   const fallbackInsets = [1.14, 0.94, 1.38, 0.76, 1.58, 0.64, 1.76];
-  const placed = [];
+  let placed = [];
 
   for (const seat of ordered) {
     const rng = mulberry32(
@@ -140,10 +176,11 @@ function analyzeGlassLayout(table, seats) {
     rng();
     rng();
     const attempts = [
-      { inset: jitterInset1, offset: jitterOffset1, margin: preferredMargin },
-      { inset: jitterInset2, offset: jitterOffset2, margin: preferredMargin },
+      { inset: Math.min(jitterInset1, maxInset), offset: jitterOffset1, margin: preferredMargin },
+      { inset: Math.min(jitterInset2, maxInset), offset: jitterOffset2, margin: preferredMargin },
     ];
-    for (const inset of fallbackInsets) {
+    for (const rawInset of fallbackInsets) {
+      const inset = Math.min(rawInset, maxInset);
       for (const offset of fallbackOffsets) {
         attempts.push({ inset, offset, margin: inset >= 0.88 ? preferredMargin : GLASS_RIM_MARGIN });
       }
@@ -170,13 +207,31 @@ function analyzeGlassLayout(table, seats) {
         best = cand;
         break;
       }
-      const score = Math.min(minSeat / GLASS_SEAT_GAP, minGlass / GLASS_MIN_GAP) - (straddlesMat ? 0.35 : 0);
+      const overlapPenalty = minGlass < GLASS_SAFE_PAIR_DIST ? (GLASS_SAFE_PAIR_DIST - minGlass) * 4 : 0;
+      const score = Math.min(minSeat / GLASS_SEAT_GAP, minGlass / GLASS_MIN_GAP) - overlapPenalty - (straddlesMat ? 0.35 : 0);
       if (score > bestScore) {
         bestScore = score;
         best = cand;
       }
     }
     if (best) placed.push(best);
+  }
+
+  let initialMinPair = Infinity;
+  for (let i = 0; i < placed.length; i++) {
+    for (let j = i + 1; j < placed.length; j++) {
+      const d = Math.hypot(placed[i].x - placed[j].x, placed[i].z - placed[j].z);
+      if (d < initialMinPair) initialMinPair = d;
+    }
+  }
+  let initialMinCenter = Infinity;
+  for (const g of placed) {
+    const r = Math.hypot(g.x, g.z);
+    if (r < initialMinCenter) initialMinCenter = r;
+  }
+  const minRequiredCenter = Math.min(1.4, minHalf * 0.6);
+  if ((placed.length >= 2 && initialMinPair < GLASS_SAFE_PAIR_DIST) || initialMinCenter < minRequiredCenter) {
+    placed = perimeterGlassFallback(table, ordered);
   }
 
   let minPairDist = Infinity;

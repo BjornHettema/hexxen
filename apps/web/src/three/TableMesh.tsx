@@ -21,6 +21,23 @@ let cachedOutdoorTop: THREE.CanvasTexture | null = null;
 const decalCache = new Map<string, THREE.Texture>();
 const milestoneRingCache = new Map<number, THREE.CanvasTexture>();
 
+export function disposeTableTextures(): void {
+  cachedOakAlbedo?.dispose();
+  cachedOakAlbedo = null;
+  cachedCenterInlay?.dispose();
+  cachedCenterInlay = null;
+  cachedOakRelief?.dispose();
+  cachedOakRelief = null;
+  cachedOakRough?.dispose();
+  cachedOakRough = null;
+  cachedOutdoorTop?.dispose();
+  cachedOutdoorTop = null;
+  for (const tex of decalCache.values()) tex.dispose();
+  decalCache.clear();
+  for (const tex of milestoneRingCache.values()) tex.dispose();
+  milestoneRingCache.clear();
+}
+
 function milestoneRingTexture(tier: 50 | 100): THREE.CanvasTexture {
   const hit = milestoneRingCache.get(tier);
   if (hit) return hit;
@@ -393,12 +410,14 @@ export function TableMesh({
 
   const outdoorMat = useMemo(
     () =>
-      new THREE.MeshStandardMaterial({
-        map: outdoorTopTexture(),
-        roughness: 0.76,
-        metalness: 0.08,
-      }),
-    [],
+      isRound
+        ? new THREE.MeshStandardMaterial({
+            map: outdoorTopTexture(),
+            roughness: 0.76,
+            metalness: 0.08,
+          })
+        : null,
+    [isRound],
   );
   const rimSteelMat = useMemo(() => new THREE.MeshStandardMaterial({ color: '#5c6163', roughness: 0.42, metalness: 0.72 }), []);
   const edgeMat = useMemo(() => new THREE.MeshStandardMaterial({ color: '#2b1b11', roughness: 0.76, metalness: 0.04 }), []);
@@ -407,27 +426,30 @@ export function TableMesh({
   const ironMat = useMemo(() => new THREE.MeshStandardMaterial({ color: '#3d352e', roughness: 0.56, metalness: 0.65 }), []);
   const inlayMat = useMemo(
     () =>
-      new THREE.MeshStandardMaterial({
-        map: centerInlayTexture(() => invalidate()),
-        transparent: true,
-        depthWrite: true,
-        roughness: 0.64,
-        metalness: 0.18,
-      }),
-    [invalidate],
+      isRound
+        ? null
+        : new THREE.MeshStandardMaterial({
+            map: centerInlayTexture(() => invalidate()),
+            transparent: true,
+            depthWrite: true,
+            roughness: 0.64,
+            metalness: 0.18,
+          }),
+    [isRound, invalidate],
   );
+
+  useEffect(() => () => outdoorMat?.dispose(), [outdoorMat]);
+  useEffect(() => () => inlayMat?.dispose(), [inlayMat]);
 
   useEffect(
     () => () => {
-      outdoorMat.dispose();
       rimSteelMat.dispose();
       edgeMat.dispose();
       matEdgeMat.dispose();
       brassMat.dispose();
       ironMat.dispose();
-      inlayMat.dispose();
     },
-    [outdoorMat, rimSteelMat, edgeMat, matEdgeMat, brassMat, ironMat, inlayMat],
+    [rimSteelMat, edgeMat, matEdgeMat, brassMat, ironMat],
   );
 
   const chosenDecalUrl = isRound ? roundDecalUrl(table.decalId) : null;
@@ -509,9 +531,11 @@ export function TableMesh({
 
       {isRound ? (
         <>
-          <mesh position={[0, -OUTDOOR_TOP_THICKNESS / 2, 0]} receiveShadow={high} castShadow={high} material={[rimSteelMat, outdoorMat, rimSteelMat]}>
-            <cylinderGeometry args={[R, R, OUTDOOR_TOP_THICKNESS, high ? 96 : 48]} />
-          </mesh>
+          {outdoorMat && (
+            <mesh position={[0, -OUTDOOR_TOP_THICKNESS / 2, 0]} receiveShadow={high} castShadow={high} material={[rimSteelMat, outdoorMat, rimSteelMat]}>
+              <cylinderGeometry args={[R, R, OUTDOOR_TOP_THICKNESS, high ? 96 : 48]} />
+            </mesh>
+          )}
           <mesh position={[0, -OUTDOOR_TOP_THICKNESS * 0.45, 0]} rotation={[Math.PI / 2, 0, 0]} material={rimSteelMat}>
             <torusGeometry args={[R, 0.042, 10, high ? 96 : 48]} />
           </mesh>
@@ -538,9 +562,11 @@ export function TableMesh({
               <boxGeometry args={[L, T, W]} />
             </mesh>
           )}
-          <mesh position={[0, -MAT_HEIGHT / 2, 0]} receiveShadow={high} castShadow={high} material={[matEdgeMat, inlayMat, matEdgeMat]}>
-            <cylinderGeometry args={[inlaySize * 0.5, inlaySize * 0.508, MAT_HEIGHT, high ? 64 : 32]} />
-          </mesh>
+          {inlayMat && (
+            <mesh position={[0, -MAT_HEIGHT / 2, 0]} receiveShadow={high} castShadow={high} material={[matEdgeMat, inlayMat, matEdgeMat]}>
+              <cylinderGeometry args={[inlaySize * 0.5, inlaySize * 0.508, MAT_HEIGHT, high ? 64 : 32]} />
+            </mesh>
+          )}
           {CORNERS.map(([sx, sz], i) => (
             <mesh key={i} position={[sx * (L / 2 - 0.5), (FLOOR_Y - T - MAT_HEIGHT) / 2, sz * (W / 2 - 0.5)]} castShadow={high} material={edgeMat}>
               <boxGeometry args={[0.45, -FLOOR_Y - T - MAT_HEIGHT, 0.45]} />

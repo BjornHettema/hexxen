@@ -199,4 +199,59 @@ describe('glassLayout', () => {
     const yaws = new Set(placed.map((g) => Math.round((g.coasterYaw - g.angle) * 1000)));
     expect(yaws.size).toBeGreaterThan(1);
   });
+
+  it('prevents glass overlaps and preserves center clearance for 12 players on round-50 and round-60 tables', () => {
+    for (const diameter of [50, 60]) {
+      const seats = Array.from({ length: 12 }, (_, i) => ({ id: `p${i}`, t: i / 12 }));
+      const tb = table(Object.fromEntries(seats.map((s) => [s.id, s.t])), diameter);
+      const glasses = glassLayout(tb, seats);
+      expect(glasses).toHaveLength(12);
+      const maxR = tb.diameter / 20 - GLASS_RIM_MARGIN + 1e-6;
+      let minPair = Infinity;
+      let minCenter = Infinity;
+      for (let i = 0; i < glasses.length; i++) {
+        const g = glasses[i]!;
+        const r = Math.hypot(g.x, g.z);
+        expect(r).toBeLessThanOrEqual(maxR);
+        if (r < minCenter) minCenter = r;
+        for (let j = i + 1; j < glasses.length; j++) {
+          const d = Math.hypot(g.x - glasses[j]!.x, g.z - glasses[j]!.z);
+          if (d < minPair) minPair = d;
+        }
+      }
+      expect(minPair).toBeGreaterThanOrEqual(0.9);
+      expect(minCenter - 0.43).toBeGreaterThanOrEqual(0.85);
+      expect(glassLayout(tb, [...seats].reverse())).toEqual(glasses);
+    }
+  });
+
+  it('prevents glass overlaps and preserves center clearance for 12 players on rect-50 and rect-80x60 tables', () => {
+    for (const [length, width] of [
+      [50, 50],
+      [80, 60],
+    ] as const) {
+      const seats = Array.from({ length: 12 }, (_, i) => ({ id: `p${i}`, t: i / 12 }));
+      const tb = rectTable(Object.fromEntries(seats.map((s) => [s.id, s.t])), length, width);
+      const glasses = glassLayout(tb, seats);
+      expect(glasses).toHaveLength(12);
+      const hx = tb.length / 20 - GLASS_RIM_MARGIN + 1e-6;
+      const hz = tb.width / 20 - GLASS_RIM_MARGIN + 1e-6;
+      let minPair = Infinity;
+      let minCenter = Infinity;
+      for (let i = 0; i < glasses.length; i++) {
+        const g = glasses[i]!;
+        expect(Math.abs(g.x)).toBeLessThanOrEqual(hx);
+        expect(Math.abs(g.z)).toBeLessThanOrEqual(hz);
+        const r = Math.hypot(g.x, g.z);
+        if (r < minCenter) minCenter = r;
+        for (let j = i + 1; j < glasses.length; j++) {
+          const d = Math.hypot(g.x - glasses[j]!.x, g.z - glasses[j]!.z);
+          if (d < minPair) minPair = d;
+        }
+      }
+      expect(minPair).toBeGreaterThanOrEqual(0.9);
+      expect(minCenter - 0.43).toBeGreaterThanOrEqual(0.85);
+      expect(glassLayout(tb, [...seats].reverse())).toEqual(glasses);
+    }
+  });
 });
