@@ -56,12 +56,17 @@ function turnKey(s: GameState | null): string {
   return s.round ? `${s.round.number}:${s.round.turn.playerId}` : `done:${s.completedRounds}`;
 }
 
+function hasRestingThrow(s: GameState | null): boolean {
+  return !!s?.round && s.round.turn.validThrows > 0 && s.round.turn.lastDice !== null;
+}
+
 function initialPhase(src: GameSource): Phase {
   const s = src.state;
   if (!s?.round) return 'roundDone';
   if (!src.online) return 'pass';
   const cur = s.round.turn.playerId;
   if (!src.controls(cur)) return 'watch';
+  if (!src.isGuest(cur) && hasRestingThrow(s)) return 'settled';
   const controlledCount = s.seatOrder.filter((id) => src.controls(id)).length;
   if (controlledCount > 1 && s.completedRounds === 0 && s.round.results.length === 0 && s.round.turn.throws.length === 0) {
     return 'pass';
@@ -83,10 +88,13 @@ export function GameScreen({ src }: { src: GameSource }) {
     !!onlineClientId &&
     onlineSnapshot.players.every((p) => p.ownerId === onlineClientId);
 
-  const [phase, setPhase] = useState<Phase>(() => initialPhase(src));
-  const [inHand, setInHand] = useState<[boolean, boolean]>([true, true]);
+  const [initPhase] = useState<Phase>(() => initialPhase(src));
+  const [phase, setPhase] = useState<Phase>(initPhase);
+  const [inHand, setInHand] = useState<[boolean, boolean]>(() => (initPhase === 'settled' ? [false, false] : [true, true]));
   const [selected, setSelected] = useState<[boolean, boolean]>([false, false]);
-  const [values, setValues] = useState<[DieFace, DieFace] | null>(null);
+  const [values, setValues] = useState<[DieFace, DieFace] | null>(() =>
+    initPhase === 'settled' ? (src.state?.round?.turn.lastDice ?? null) : null,
+  );
   const [throwCmd, setThrowCmd] = useState<ThrowCommand | null>(null);
   const [camMode, setCamMode] = useState<'seat' | 'top'>('seat');
   const [lastTurn, setLastTurn] = useState<{ playerId: string; score: number; coward: boolean } | null>(null);
@@ -193,13 +201,6 @@ export function GameScreen({ src }: { src: GameSource }) {
 
   const pushToast = useCallback((toast: Toast) => {
     setToasts((cur) => [...cur.slice(-3), toast]);
-    const prev = toastTimersRef.current.get(toast.id);
-    if (prev) clearTimeout(prev);
-    const id = setTimeout(() => {
-      toastTimersRef.current.delete(toast.id);
-      setToasts((cur) => cur.filter((x) => x.id !== toast.id));
-    }, 3800);
-    toastTimersRef.current.set(toast.id, id);
   }, []);
 
   const nameOf = (id: string | null | undefined) => (id ? (players[id]?.name ?? '') : '');
@@ -277,7 +278,7 @@ export function GameScreen({ src }: { src: GameSource }) {
     if (src.quiet) {
       const missed = catchUpDrinksFor(lastEvents, src.controls);
       if (missed) {
-        setBigs((cur) => [...cur, { ...missed, id: ++toastSeq }]);
+        setBigs((cur) => [...cur, { ...missed, id: ++toastSeq, ...(cur.length > 0 ? { queued: true } : {}) }]);
         hapticPreset('big');
       }
       return;
@@ -297,7 +298,14 @@ export function GameScreen({ src }: { src: GameSource }) {
       );
     }
     if (feed.bigs.length) {
-      setBigs((cur) => [...cur, ...feed.bigs.map((big) => ({ ...big, id: ++toastSeq }))]);
+      setBigs((cur) => [
+        ...cur,
+        ...feed.bigs.map((big, idx) => ({
+          ...big,
+          id: ++toastSeq,
+          ...(cur.length > 0 || idx > 0 ? { queued: true } : {}),
+        })),
+      ]);
       hapticPreset('big');
     }
   }, [seq, lastEvents, pushToast, players, settings.sound, settings.waterEvery, t]);
@@ -307,7 +315,7 @@ export function GameScreen({ src }: { src: GameSource }) {
     const summary = catchUpDrinksFor(src.missedEvents, src.controls);
     src.clearMissed?.();
     if (summary) {
-      setBigs((cur) => [...cur, { ...summary, id: ++toastSeq }]);
+      setBigs((cur) => [...cur, { ...summary, id: ++toastSeq, ...(cur.length > 0 ? { queued: true } : {}) }]);
       hapticPreset('big');
     }
   }, [src.online, src.missedEvents?.length]);
@@ -357,8 +365,16 @@ export function GameScreen({ src }: { src: GameSource }) {
       setPhase('watch');
       return;
     }
-    resetDice();
     const handover = holder.current !== null && holder.current !== cur && (src.isGuest(cur) || src.isGuest(holder.current));
+    if (src.online && !src.isGuest(cur) && !handover && hasRestingThrow(s)) {
+      holder.current = cur;
+      setInHand([false, false]);
+      setSelected([false, false]);
+      setValues(s.round.turn.lastDice);
+      setPhase('settled');
+      return;
+    }
+    resetDice();
     if (src.isGuest(cur) || handover) {
       hapticPreset('nextPlayer');
       setPhase('pass');
@@ -606,6 +622,30 @@ export function GameScreen({ src }: { src: GameSource }) {
 
   const showingBig = bigs.length > 0;
   useEffect(() => {
+    const timers = toastTimersRef.current;
+    if (showingBig) {
+      for (const id of timers.values()) clearTimeout(id);
+      timers.clear();
+      return;
+    }
+    const activeIds = new Set(toasts.map((x) => x.id));
+    for (const [toastId, timerId] of timers) {
+      if (!activeIds.has(toastId)) {
+        clearTimeout(timerId);
+        timers.delete(toastId);
+      }
+    }
+    for (const toast of toasts) {
+      if (timers.has(toast.id)) continue;
+      const timerId = setTimeout(() => {
+        timers.delete(toast.id);
+        setToasts((cur) => cur.filter((x) => x.id !== toast.id));
+      }, 3800);
+      timers.set(toast.id, timerId);
+    }
+  }, [toasts, showingBig]);
+
+  useEffect(() => {
     if (phase !== 'turnDone' || showingBig) return;
     const timer = setTimeout(nextAfterTurn, TURN_DONE_MS);
     return () => clearTimeout(timer);
@@ -819,7 +859,7 @@ export function GameScreen({ src }: { src: GameSource }) {
         </div>
       </div>
 
-      <Toasts toasts={toasts} ctx={ctx} />
+      {!(bigs[0] && bigReady) && <Toasts toasts={toasts} ctx={ctx} />}
 
       <div className="hud-bottom">
         {phase === 'hand' && (
@@ -828,7 +868,7 @@ export function GameScreen({ src }: { src: GameSource }) {
             {showChips && values && <DiceChips values={values} look={look} selected={[false, false]} held={[!inHand[0], !inHand[1]]} />}
             <button
               type="button"
-              className={`btn block ${quality === 'off' ? 'primary big' : ''}`}
+              className={`btn block ${quality === 'off' ? 'primary big' : 'throw-fallback'}`}
               onClick={() => throwDice(0.3 + Math.random() * 0.4, (Math.random() - 0.5) * 0.4, null)}
             >
               <GamesDice size={18} />

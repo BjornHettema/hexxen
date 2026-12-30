@@ -52,18 +52,20 @@ async function runM67Coasters(baseUrl) {
 
     await joinPage.goto(baseUrl);
     await setQualityOff(joinPage);
-    await joinPage.locator('#home-code').fill(code);
-    await joinPage.getByRole('button', { name: 'Meedoen' }).click();
-    const inviteSheet = joinPage.locator('dialog.sheet-dialog.invite-sheet[open]');
-    await inviteSheet.waitFor({ state: 'visible', timeout: 5000 });
-    await inviteSheet.getByRole('button', { name: /Nieuwe speler/ }).click();
+    await joinPage.getByRole('button', { name: 'Opgeslagen spelers' }).click();
+    await joinPage.getByRole('button', { name: /Nieuwe speler/ }).click();
     const joinProfileSheet = joinPage.getByRole('dialog', { name: 'Nieuwe speler' });
     await joinProfileSheet.waitFor({ state: 'visible', timeout: 5000 });
     await joinProfileSheet.getByLabel('Naam').fill('Bram');
     await joinProfileSheet.getByRole('button', { name: 'Blauw', exact: true }).click();
     await joinProfileSheet.getByRole('group', { name: 'Onderzetter' }).getByRole('button', { name: 'Gouden 21' }).click();
-    await joinProfileSheet.getByRole('button', { name: 'Opslaan' }).click();
+    await joinProfileSheet.getByRole('button', { name: 'Opslaan', exact: true }).click();
     await joinProfileSheet.waitFor({ state: 'detached', timeout: 5000 });
+    await joinPage.locator('.topbar').getByRole('button', { name: 'Terug' }).click();
+    await joinPage.locator('#home-code').fill(code);
+    await joinPage.getByRole('button', { name: 'Meedoen' }).click();
+    const inviteSheet = joinPage.locator('dialog.sheet-dialog.invite-sheet[open]');
+    await inviteSheet.waitFor({ state: 'visible', timeout: 5000 });
     await inviteSheet.getByRole('button', { name: 'Meedoen in lobby' }).click();
     await inviteSheet.waitFor({ state: 'detached', timeout: 5000 });
 

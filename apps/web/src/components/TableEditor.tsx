@@ -25,10 +25,12 @@ export function TableEditor({
   const [dragging, setDragging] = useState<string | null>(null);
   const [announce, setAnnounce] = useState('');
   const [frozenSize, setFrozenSize] = useState<number | null>(null);
+  const [renderedPx, setRenderedPx] = useState(0);
 
   const { w, h } = extent(table);
   const margin = CHAIR_GAP + CHAIR_SIZE + 24;
   const size = frozenSize ?? Math.max(MIN_VIEW[table.shape], w, h) + margin * 2;
+  const hitR = renderedPx > 0 ? Math.max(34, Math.ceil((25 * size) / renderedPx)) : 44;
   const order = seatOrder(table, players.map((p) => p.id));
 
   const toTable = (clientX: number, clientY: number) => {
@@ -145,6 +147,21 @@ export function TableEditor({
     };
   }, []);
 
+  useEffect(() => {
+    const el = svgRef.current;
+    if (!el) return;
+    const measure = () => {
+      const rect = el.getBoundingClientRect();
+      const px = Math.min(rect.width, rect.height);
+      if (px > 0) setRenderedPx(px);
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
   const handle =
     table.shape === 'round'
       ? { x: (table.diameter / 2) * Math.SQRT1_2, y: -(table.diameter / 2) * Math.SQRT1_2 }
@@ -256,7 +273,7 @@ export function TableEditor({
           onLostPointerCapture={endResize}
           onKeyDown={onHandleKey}
         >
-          <circle r="34" fill="transparent" />
+          <circle r={hitR} fill="transparent" />
           <circle className="pulse" r="18" fill="none" stroke="#f0c46a" strokeWidth="3" />
           <circle r="12" fill="#f0c46a" stroke="#120d09" strokeWidth="3" />
         </g>

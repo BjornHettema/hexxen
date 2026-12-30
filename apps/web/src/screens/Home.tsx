@@ -84,6 +84,7 @@ export function Home() {
             <div className="row">
               <input
                 id="home-code"
+                type="text"
                 className="code-input"
                 inputMode="text"
                 autoCapitalize="characters"

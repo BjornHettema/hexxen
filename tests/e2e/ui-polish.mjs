@@ -304,6 +304,7 @@ async function testOnlineLobbyAndGameConfirmSheets(browser, baseUrl) {
     const inviteText = (await inviteDrawer.textContent()) ?? '';
     assert(inviteText.includes(code) && inviteText.includes('Anna'), `Expected invite sheet with ${code} and Anna`);
     await inviteDrawer.getByLabel('Naam').fill('Bram');
+    await inviteDrawer.locator('.color-pill').click();
     await inviteDrawer.getByRole('button', { name: 'Blauw', exact: true }).click();
     await inviteDrawer.getByRole('button', { name: 'Meedoen in lobby' }).click();
     await inviteDrawer.waitFor({ state: 'detached', timeout: 5000 });
@@ -412,6 +413,7 @@ async function testOfflinePoke(browser, baseUrl) {
     await joinPage.goto(`${baseUrl}/?room=${code}`);
     const inviteDrawer = await waitForSheetSettled(joinPage, 'dialog.sheet-dialog.invite-sheet[open] .sheet-drawer');
     await inviteDrawer.getByLabel('Naam').fill('Bram');
+    await inviteDrawer.locator('.color-pill').click();
     await inviteDrawer.getByRole('button', { name: 'Blauw', exact: true }).click();
     await inviteDrawer.getByRole('button', { name: 'Meedoen in lobby' }).click();
     await inviteDrawer.waitFor({ state: 'detached', timeout: 5000 });

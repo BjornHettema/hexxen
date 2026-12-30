@@ -456,6 +456,16 @@ select {
   width: 100%;
 }
 
+.btn.throw-fallback {
+  border-color: rgba(176, 141, 87, 0.72);
+  border-top-color: rgba(233, 168, 76, 0.65);
+}
+
+.color-pill {
+  align-self: flex-start;
+  justify-content: flex-start;
+}
+
 .icon-btn {
   appearance: none;
   border: 1px solid var(--brass-hairline);
@@ -497,7 +507,8 @@ label.field {
   color: var(--ink-cream);
 }
 
-input[type='text'] {
+input[type='text'],
+input[type='password'] {
   background: var(--surface-well);
   border: 1px solid var(--iron);
   border-bottom-color: var(--brass-hairline);
@@ -507,7 +518,8 @@ input[type='text'] {
   box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.45);
 }
 
-input[type='text']::placeholder {
+input[type='text']::placeholder,
+input[type='password']::placeholder {
   color: var(--ink-tan);
   opacity: 0.72;
 }
@@ -868,6 +880,11 @@ input[type='range'] {
   backdrop-filter: blur(8px);
   font-size: 0.875rem;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
+  max-block-size: min(52dvh, calc(100dvh - 150px));
+  overflow-y: auto;
+  touch-action: pan-y;
+  overscroll-behavior: contain;
+  scrollbar-color: var(--brass) var(--surface-well);
 }
 
 .scoreboard ol {
@@ -1158,6 +1175,9 @@ dialog.big-moment::backdrop {
   animation: fade-in 200ms ease-out both;
   padding: calc(var(--safe-top) + 24px) 24px calc(var(--safe-bottom) + 24px);
   text-align: center;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .big-moment.witch,
@@ -1182,7 +1202,8 @@ dialog.big-moment::backdrop {
 
 .big-moment.allTwentyOne {
   background: radial-gradient(circle at 50% 42%, rgba(233, 168, 76, 0.48), rgba(41, 24, 9, 0.92) 48%, rgba(10, 7, 5, 0.98) 82%);
-  overflow: hidden;
+  overflow-x: hidden;
+  overflow-y: auto;
 }
 
 .big-moment.catchUpDrinks {
@@ -1368,12 +1389,13 @@ dialog.big-moment::backdrop {
   align-items: center;
   max-width: 420px;
   width: 100%;
+  margin: auto;
 }
 
 .plaque-wrap {
   position: relative;
-  width: min(210px, 56vw);
-  height: min(210px, 56vw);
+  width: min(210px, 56vw, 34dvh);
+  height: min(210px, 56vw, 34dvh);
   display: grid;
   place-items: center;
   margin-bottom: 10px;
@@ -1495,6 +1517,51 @@ dialog.big-moment::backdrop {
 .big-moment.witchDouble h2 {
   color: #d7b6e6;
   text-shadow: 0 0 24px rgba(125, 78, 140, 0.72);
+}
+
+@media (max-height: 460px) {
+  .big-moment {
+    padding: calc(var(--safe-top) + 12px) 20px calc(var(--safe-bottom) + 12px);
+  }
+
+  .plaque-wrap {
+    width: min(140px, 28dvh);
+    height: min(140px, 28dvh);
+    margin-bottom: 4px;
+  }
+
+  .big-moment .burst {
+    font-size: clamp(2.4rem, 12dvh, 4rem);
+  }
+
+  .big-moment h2 {
+    font-size: clamp(1.35rem, 6dvh, 2rem);
+    margin: 4px 0;
+  }
+
+  .big-moment p {
+    font-size: 0.95rem;
+  }
+
+  .big-dice-reveal,
+  .big-catchup-details {
+    margin-top: 6px;
+    gap: 4px;
+  }
+
+  .big-double-score {
+    font-size: 1.4rem;
+  }
+
+  .big-moment .big-actions {
+    min-height: 52px;
+    margin-top: 10px;
+  }
+
+  .big-moment .big-actions .btn {
+    min-block-size: var(--target);
+    padding: 10px 18px;
+  }
 }
 
 @keyframes fade-in {

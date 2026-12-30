@@ -69,6 +69,7 @@ async function runMultiPhone(baseUrl) {
     const inviteSheet = joinPage.locator('dialog.sheet-dialog.invite-sheet[open]');
     await inviteSheet.waitFor({ state: 'visible', timeout: 5000 });
     await inviteSheet.getByLabel('Naam').fill('Bram');
+    await inviteSheet.locator('.color-pill').click();
     await inviteSheet.getByRole('button', { name: 'Blauw', exact: true }).click();
     await inviteSheet.getByRole('button', { name: 'Meedoen in lobby' }).click();
     await inviteSheet.waitFor({ state: 'detached', timeout: 5000 });

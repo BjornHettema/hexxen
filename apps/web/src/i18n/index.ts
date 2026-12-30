@@ -156,7 +156,7 @@ const nl = {
   'settings.group.gameplay': 'Spel & scorebord',
   'settings.group.account': 'Spelerscode & meldingen',
   'settings.group.app': 'Taal & app',
-  'settings.quality': 'Graphics',
+  'settings.quality': '3D-weergave',
   'settings.quality.high': 'Hoog',
   'settings.quality.low': 'Laag',
   'settings.quality.off': '3D uit',

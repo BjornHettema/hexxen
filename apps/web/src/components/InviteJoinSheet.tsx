@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { get as idbGet, set as idbSet } from 'idb-keyval';
 import { ROOM_PROTOCOL_VERSION, type RoomInfo } from '@hexxen/room';
 import type { Profile } from '../lib/types.ts';
@@ -7,7 +7,7 @@ import { autoRefreshForBuildMismatch } from '../lib/reload.ts';
 import { useApp } from '../store/app.ts';
 import { PLAYER_COLORS, useData } from '../store/data.ts';
 import { profileSpec, useOnline } from '../store/online.ts';
-import { useT } from '../i18n/index.ts';
+import { colorKey, useT } from '../i18n/index.ts';
 import { Sheet } from './Sheet.tsx';
 import { ProfileDialog } from './ProfileDialog.tsx';
 import { ColorPicker } from './GuestForm.tsx';
@@ -35,8 +35,10 @@ export function InviteJoinSheet() {
   const [claimSeatId, setClaimSeatId] = useState<string | null>(null);
   const [guestName, setGuestName] = useState('');
   const [guestColor, setGuestColor] = useState<string>(PLAYER_COLORS[0]!);
+  const [colorOpen, setColorOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [profileDialogOpen, setProfileDialogOpen] = useState(false);
+  const guestInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!inviteCode) return;
@@ -46,6 +48,7 @@ export function InviteJoinSheet() {
     setInfo(null);
     setClaimSeatId(null);
     setGuestName('');
+    setColorOpen(false);
     void Promise.all([
       idbGet<string>('onlineProfileId').catch(() => undefined),
       fetch(`/api/rooms/${inviteCode}`, { cache: 'no-store' }),
@@ -89,9 +92,17 @@ export function InviteJoinSheet() {
 
   const close = () => setInviteCode(null);
   const unavailable = !!fetchError || (info !== null && (!info.exists || info.phase === 'ended'));
+
+  useEffect(() => {
+    if (!inviteCode || loading || unavailable || profiles.length > 0) return;
+    const id = requestAnimationFrame(() => guestInputRef.current?.focus());
+    return () => cancelAnimationFrame(id);
+  }, [inviteCode, loading, unavailable, profiles.length]);
+
   const selectedProfile = profiles.find((p) => p.id === profileId) ?? null;
   const claimableSeats = info?.claimableSeats ?? [];
   const chosenSeat = claimSeatId ? claimableSeats.find((s) => s.id === claimSeatId) ?? null : null;
+  const colorIdx = Math.max(0, PLAYER_COLORS.indexOf(guestColor));
   const canJoin =
     !loading &&
     !unavailable &&
@@ -102,7 +113,7 @@ export function InviteJoinSheet() {
     setClaimSeatId(seatId);
     if (seatId && profiles.length === 0) {
       const seat = claimableSeats.find((s) => s.id === seatId);
-      if (seat && !guestName.trim()) setGuestName(seat.name);
+      if (seat && !guestName.trim()) setGuestName(seat.name.slice(0, 16));
       if (seat) setGuestColor(seat.color);
     } else if (!seatId && info?.takenColors?.length) {
       setGuestColor(firstFreeColor(info.takenColors));
@@ -116,7 +127,7 @@ export function InviteJoinSheet() {
     if (!targetProfile) {
       const created: Profile = {
         id: crypto.randomUUID(),
-        name: guestName.trim().slice(0, 24),
+        name: guestName.trim().slice(0, 16),
         color: chosenSeat ? chosenSeat.color : guestColor,
         diceStyle: 'standard',
         pipStyle: 'pips',
@@ -252,24 +263,41 @@ export function InviteJoinSheet() {
                 <label className="field">
                   <span className="kicker">{t('profiles.name')}</span>
                   <input
+                    ref={guestInputRef}
+                    type="text"
+                    autoFocus
                     className="input"
                     value={guestName}
-                    maxLength={24}
+                    maxLength={16}
                     onChange={(e) => setGuestName(e.target.value)}
                   />
                 </label>
                 {!claimSeatId && (
-                  <ColorPicker
-                    taken={info?.takenColors ?? []}
-                    label={t('profiles.color')}
-                    selected={guestColor}
-                    onPick={setGuestColor}
-                  />
+                  <div className="stack" style={{ gap: 8 }}>
+                    <button
+                      type="button"
+                      className="btn small color-pill"
+                      aria-expanded={colorOpen}
+                      onClick={() => setColorOpen((o) => !o)}
+                    >
+                      <span className="dot" aria-hidden="true" style={{ background: guestColor }} />
+                      <span>
+                        {t('profiles.color')}: {t(colorKey(colorIdx))}
+                      </span>
+                    </button>
+                    {colorOpen && (
+                      <ColorPicker
+                        taken={info?.takenColors ?? []}
+                        label={t('profiles.color')}
+                        selected={guestColor}
+                        onPick={(c) => {
+                          setGuestColor(c);
+                          setColorOpen(false);
+                        }}
+                      />
+                    )}
+                  </div>
                 )}
-                <button type="button" className="btn small" onClick={() => setProfileDialogOpen(true)}>
-                  <PlusIcon size={16} />
-                  {t('profiles.new')}
-                </button>
               </div>
             )
           )}

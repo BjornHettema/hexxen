@@ -36,6 +36,7 @@ export interface Big {
   key?: string;
   quiet?: boolean;
   waitFor?: string[];
+  queued?: boolean;
 }
 
 const PLAQUE_SRC: Record<Big['kind'], string> = {
@@ -182,10 +183,10 @@ export function BigMoment({ big, ctx, onDone }: { big: Big; ctx: Ctx; onDone: ()
 
   useEffect(() => {
     setReady(false);
-    const delay = big.kind === 'catchUpDrinks' ? 600 : 1600;
+    const delay = big.queued ? 500 : big.kind === 'catchUpDrinks' ? 600 : 1600;
     const timer = setTimeout(() => setReady(true), delay);
     return () => clearTimeout(timer);
-  }, [big.id, big.kind]);
+  }, [big.id, big.kind, big.queued]);
 
   const names = big.ids.map((id) => ctx.players[id]?.name ?? id);
   const single = big.ids.length === 1 ? big.ids[0]! : null;

@@ -468,7 +468,10 @@ async function testMidTurnPromoteAndClaim(baseUrl) {
     await joinInvite.waitFor({ state: 'detached', timeout: 8000 });
 
     await hostPage.locator('.watch-card').waitFor({ state: 'visible', timeout: 10000 });
-    await joinPage.locator('.hud-bottom button', { hasText: /^\s*Gooi\s*$/ }).waitFor({ state: 'visible', timeout: 10000 });
+    await joinPage.getByRole('button', { name: 'Gooi beide opnieuw' }).waitFor({ state: 'visible', timeout: 10000 });
+    await joinPage.locator('button.pass-btn').waitFor({ state: 'visible', timeout: 5000 });
+    await joinPage.getByRole('button', { name: 'Gooi beide opnieuw' }).click();
+    await joinPage.locator('.hud-bottom button', { hasText: /^\s*Gooi\s*$/ }).waitFor({ state: 'visible', timeout: 6000 });
 
     await joinPage.locator('.hud-bottom button', { hasText: /^\s*Gooi\s*$/ }).click();
     await joinPage.locator('button.pass-btn').waitFor({ state: 'visible', timeout: 6000 });
