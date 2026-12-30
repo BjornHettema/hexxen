@@ -212,7 +212,7 @@ On 29 Dec 2026, Bjorn approved building **V1.0**, **V1.2**, **V1.3** (staying on
 
 ### V1.2 — 3D Performance, DO SQLite & Codebase Modularity *(approved 29 Dec 2026 — next)*
 - [ ] **External streaming Rapier `.wasm` (Option A shim):** alias `@dimforge/rapier3d-compat` to a thin `@dimforge/rapier3d` + `vite-plugin-wasm` shim (no-op `init()`) for streaming compile and ~30% faster cold-load 3D.
-- [ ] **Draw-call & lighting trim (`~135 → ~65–75`):** instance 16 rect brackets (`TableMesh.tsx`), tavern beams/sconces/stools/barrels (`TavernRoom.tsx`), and glass sub-meshes (`BeerGlasses.tsx`); cap active `pointLight`s to 3.
+- [ ] **Draw-call & lighting trim (`~135 → ~65–75`):** instance 16 rect brackets (`TableMesh.tsx`) and tavern beams/sconces/stools/barrels (`TavernRoom.tsx`); cap active `pointLight`s to 3.
 - [ ] **DO append-only SQLite `actions` table:** eliminate full `'room'` JSON rewrite on every turn during 50–100+ round nights.
 - [ ] **Automated 3D visual QA:** opt-in `npm run inspect:canvas` using `threejs-qa-release` (`inspect-threejs-canvas.mjs`) at `361×720`.
 - [ ] **Hotspot refactoring (zero behavior change):** split `styles.css` (3,349), `GameScreen.tsx` (1,239), `online.ts` (1,125), `i18n/index.ts` (1,098), `core.ts` (1,042), `DiceRig.tsx` (904), `History.tsx` (877), `worker/index.ts` (765), `PlayChoice.tsx` (745).
