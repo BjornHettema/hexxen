@@ -1,9 +1,9 @@
 # Hexxen QA Fix & Polish Plan (Locked 30 Dec 2026)
 
-Status: **Approved plan — ready to build next session** (do not build until Bjorn starts the build session).
+Status: **Built and verified — all 4 batches (25 items) shipped on 30 Dec 2026** (`43ee77b`, `58203c0`, `efcdb8b`, `ff0f3d9`).
 Source audit: [`docs/qa-audit-report.md`](qa-audit-report.md) (Mode A swarm run, 30 Dec 2026).
 
-All 25 items below were explicitly reviewed and approved by Bjorn via the questioning menu on 30 Dec 2026. Group work into 4 clean, independently verifiable batches (suitable for a `/swarm` Mode B build or sequential execution).
+All 25 items below were explicitly reviewed and approved by Bjorn via the questioning menu on 30 Dec 2026, implemented across 4 batches, and verified (`npm run lint`, `npm run typecheck`, 354/354 Vitest, `npm run build` 33 precache entries / 4,314.70 KiB, `wrangler deploy --dry-run` 102.43 KiB / 24.36 KiB gzip, 3/3 chaos, 13/13 E2E).
 
 ---
 
