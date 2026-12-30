@@ -1059,7 +1059,8 @@ const en: Record<Key, string> = {
 const dicts: Record<Lang, Record<Key, string>> = { nl, en };
 
 export function translate(lang: Lang, key: Key, vars?: Record<string, string | number>): string {
-  let s = dicts[lang][key] ?? nl[key];
+  const dict = Object.hasOwn(dicts, lang) ? dicts[lang] : nl;
+  let s = dict[key] ?? nl[key];
   if (vars) for (const [k, v] of Object.entries(vars)) s = s.replaceAll(`{${k}}`, String(v));
   return s;
 }

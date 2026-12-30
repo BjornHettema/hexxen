@@ -38,7 +38,7 @@ export default defineConfig({
     },
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['icon.svg', 'favicon.png', 'apple-touch-icon.png'],
+      includeManifestIcons: false,
       manifest: {
         name: 'Hexxen',
         short_name: 'Hexxen',

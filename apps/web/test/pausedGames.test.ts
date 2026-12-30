@@ -79,4 +79,53 @@ describe('paused local games store', () => {
     useGame.getState().discardGame(secondId);
     expect(useGame.getState().pausedGames).toHaveLength(0);
   });
+
+  it('filters null pausedGames entries before merging legacy currentGame and accepts array seats', async () => {
+    const now = Date.now();
+    const validRecord = {
+      id: 'pg-ok',
+      startedAt: now - 15000,
+      updatedAt: now - 5000,
+      profileIds: ['p1', 'p2'],
+      table: { id: 't1', name: 'Oak', shape: 'round', seats: [{ playerId: 'p1', angle: 0 }, { playerId: 'p2', angle: Math.PI }] },
+      actions: [
+        { type: 'addPlayer', id: 'p1', name: 'Anna' },
+        { type: 'addPlayer', id: 'p2', name: 'Bram' },
+        { type: 'setSeatOrder', seatOrder: ['p1', 'p2'] },
+        { type: 'startRound', starterId: 'p1' },
+        { type: 'throw', dice: [5, 3] },
+      ],
+    };
+    const legacyRecord = {
+      ...validRecord,
+      id: 'pg-legacy',
+      updatedAt: now - 1000,
+    };
+    idbMemory.set('pausedGames', [null, 'corrupt', { id: '' }, validRecord]);
+    idbMemory.set('currentGame', legacyRecord);
+    useGame.setState({ record: null, pausedGames: [], loaded: false, state: null, events: [], lastEvents: [], seq: 0 });
+
+    await useGame.getState().load();
+
+    const state = useGame.getState();
+    expect(state.loaded).toBe(true);
+    expect(state.pausedGames.map((g) => g.id)).toEqual(['pg-legacy', 'pg-ok']);
+    expect(idbMemory.has('currentGame')).toBe(false);
+    expect((idbMemory.get('pausedGames') as { id: string }[]).map((g) => g.id)).toEqual(['pg-legacy', 'pg-ok']);
+  });
+
+  it('reaches loaded true and deletes corrupt legacy currentGame and non-array pausedGames', async () => {
+    idbMemory.set('pausedGames', 'not-an-array');
+    idbMemory.set('currentGame', { broken: true });
+    useGame.setState({ record: null, pausedGames: [], loaded: false, state: null, events: [], lastEvents: [], seq: 0 });
+
+    await useGame.getState().load();
+
+    const state = useGame.getState();
+    expect(state.loaded).toBe(true);
+    expect(state.pausedGames).toEqual([]);
+    expect(idbMemory.has('currentGame')).toBe(false);
+    expect(idbMemory.has('pausedGames')).toBe(false);
+  });
 });
+

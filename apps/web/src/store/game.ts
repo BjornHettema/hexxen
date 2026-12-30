@@ -32,10 +32,16 @@ interface GameStore {
   clear: () => void;
 }
 
+function isGameRecordCandidate(v: unknown): v is GameRecord {
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return false;
+  const rec = v as Record<string, unknown>;
+  return typeof rec.id === 'string' && rec.id.length > 0 && Array.isArray(rec.actions);
+}
+
 function upsertPaused(list: GameRecord[], record: GameRecord): GameRecord[] {
   const stamped: GameRecord = { ...record, updatedAt: record.updatedAt ?? Date.now() };
   const merged = [stamped, ...list.filter((g) => g.id !== stamped.id)];
-  merged.sort((a, b) => (b.updatedAt ?? b.startedAt) - (a.updatedAt ?? a.startedAt));
+  merged.sort((a, b) => (b.updatedAt ?? b.startedAt ?? 0) - (a.updatedAt ?? a.startedAt ?? 0));
   return merged.slice(0, MAX_PAUSED_GAMES);
 }
 
@@ -86,12 +92,14 @@ export const useGame = create<GameStore>((set, get) => ({
 
   async load() {
     const [stored, legacy] = await Promise.all([
-      idbGet<GameRecord[]>(PAUSED_KEY),
-      idbGet<GameRecord>(LEGACY_KEY),
+      idbGet<unknown>(PAUSED_KEY),
+      idbGet<unknown>(LEGACY_KEY),
     ]);
-    let list: GameRecord[] = Array.isArray(stored) ? stored : [];
-    if (legacy) {
-      list = upsertPaused(list, legacy);
+    let list: GameRecord[] = Array.isArray(stored) ? stored.filter(isGameRecordCandidate) : [];
+    if (legacy !== undefined) {
+      if (isGameRecordCandidate(legacy)) {
+        list = upsertPaused(list, legacy);
+      }
       void idbDel(LEGACY_KEY);
     }
     const valid: GameRecord[] = [];
@@ -103,10 +111,11 @@ export const useGame = create<GameStore>((set, get) => ({
         continue;
       }
     }
-    valid.sort((a, b) => (b.updatedAt ?? b.startedAt) - (a.updatedAt ?? a.startedAt));
+    valid.sort((a, b) => (b.updatedAt ?? b.startedAt ?? 0) - (a.updatedAt ?? a.startedAt ?? 0));
+    const hadCorruptStored = stored !== undefined && !Array.isArray(stored);
     const rawCount = Array.isArray(stored) ? stored.length : 0;
     const capped = valid.slice(0, MAX_PAUSED_GAMES);
-    if (legacy || capped.length !== rawCount) flushPersistPaused(capped);
+    if (legacy !== undefined || hadCorruptStored || capped.length !== rawCount) flushPersistPaused(capped);
     set({ pausedGames: capped, loaded: true });
   },
 

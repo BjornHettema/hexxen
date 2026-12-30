@@ -84,6 +84,28 @@ export function resetHistoryPendingForTest(): void {
   pendingSetAliases.clear();
 }
 
+function isHistoryEntryCandidate(v: unknown): v is HistoryEntry {
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return false;
+  const rec = v as Record<string, unknown>;
+  return (
+    typeof rec.id === 'string' &&
+    rec.id.length > 0 &&
+    Array.isArray(rec.players) &&
+    Array.isArray(rec.actions)
+  );
+}
+
+function sanitizeAliases(raw: unknown): PlayerAliases {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return {};
+  const out: PlayerAliases = {};
+  for (const [k, v] of Object.entries(raw)) {
+    if (k !== '__proto__' && typeof v === 'string' && v.length > 0) {
+      out[k] = v;
+    }
+  }
+  return out;
+}
+
 export const useHistory = create<HistoryStore>((set, get) => ({
   entries: [],
   playerAliases: {},
@@ -92,8 +114,8 @@ export const useHistory = create<HistoryStore>((set, get) => ({
   load() {
     if (loadPromise) return loadPromise;
     loadPromise = Promise.all([
-      idbGet<HistoryEntry[]>(KEY),
-      idbGet<PlayerAliases>(ALIASES_KEY),
+      idbGet<unknown>(KEY),
+      idbGet<unknown>(ALIASES_KEY),
     ])
       .then(([storedEntries, storedAliases]) => {
         const hadEntryMutations =
@@ -104,10 +126,11 @@ export const useHistory = create<HistoryStore>((set, get) => ({
           pendingSetAliases.size > 0 ||
           pendingRemovedAliases.size > 0;
 
-        const baseEntries = Array.isArray(storedEntries) ? storedEntries : [];
+        const baseEntries: unknown[] = Array.isArray(storedEntries) ? storedEntries : [];
         const seen = new Set<string>();
         const mergedEntries: HistoryEntry[] = [];
         for (const candidate of [...pendingAddedEntries, ...baseEntries]) {
+          if (!isHistoryEntryCandidate(candidate)) continue;
           if (pendingRemovedIds.has(candidate.id) || seen.has(candidate.id)) continue;
           seen.add(candidate.id);
           const patch = pendingUpdatedPatches.get(candidate.id);
@@ -115,7 +138,7 @@ export const useHistory = create<HistoryStore>((set, get) => ({
           if (mergedEntries.length >= MAX_ENTRIES) break;
         }
 
-        const mergedAliases: PlayerAliases = { ...(storedAliases ?? {}) };
+        const mergedAliases: PlayerAliases = sanitizeAliases(storedAliases);
         for (const removed of pendingRemovedAliases) delete mergedAliases[removed];
         for (const [k, v] of pendingSetAliases.entries()) mergedAliases[k] = v;
 

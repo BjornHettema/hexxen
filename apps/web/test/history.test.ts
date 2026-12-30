@@ -99,4 +99,49 @@ describe('useHistory startup load race', () => {
     expect(useHistory.getState().playerAliases).toEqual({ a: 'target', b: 'target', c: 'target' });
     expect(setSpy).toHaveBeenCalledTimes(1);
   });
+
+  it('skips null and partial history elements and sanitizes corrupt playerAliases without blocking loaded', async () => {
+    const idb = await import('idb-keyval');
+    const setSpy = vi.mocked(idb.set);
+    setSpy.mockClear();
+
+    const baseActions: Action[] = [
+      { type: 'addPlayer', id: 'a', name: 'Anna' },
+      { type: 'addPlayer', id: 'b', name: 'Bas' },
+      { type: 'setSeatOrder', seatOrder: ['a', 'b'] },
+      { type: 'startRound', starterId: 'a' },
+      { type: 'throw', dice: [4, 2] },
+      { type: 'stop' },
+    ];
+    const validEntry = buildEntry('valid-1', 'local', 10, players.slice(0, 2), baseActions)!;
+    mockDb.set('history', [null, { id: 'partial-only' }, { id: '', players: [], actions: [] }, 'bad', validEntry]);
+    mockDb.set('playerAliases', 'not-an-object');
+
+    const p = useHistory.getState().load();
+    while (deferredResolvers.length > 0) {
+      deferredResolvers.shift()?.();
+    }
+    await p;
+
+    const st = useHistory.getState();
+    expect(st.loaded).toBe(true);
+    expect(st.entries.map((e) => e.id)).toEqual(['valid-1']);
+    expect(st.playerAliases).toEqual({});
+    expect(setSpy).not.toHaveBeenCalled();
+  });
+
+  it('keeps only non-empty string alias values when playerAliases has mixed types', async () => {
+    mockDb.set('history', []);
+    mockDb.set('playerAliases', { a: 'canonA', badNum: 123, badEmpty: '', badNull: null });
+
+    const p = useHistory.getState().load();
+    while (deferredResolvers.length > 0) {
+      deferredResolvers.shift()?.();
+    }
+    await p;
+
+    expect(useHistory.getState().loaded).toBe(true);
+    expect(useHistory.getState().playerAliases).toEqual({ a: 'canonA' });
+  });
 });
+
