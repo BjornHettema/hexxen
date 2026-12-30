@@ -127,7 +127,7 @@ Because every `HistoryEntry` already stores its full `actions: Action[]`, a pure
 1. **External Streaming Rapier `.wasm`:**
    - Replace inlined base64 `@dimforge/rapier3d-compat` (~762 KB gzip inside JS) with external `.wasm` (`@dimforge/rapier3d` + `vite-plugin-wasm`) cached via Workbox `CacheFirst`.
    - Cuts first-time 4G QR-join 3D download by ~30% and lets browsers compile WASM via `WebAssembly.instantiateStreaming`.
-   - Guarantees **Tracker mode** and **`3D off`** never touch Rapier at all.
+   - Guarantees **`3D off`** never touches Rapier at all.
 2. **Security Completion (`P1-05`):**
    - Upgrade newly issued player recovery codes from 4 chars (`HEX-XXXX`) to **8 chars** (`HEX-XXXX-XXXX`), staying backward-compatible with existing 4-char codes on `/api/players/claim`.
    - Enforce `4 KB` JSON POST body cap on `/api/players/*`, `/api/feedback`, and `/api/rooms`.
@@ -164,7 +164,6 @@ Because every `HistoryEntry` already stores its full `actions: Action[]`, a pure
 | **V1-A: Quick Trust & Modularity** | `FEEDBACK_ADMIN_KEY` secret, `P2-01` wording fix, `GameScreen` hook extraction, `P1-05` hardening | `Q4` | 1–2 sessions |
 | **V1-B: Unified Table (`FB-26-2`)** | Local-first Table Lobby, `POST /api/rooms/promote`, `claimSeat`, retire `PlayChoice` | `Q1` | 2 sessions |
 | **V1-C: Badges & Progression** | Pure `replay()` badge scanner (`unlucky-11`, `lucky-triple-32`, `witch-triple-double`, `centurion-100`), Superlatives, Round 50/100 tavern milestones | `Q2` | 1–2 sessions |
-| **V1-D: M4 Real-Dice Tracker** | `<TrackerPad />`, `3D dice | Real dice` toggle, zero-3D load path, E2E suite | `Q3` + V1-A | 1–2 sessions |
 | **V1-E: Public Web Prep** | External Rapier `.wasm`, JSON Backup/Restore, custom domain, `/privacy`, `/rules`, Quick-Join QR, `/recap/:id` | `Q5` | 2 sessions |
 | **V1-F: Play Store TWA (`M7`)** | `assetlinks.json`, 12-tester/14-day closed test, IARC listing, iOS install hint | V1-E + `>= 3` external groups | 3–4 wks calendar |
 
@@ -184,7 +183,7 @@ Because every `HistoryEntry` already stores its full `actions: Action[]`, a pure
    - **Live feedback:** Non-blocking brass top banner + metallic chime.
    - **Persistence:** Permanent on local profile + synced with `HEX-XXXX` Cloudflare KV player record + retroactive scan of existing History bridged across local `Profile.id` and online KV `playerId`.
 3. **Explicitly Deferred:**
-   - **M4 Real-Dice Tracker** is skipped for now.
+   - **M4 Real-Dice Tracker** is permanently dropped (29 Dec 2026).
    - Stay on `hexxen.bjornhettema.workers.dev` while testing with friends.
 4. **M7 Play Store Strategy Update:**
    - Replace Bubblewrap/TWA with **Capacitor** (`@capacitor/core` + `@capacitor/android`) wrapping `apps/web/dist` with native haptics/share plugins, due to 2026 Google Play policy rejections of TWA wrappers during closed-test production reviews.

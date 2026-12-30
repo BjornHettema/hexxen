@@ -2,7 +2,7 @@
 
 A local, cosy but dangerous variant of Mexxen, now on your phone.
 
-Forgot the dice at the bar? Throw realistic 3D dice on a shared virtual tavern table, everyone from their own phone and their own seat. Brought real dice? Tracker mode is planned on the roadmap.
+Forgot the dice at the bar? Throw realistic 3D dice on a shared virtual tavern table, everyone from their own phone and their own seat.
 
 Live app: https://hexxen.bjornhettema.workers.dev (auto-deployed from `main` via Cloudflare Workers Builds).
 

@@ -74,18 +74,12 @@ Answers from the second question round with Bjorn (10 Dec 2026). This is the bar
 - Below the players, the **lowest score of the round so far** stays pinned, with who threw it.
 - **Sip counter counts live**, but can be turned off.
 
-## 7. Tracker mode (real dice)
-
-- Input per throw **as a number**: one tap on a grid with the 21 possible scores (21, 66 ... 11). Next to it buttons "van tafel" (off the table) and "stop".
-- Hold can optionally be ticked (for the stats only).
-- Always **undo**.
-
-## 8. Planning and expectations
+## 7. Planning and expectations
 
 - **First test on your phone only once 3D is playable** (1 phone, passing around). No interim buttons-only version to test.
 - **Cloudflare:** Bjorn creates an account; at the first test we link the repo once (Pages).
 
-## 9. End of game and history (added 10 Dec)
+## 8. End of game and history (added 10 Dec)
 
 - The round screen has an **End game** button under "Start round N" (asks for confirmation). With several phones only the host sees it.
 - After ending, the results are saved with date and time on the phone (with several phones: on every phone). **History** on the home screen lists past games; tapping one shows per player: sips, times lowest, Witch, 21s, cowardice. Results can be deleted.

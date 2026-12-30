@@ -4,10 +4,7 @@ Status: M0–M2 done (10 Dec 2026). M3 multi-device step 1 live (10 Dec 2026), s
 
 ## Why
 
-Someone forgot the dice, or you want to keep stats. Hexxen on your phone:
-
-1. **Digital:** realistic 3D dice on a shared virtual tavern table.
-2. **Tracker:** you throw real dice, the app calculates everything and keeps stats.
+Someone forgot the dice, or you want to keep stats. Hexxen on your phone with realistic digital 3D dice on a shared virtual tavern table, automatic rule bookkeeping, and evening history/stats.
 
 ## Product decisions
 
@@ -21,7 +18,6 @@ Someone forgot the dice, or you want to keep stats. Hexxen on your phone:
 | Setup | Players → table (round/rectangular + size slider, save) → host drags seats along the edge. Determines cameras and turn order. |
 | Atmosphere | Tavern, a bit D&D. v1: only the table, realistic; quality high/low/3D off. Environment later. No dice tray. |
 | Personalisation | Per player: colour, dice style (v1: Standard, Casino, Stone), faces (pips/numbers). |
-| Tracker input | Tap a number per throw (grid with 21 scores). Switchable quick/extended. With multi-device: everyone enters their own throws, or 1 scorekeeper. Always undo. |
 | Storage | Local on the phone with history: saved player profiles, review evenings, export. |
 | Language | Dutch + English, switched with flag buttons on the home screen. |
 | v1 extras | Drink notifications (animation + screen-edge glow in the drinker's colour: all edges on the drinker's phone, the edge facing the drinker on other phones), live sip counter (can be turned off), scoreboard with toggleable parts, sound + vibration, fair-play Witch check, rules screen. |
@@ -35,7 +31,7 @@ Monorepo with npm workspaces:
 ```
 packages/engine   pure TypeScript, no DOM. All game rules. Shared by app and server.
 packages/room     multiplayer protocol and room logic (RoomCore), runs the engine on the server.
-apps/web          Vite + React + TypeScript PWA. 3D table, UI, history; tracker and stats planned.
+apps/web          Vite + React + TypeScript PWA. 3D table, UI, history and stats.
 apps/worker       Cloudflare Worker (API + static assets) and the Room Durable Object (WebSockets).
 ```
 
@@ -71,7 +67,7 @@ apps/worker       Cloudflare Worker (API + static assets) and the Room Durable O
 ### Known limitations
 
 - Vibration: works in Android browsers; iPhone Safari does not support the Vibration API.
-- Multi-device needs internet (mobile data is enough). 1-phone mode and tracker work offline.
+- Multi-device needs internet (mobile data is enough). 1-phone mode works offline.
 
 ## Roadmap
 
@@ -86,5 +82,5 @@ The up-to-date task list, with priorities and open questions, is [`roadmap.md`](
 | Rules, events, popups, sounds & NL/EN | `hexxen-rules-events` |
 | M3 multiplayer, DO & delta sync | `hexxen-multiplayer` + Cloudflare plugin (`durable-objects`, `wrangler`, `workers-best-practices`) |
 | M3 step 2 & M6 3D table/physics | `hexxen-3d-table` + Context7 + Chrome DevTools |
-| M4 tracker, M5 stats & dark-bar UI | `hexxen-bar-ux` + `modern-web-guidance` (mandatory for HTML/CSS/JS) + `browser` subagent |
+| M5 stats & dark-bar UI | `hexxen-bar-ux` + `modern-web-guidance` (mandatory for HTML/CSS/JS) + `browser` subagent |
 | M7 Play Store | Deferred (`pwa2play`, after M3–M6 are complete) |
