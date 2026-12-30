@@ -661,6 +661,69 @@ describe('engine property fuzzer', () => {
     checkDrinkConservation(events, 'witch-dethrone-chain');
   });
 
+  it('H2/B5: leave resets iron-witch streak across replay and rejoining requires a fresh 10-round streak', () => {
+    const actions: Action[] = [
+      { type: 'addPlayer', id: 'a', name: 'A' },
+      { type: 'addPlayer', id: 'b', name: 'B' },
+      { type: 'addPlayer', id: 'c', name: 'C' },
+      { type: 'startRound', starterId: 'a' },
+      { type: 'throw', dice: [1, 1] },
+      { type: 'throw', dice: [6, 4] },
+      { type: 'stop' },
+      { type: 'throw', dice: [6, 5] },
+      { type: 'throw', dice: [5, 3] },
+      { type: 'stop' },
+      { type: 'throw', dice: [6, 5] },
+      { type: 'throw', dice: [5, 4] },
+      { type: 'stop' },
+      { type: 'leave', playerId: 'a' },
+      { type: 'startRound' },
+      { type: 'throw', dice: [6, 4] },
+      { type: 'throw', dice: [5, 3] },
+      { type: 'stop' },
+      { type: 'throw', dice: [6, 5] },
+      { type: 'throw', dice: [5, 4] },
+      { type: 'stop' },
+      { type: 'rejoin', playerId: 'a' },
+    ];
+    for (let r = 3; r <= 10; r++) {
+      actions.push({ type: 'startRound' });
+      for (let p = 0; p < 3; p++) {
+        actions.push({ type: 'throw', dice: [6, 4] }, { type: 'throw', dice: [5, 3] }, { type: 'stop' });
+      }
+    }
+    const atRound10 = replay(actions);
+    expect(atRound10.state.witch?.playerId).toBe('a');
+    expect(badgesByPlayer(atRound10.events).a ?? []).not.toContain('iron-witch');
+
+    actions.push({ type: 'startRound' });
+    let activeOrder = replay(actions).state.round!.order;
+    for (const pid of activeOrder) {
+      if (pid === 'a') {
+        actions.push({ type: 'throw', dice: [1, 1] }, { type: 'throw', dice: [6, 4] }, { type: 'stop' });
+      } else {
+        actions.push({ type: 'throw', dice: [6, 4] }, { type: 'throw', dice: [5, 3] }, { type: 'stop' });
+      }
+    }
+    for (let r = 12; r <= 19; r++) {
+      actions.push({ type: 'startRound' });
+      for (let p = 0; p < 3; p++) {
+        actions.push({ type: 'throw', dice: [6, 4] }, { type: 'throw', dice: [5, 3] }, { type: 'stop' });
+      }
+    }
+    const atRound19 = replay(actions);
+    expect(badgesByPlayer(atRound19.events).a ?? []).not.toContain('iron-witch');
+
+    actions.push({ type: 'startRound' });
+    activeOrder = replay(actions).state.round!.order;
+    for (let p = 0; p < activeOrder.length; p++) {
+      actions.push({ type: 'throw', dice: [6, 4] }, { type: 'throw', dice: [5, 3] }, { type: 'stop' });
+    }
+    const atRound20 = replay(actions);
+    expect(badgesByPlayer(atRound20.events).a).toContain('iron-witch');
+    checkDrinkConservation(atRound20.events, 'witch-leave-rejoin-b5');
+  });
+
   it('D5/B3: witchDouble on auto-ending 3rd throw of a round emits before turnEnded and roundEnded', () => {
     const actions: Action[] = [
       { type: 'addPlayer', id: 'a', name: 'A' },

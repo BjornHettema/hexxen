@@ -17,6 +17,7 @@ import {
   allocateRecoveryCode,
   buildPushPayload,
   checkAdminKey,
+  checkUtf8ByteLimit,
   consumeRateToken,
   createRateBucket,
   hydrateRoomFromStorage,
@@ -480,8 +481,9 @@ export class Room extends DurableObject<Env> {
 
   override async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
     if (!this.core || typeof message !== 'string') return;
-    if (message.length > MAX_WS_MESSAGE_BYTES) {
-      logEvent('ws_message_too_large', { code: this.core.data.code, bytes: message.length });
+    const sizeCheck = checkUtf8ByteLimit(message, MAX_WS_MESSAGE_BYTES);
+    if (!sizeCheck.ok) {
+      logEvent('ws_message_too_large', { code: this.core.data.code, bytes: sizeCheck.bytes });
       this.send(ws, { t: 'error', code: 'BAD_MESSAGE', message: 'Message too large' });
       return;
     }

@@ -43,7 +43,7 @@ We use the codes (S1, T2, D3 ...) in tests.
 ## Witch
 
 - **H1** The Witch title carries over between rounds, until the next 11 is thrown.
-- **H2** If the Witch is absent at the start of a round: their double-sips lapse for that round. The title stays. Meanwhile, an 11 from an active player does appoint a new Witch.
+- **H2** If the Witch is absent at the start of a round: their double-sips lapse for that round. The title stays, though leaving (`playerStatusChanged` to `absent`) resets the `iron-witch` consecutive-round streak (**B5**). Meanwhile, an 11 from an active player does appoint a new Witch.
 - **H3** **Fair play:** if a Witch leaves while they have not yet been Witch for 3 rounds (the round of appointment counts), the app shows a warning to the table. No blocking. If the Witch throws 11 again themselves, the original appointment round counts. `roundsAsWitch` counts elapsed calendar rounds since appointment (including any rounds the Witch was absent).
 
 ## Rounds and order
@@ -67,7 +67,7 @@ Badges are derived purely from `GameEvent[]` with zero randomness. A game only a
 - **B2** (`lucky-32` — Lucky): 3 or more `thrown` events with `score === 32` inside a single turn.
 - **B3** (`witch-cauldron` — Witch's Cauldron): 3 or more `drink` events in one game with `reason === 'witchDouble'`, `causedBy !== null`, and `playerIds.includes(causedBy)` (doubles `22–66` thrown by the Witch themselves).
 - **B4** (`centurion-100` — Centurion): cumulative sips `>= 100` for a player in one game.
-- **B5** (`iron-witch` — Iron Witch): remain the active Witch for 10 consecutive completed rounds (`roundEnded.round - appointedInRound + 1 >= 10`, preserving `appointedInRound` when the Witch rolls `11` again themselves; cleared if the Witch quits or another player rolls `11`).
+- **B5** (`iron-witch` — Iron Witch): remain the active Witch for 10 consecutive completed rounds (`roundEnded.round - appointedInRound + 1 >= 10`, preserving `appointedInRound` when the Witch rolls `11` again themselves; cleared if the Witch leaves (`playerStatusChanged` to `absent`), quits, or another player rolls `11`).
 - **B6** (`high-roller` — High Roller): end 3 consecutive completed rounds on `21` (`roundEnded` where the player's entry in `results` has `score === 21` for 3 consecutive `roundEnded` events; any `roundEnded` where the player finishes with `score !== 21` or is absent/skipped from `results` resets their streak to `0`).
 - **B7** (`need-glasses` — Need Glasses?): 3 or more `invalidThrow` events by the same player inside a single round (reset on `roundStarted`).
 - **B8** (`apprentice` — Apprentice): awarded to the selected or newly created player profile upon completing the interactive tutorial (not emitted by `earnedBadgeEvents` during regular games).

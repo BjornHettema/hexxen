@@ -68,6 +68,22 @@ function fail(code: RoomErrorCode, message: string, takenColors?: string[]): Han
   return { changed: false, error: takenColors ? { code, message, takenColors } : { code, message } };
 }
 
+function ownGet<T>(map: Record<string, T> | undefined, key: string): T | undefined {
+  return map && Object.hasOwn(map, key) ? map[key] : undefined;
+}
+
+function ownSet<T>(map: Record<string, T>, key: string, value: T): void {
+  if (key === '__proto__') {
+    Object.defineProperty(map, key, { value, writable: true, enumerable: true, configurable: true });
+    return;
+  }
+  map[key] = value;
+}
+
+function ownDelete(map: Record<string, unknown> | undefined, key: string): void {
+  if (map && Object.hasOwn(map, key)) delete map[key];
+}
+
 function clamp(v: unknown, min: number, max: number, fallback: number): number {
   const n = typeof v === 'number' && Number.isFinite(v) ? v : fallback;
   return Math.min(max, Math.max(min, n));
@@ -242,7 +258,8 @@ export function parseTable(raw: unknown): TableSpec | null {
   const seats: Record<string, number> = {};
   if (t.seats && typeof t.seats === 'object') {
     for (const [id, v] of Object.entries(t.seats as Record<string, unknown>)) {
-      if (typeof v === 'number' && Number.isFinite(v)) seats[id] = ((v % 1) + 1) % 1;
+      if (id === '__proto__') continue;
+      if (typeof v === 'number' && Number.isFinite(v)) ownSet(seats, id, ((v % 1) + 1) % 1);
     }
   }
   const decalId = typeof t.decalId === 'string' && /^[a-z0-9-]{1,32}$/.test(t.decalId) ? t.decalId : undefined;
@@ -334,13 +351,13 @@ export function parseTableLive(raw: unknown): TableLive | null {
 }
 
 export function seatOrderOf(table: TableSpec, ids: string[]): string[] {
-  const sorted = [...ids].sort((a, b) => (table.seats[a] ?? 2) - (table.seats[b] ?? 2));
+  const sorted = [...ids].sort((a, b) => (ownGet(table.seats, a) ?? 2) - (ownGet(table.seats, b) ?? 2));
   return table.direction === 'cw' ? sorted : sorted.reverse();
 }
 
 export function freeSeat(seats: Record<string, number>, ids: string[]): number {
   const taken = ids
-    .map((id) => seats[id])
+    .map((id) => ownGet(seats, id))
     .filter((v): v is number => v !== undefined)
     .sort((a, b) => a - b);
   if (taken.length === 0) return 0;
@@ -475,18 +492,18 @@ export class RoomCore {
         return { error: 'Game has not started yet' };
       }
       for (const p of players) {
-        p.left = replayed.players[p.id]?.status === 'absent';
+        p.left = ownGet(replayed.players, p.id)?.status === 'absent';
       }
     }
 
     const seats: Record<string, number> = {};
     for (const [id, v] of Object.entries(table.seats)) {
-      if (usedIds.has(id)) seats[id] = v;
+      if (usedIds.has(id)) ownSet(seats, id, v);
     }
     const seatedIds: string[] = Object.keys(seats);
     for (const p of players) {
-      if (seats[p.id] === undefined) {
-        seats[p.id] = freeSeat(seats, seatedIds);
+      if (ownGet(seats, p.id) === undefined) {
+        ownSet(seats, p.id, freeSeat(seats, seatedIds));
         seatedIds.push(p.id);
       }
     }
@@ -498,6 +515,9 @@ export class RoomCore {
       typeof rawInput.location === 'string'
         ? rawInput.location.replace(/\s+/g, ' ').trim().slice(0, 48)
         : '';
+
+    const tokens: Record<string, string> = {};
+    ownSet(tokens, hostClientId, hostToken);
 
     const data: RoomData = {
       code,
@@ -513,7 +533,7 @@ export class RoomCore {
       undos: 0,
       createdAt: now,
       updatedAt: now,
-      tokens: { [hostClientId]: hostToken },
+      tokens,
     };
     return { data, hostToken };
   }
@@ -609,7 +629,7 @@ export class RoomCore {
 
   private candidatePlayers(): RoomPlayer[] | null {
     if (this.data.players.length < MAX_ROOM_PLAYERS) return this.data.players;
-    const pruned = this.data.players.filter((p) => !p.left || !!this.engine.players[p.id]);
+    const pruned = this.data.players.filter((p) => !p.left || !!ownGet(this.engine.players, p.id));
     return pruned.length < MAX_ROOM_PLAYERS ? pruned : null;
   }
 
@@ -636,7 +656,9 @@ export class RoomCore {
 
   private seatNewPlayer(id: string): void {
     const ids = this.data.players.filter((p) => !p.left && p.id !== id).map((p) => p.id);
-    if (this.data.table.seats[id] === undefined) this.data.table.seats[id] = freeSeat(this.data.table.seats, ids);
+    if (ownGet(this.data.table.seats, id) === undefined) {
+      ownSet(this.data.table.seats, id, freeSeat(this.data.table.seats, ids));
+    }
   }
 
   private applyProfile(target: RoomPlayer, profile: ProfileSpec): void {
@@ -644,6 +666,7 @@ export class RoomCore {
     if (profile.coasterPhoto === undefined) delete target.coasterPhoto;
     if (profile.coasterId === undefined) delete target.coasterId;
     if (profile.coasterShape === undefined) delete target.coasterShape;
+    if (profile.badges === undefined) delete target.badges;
     Object.assign(target, profile);
   }
 
@@ -658,7 +681,7 @@ export class RoomCore {
 
     this.data.tokens ??= {};
     const existing = this.data.players.find((p) => !p.guest && (p.ownerId === clientId || p.id === clientId));
-    const expectedToken = this.data.tokens[clientId];
+    const expectedToken = ownGet(this.data.tokens, clientId);
     if (existing && expectedToken) {
       if (typeof rawToken !== 'string' || rawToken !== expectedToken) {
         return fail('AUTH_FAILED', 'Invalid session token');
@@ -669,14 +692,15 @@ export class RoomCore {
     if (existing && !existing.left) {
       const colorFree = !taken.includes(profile.color);
       const nextProfile: ProfileSpec = { ...profile, color: colorFree ? profile.color : existing.color };
-      const hasToken = !!this.data.tokens[clientId];
+      const existingToken = ownGet(this.data.tokens, clientId);
+      const hasToken = !!existingToken;
       const profileChanged = !sameProfile(existing, nextProfile);
       if (!profileChanged && hasToken) {
-        return { changed: false, welcome: true, token: this.data.tokens[clientId]! };
+        return { changed: false, welcome: true, token: existingToken };
       }
       this.applyProfile(existing, nextProfile);
-      const token = this.data.tokens[clientId] ?? this.deps.newToken();
-      this.data.tokens[clientId] = token;
+      const token = existingToken ?? this.deps.newToken();
+      ownSet(this.data.tokens, clientId, token);
       const result = this.touch();
       return { ...result, welcome: true, token };
     }
@@ -693,8 +717,8 @@ export class RoomCore {
       this.applyProfile(claimTarget, nextProfile);
       claimTarget.ownerId = clientId;
       claimTarget.guest = false;
-      const token = this.data.tokens[clientId] ?? this.deps.newToken();
-      this.data.tokens[clientId] = token;
+      const token = ownGet(this.data.tokens, clientId) ?? this.deps.newToken();
+      ownSet(this.data.tokens, clientId, token);
       return { ...this.touch(), welcome: true, token };
     }
 
@@ -712,7 +736,7 @@ export class RoomCore {
     let events: GameEvent[] = [];
     const seatId = existing ? existing.id : clientId;
     if (existing) {
-      if (this.data.phase === 'playing' && this.engine.players[existing.id]) {
+      if (this.data.phase === 'playing' && ownGet(this.engine.players, existing.id)) {
         const r = this.runEngine([{ type: 'rejoin', playerId: existing.id }]);
         if (!Array.isArray(r)) return r;
         events = r;
@@ -731,10 +755,11 @@ export class RoomCore {
       this.data.players = basePlayers === this.data.players ? [...basePlayers, nextPlayer] : [...basePlayers, nextPlayer];
       this.data.hostId ??= clientId;
     }
-    if (!this.data.tokens[clientId]) this.data.tokens[clientId] = this.deps.newToken();
+    const token = ownGet(this.data.tokens, clientId) ?? this.deps.newToken();
+    ownSet(this.data.tokens, clientId, token);
     this.seatNewPlayer(seatId);
     if (this.data.phase === 'playing' && !this.data.pendingSeats.includes(seatId)) this.data.pendingSeats.push(seatId);
-    return { ...this.touch(events), welcome: true, token: this.data.tokens[clientId] };
+    return { ...this.touch(events), welcome: true, token };
   }
 
   private syncHostRoster(rawClientId: unknown, rawHost: unknown, rawGuests: unknown, rawToken?: unknown): HandleResult {
@@ -747,7 +772,7 @@ export class RoomCore {
       return fail('NOT_HOST', 'Only the host can do this');
     }
     this.data.tokens ??= {};
-    const expectedToken = this.data.tokens[clientId];
+    const expectedToken = ownGet(this.data.tokens, clientId);
     if (expectedToken && (typeof rawToken !== 'string' || rawToken !== expectedToken)) {
       return fail('AUTH_FAILED', 'Invalid session token');
     }
@@ -820,18 +845,19 @@ export class RoomCore {
     const keptIds = new Set(nextPlayers.map((p) => p.id));
     const seats: Record<string, number> = {};
     for (const [id, v] of Object.entries(this.data.table.seats)) {
-      if (keptIds.has(id)) seats[id] = v;
+      if (keptIds.has(id)) ownSet(seats, id, v);
     }
     const prevPlayersJson = JSON.stringify(this.data.players);
     const prevSeatsJson = JSON.stringify(this.data.table.seats);
-    const hadToken = !!this.data.tokens[clientId];
+    const existingToken = ownGet(this.data.tokens, clientId);
+    const hadToken = !!existingToken;
     const hostChanged = this.data.hostId !== clientId;
     this.data.players = nextPlayers;
     this.data.table = { ...this.data.table, seats };
     for (const p of nextPlayers) this.seatNewPlayer(p.id);
     this.data.hostId = clientId;
-    const token = this.data.tokens[clientId] ?? this.deps.newToken();
-    this.data.tokens[clientId] = token;
+    const token = existingToken ?? this.deps.newToken();
+    ownSet(this.data.tokens, clientId, token);
 
     const changed =
       !hadToken ||
@@ -874,8 +900,10 @@ export class RoomCore {
     if (!table) return fail('BAD_MESSAGE', 'Invalid table');
     const known = new Set(this.data.players.map((p) => p.id));
     const seats: Record<string, number> = {};
-    for (const [id, v] of Object.entries(table.seats)) if (known.has(id)) seats[id] = v;
-    for (const [id, v] of Object.entries(this.data.table.seats)) if (seats[id] === undefined && known.has(id)) seats[id] = v;
+    for (const [id, v] of Object.entries(table.seats)) if (known.has(id)) ownSet(seats, id, v);
+    for (const [id, v] of Object.entries(this.data.table.seats)) {
+      if (ownGet(seats, id) === undefined && known.has(id)) ownSet(seats, id, v);
+    }
     this.data.table = { ...table, seats };
     this.data.pendingSeats = [];
     return this.touch();
@@ -1024,7 +1052,10 @@ export class RoomCore {
     let events: GameEvent[] = [];
     if (this.data.phase !== 'lobby') {
       const quitActions: Action[] = ids
-        .filter((id) => this.engine.players[id] && this.engine.players[id]!.status !== 'absent')
+        .filter((id) => {
+          const player = ownGet(this.engine.players, id);
+          return player !== undefined && player.status !== 'absent';
+        })
         .map((id) => ({ type: 'quit', playerId: id }));
       if (quitActions.length > 0) {
         const r = this.runEngine(quitActions);
@@ -1037,9 +1068,9 @@ export class RoomCore {
     if (this.data.phase === 'lobby') {
       this.data.players = this.data.players.filter((p) => !idSet.has(p.id));
       for (const id of ids) {
-        delete this.data.table.seats[id];
+        ownDelete(this.data.table.seats, id);
       }
-      if (!target.guest) delete this.data.tokens?.[target.ownerId];
+      if (!target.guest) ownDelete(this.data.tokens, target.ownerId);
     } else {
       for (const id of ids) {
         const player = this.activePlayer(id);

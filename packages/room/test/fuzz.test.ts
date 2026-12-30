@@ -4,12 +4,14 @@ import {
   MAX_ROOM_PLAYERS,
   ROOM_PROTOCOL_VERSION,
   RoomCore,
+  freeSeat,
   parseHistoryAction,
   parseProfile,
   parseTable,
   parseTableLive,
   parseThrowFrame,
   parseTurnAction,
+  seatOrderOf,
   type ProfileSpec,
   type RoomData,
   type TableSpec,
@@ -383,6 +385,141 @@ describe('malformed and adversarial inputs', () => {
       ],
     });
     expect('error' in badPromotePlay).toBe(true);
+  });
+
+  it('handles prototype-key clientIds across hello, reconnect, seats, syncHostRoster, and promote', () => {
+    const core = makeCore();
+    const protoIds = ['constructor', 'toString', 'hasOwnProperty'] as const;
+    const colors = ['#d9a441', '#c4473a', '#4f8fd6'] as const;
+    const issued: Record<string, string> = {};
+
+    for (let i = 0; i < protoIds.length; i++) {
+      const id = protoIds[i]!;
+      const joined = core.handle(null, {
+        t: 'hello',
+        clientId: id,
+        profile: baseProfile(`P${i}`, colors[i]!),
+      });
+      expect(joined.welcome).toBe(true);
+      expect(joined.changed).toBe(true);
+      expect(typeof joined.token).toBe('string');
+      expect(Object.hasOwn(core.data.tokens!, id)).toBe(true);
+      expect(Object.hasOwn(core.data.table.seats, id)).toBe(true);
+      expect(typeof core.data.table.seats[id]).toBe('number');
+      expect(Number.isFinite(core.data.table.seats[id])).toBe(true);
+      issued[id] = joined.token!;
+    }
+
+    const order = seatOrderOf(core.data.table, [...protoIds]);
+    expect(order).toHaveLength(3);
+    expect(new Set(order)).toEqual(new Set(protoIds));
+    const nextSeat = freeSeat(core.data.table.seats, [...protoIds]);
+    expect(typeof nextSeat).toBe('number');
+    expect(Number.isFinite(nextSeat)).toBe(true);
+    expect(nextSeat).toBeGreaterThanOrEqual(0);
+    expect(nextSeat).toBeLessThan(1);
+
+    for (let i = 0; i < protoIds.length; i++) {
+      const id = protoIds[i]!;
+      const badTok = core.handle(null, {
+        t: 'hello',
+        clientId: id,
+        token: 'wrong-token',
+        profile: baseProfile(`P${i}`, colors[i]!),
+      });
+      expect(badTok.error?.code).toBe('AUTH_FAILED');
+
+      const missingTok = core.handle(null, {
+        t: 'hello',
+        clientId: id,
+        profile: baseProfile(`P${i}`, colors[i]!),
+      });
+      expect(missingTok.error?.code).toBe('AUTH_FAILED');
+
+      const ok = core.handle(null, {
+        t: 'hello',
+        clientId: id,
+        token: issued[id],
+        profile: baseProfile(`P${i}`, colors[i]!),
+      });
+      expect(ok.welcome).toBe(true);
+      expect(ok.changed).toBe(false);
+      expect(ok.token).toBe(issued[id]);
+    }
+
+    const syncCore = makeCore();
+    const synced = syncCore.handle(null, {
+      t: 'syncHostRoster',
+      clientId: 'constructor',
+      host: { id: 'constructor', profile: baseProfile('Host', '#d9a441') },
+      guests: [{ id: 'toString', profile: baseProfile('Guest', '#c4473a') }],
+    });
+    expect(synced.welcome).toBe(true);
+    expect(synced.changed).toBe(true);
+    expect(typeof synced.token).toBe('string');
+    expect(Object.hasOwn(syncCore.data.tokens!, 'constructor')).toBe(true);
+    expect(typeof syncCore.data.table.seats.constructor).toBe('number');
+    expect(typeof syncCore.data.table.seats.toString).toBe('number');
+
+    expect(
+      syncCore.handle(null, {
+        t: 'syncHostRoster',
+        clientId: 'constructor',
+        token: 'bad-token',
+        host: { id: 'constructor', profile: baseProfile('Host', '#d9a441') },
+        guests: [{ id: 'toString', profile: baseProfile('Guest', '#c4473a') }],
+      }).error?.code,
+    ).toBe('AUTH_FAILED');
+
+    const syncAgain = syncCore.handle(null, {
+      t: 'syncHostRoster',
+      clientId: 'constructor',
+      token: synced.token,
+      host: { id: 'constructor', profile: baseProfile('Host', '#d9a441') },
+      guests: [{ id: 'toString', profile: baseProfile('Guest', '#c4473a') }],
+    });
+    expect(syncAgain.welcome).toBe(true);
+    expect(syncAgain.changed).toBe(false);
+    expect(syncAgain.token).toBe(synced.token);
+
+    const promoted = RoomCore.promote(
+      {
+        code: 'HXPK',
+        hostClientId: 'constructor',
+        phase: 'lobby',
+        host: { id: 'toString', profile: baseProfile('Host', '#d9a441') },
+        guests: [{ id: 'hasOwnProperty', profile: baseProfile('Guest', '#c4473a') }],
+        table: baseTable(),
+      },
+      { now: () => 10, newToken: () => 'tok-proto-host' },
+    );
+    expect('error' in promoted).toBe(false);
+    if ('error' in promoted) return;
+    expect(promoted.hostToken).toBe('tok-proto-host');
+    expect(Object.hasOwn(promoted.data.tokens!, 'constructor')).toBe(true);
+    expect(typeof promoted.data.table.seats.toString).toBe('number');
+    expect(typeof promoted.data.table.seats.hasOwnProperty).toBe('number');
+
+    const persisted = JSON.parse(JSON.stringify(promoted.data)) as RoomData;
+    const restored = new RoomCore(persisted, { now: () => 20, newToken: () => 'tok-claim' });
+    expect(
+      restored.handle(null, {
+        t: 'hello',
+        clientId: 'constructor',
+        token: 'wrong',
+        profile: baseProfile('Host', '#d9a441'),
+      }).error?.code,
+    ).toBe('AUTH_FAILED');
+    const claimed = restored.handle(null, {
+      t: 'hello',
+      clientId: 'hasOwnProperty',
+      profile: baseProfile('Guest', '#4f8fd6'),
+      claimSeatId: 'hasOwnProperty',
+    });
+    expect(claimed.welcome).toBe(true);
+    expect(claimed.token).toBe('tok-claim');
+    expect(Object.hasOwn(restored.data.tokens!, 'hasOwnProperty')).toBe(true);
+    expect(Object.prototype.constructor).toBe(Object);
   });
 });
 

@@ -3,6 +3,21 @@ import type { RoomData } from '@hexxen/room';
 
 const enc = new TextEncoder();
 
+export function utf8ByteLength(text: string): number {
+  return enc.encode(text).byteLength;
+}
+
+export function checkUtf8ByteLimit(
+  text: string,
+  maxBytes: number,
+): { ok: true; bytes: number } | { ok: false; bytes: number } {
+  if (text.length > maxBytes) {
+    return { ok: false, bytes: text.length };
+  }
+  const bytes = enc.encode(text).byteLength;
+  return bytes <= maxBytes ? { ok: true, bytes } : { ok: false, bytes };
+}
+
 const PBKDF2_VERIFIER_RE = /^pbkdf2\$(\d{4,6})\$([0-9a-f]{32})\$([0-9a-f]{64})$/i;
 
 function constantTimeEqual(a: Uint8Array, b: Uint8Array): boolean {
@@ -92,7 +107,7 @@ export function hydrateRoomFromStorage(
 ): RoomData {
   if (!coasters) return room;
   const players = room.players.map((p) => {
-    const photo = !p.left ? coasters[p.id] : undefined;
+    const photo = !p.left && Object.hasOwn(coasters, p.id) ? coasters[p.id] : undefined;
     if (!photo) return p;
     return { ...p, coasterPhoto: photo };
   });

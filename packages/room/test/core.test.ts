@@ -752,6 +752,53 @@ describe('profile badges', () => {
     expect(updated.changed).toBe(true);
     expect(core.snapshot([HOST]).players[0]?.badges).toEqual(['unlucky-11', 'centurion-100']);
   });
+
+  it('clears badges from player and snapshot on reconnect with empty array or undefined', () => {
+    const core = new RoomCore(RoomCore.create('HXCL', 0), {
+      now: () => 1,
+      random: () => 0,
+      newId: () => 'g1',
+      newToken: () => 'tok-1',
+    });
+    const first = core.handle(null, {
+      t: 'hello',
+      clientId: HOST,
+      profile: { ...profile('Anna', '#d9a441'), badges: ['unlucky-11', 'iron-witch'] },
+    });
+    expect(core.data.players[0]?.badges).toEqual(['unlucky-11', 'iron-witch']);
+    expect(core.snapshot([HOST]).players[0]?.badges).toEqual(['unlucky-11', 'iron-witch']);
+
+    const clearedEmpty = core.handle(null, {
+      t: 'hello',
+      clientId: HOST,
+      token: first.token,
+      profile: { ...profile('Anna', '#d9a441'), badges: [] },
+    });
+    expect(clearedEmpty.changed).toBe(true);
+    expect(core.data.players[0]?.badges).toBeUndefined();
+    expect('badges' in core.data.players[0]!).toBe(false);
+    expect(core.snapshot([HOST]).players[0]?.badges).toBeUndefined();
+
+    const restored = core.handle(null, {
+      t: 'hello',
+      clientId: HOST,
+      token: first.token,
+      profile: { ...profile('Anna', '#d9a441'), badges: ['lucky-32'] },
+    });
+    expect(restored.changed).toBe(true);
+    expect(core.snapshot([HOST]).players[0]?.badges).toEqual(['lucky-32']);
+
+    const clearedUndefined = core.handle(null, {
+      t: 'hello',
+      clientId: HOST,
+      token: first.token,
+      profile: profile('Anna', '#d9a441'),
+    });
+    expect(clearedUndefined.changed).toBe(true);
+    expect(core.data.players[0]?.badges).toBeUndefined();
+    expect('badges' in core.data.players[0]!).toBe(false);
+    expect(core.snapshot([HOST]).players[0]?.badges).toBeUndefined();
+  });
 });
 
 describe('promote and seat claiming', () => {

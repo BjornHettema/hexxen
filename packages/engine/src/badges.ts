@@ -108,6 +108,9 @@ export function earnedBadgeEvents(events: readonly GameEvent[]): EarnedBadgeEven
           witch = { playerId: e.playerId, appointedInRound: e.round };
         }
         break;
+      case 'playerStatusChanged':
+        if (e.status === 'absent' && witch?.playerId === e.playerId) witch = null;
+        break;
       case 'playerQuit':
         if (witch?.playerId === e.playerId) witch = null;
         break;

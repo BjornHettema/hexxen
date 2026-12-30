@@ -84,6 +84,13 @@ describe('room/coaster storage split', () => {
     const hydrated = hydrateRoomFromStorage(room, { p1: photo, p2: photo });
     expect(hydrated.players[0]?.coasterPhoto).toBe(photo);
     expect(hydrated.players[1]?.coasterPhoto).toBeUndefined();
+
+    const protoRoom = RoomCore.create('ABCE', 1000);
+    protoRoom.players = [
+      { id: 'constructor', ownerId: 'constructor', guest: false, left: false, name: 'Proto', color: '#d9a441', diceStyle: 'standard', pipStyle: 'pips' },
+    ];
+    const protoHydrated = hydrateRoomFromStorage(protoRoom, {});
+    expect(protoHydrated.players[0]?.coasterPhoto).toBeUndefined();
   });
 });
 
@@ -318,5 +325,36 @@ describe('P1-05 hardening and 8-char recovery codes', () => {
     } finally {
       spy.mockRestore();
     }
+  });
+});
+
+describe('checkUtf8ByteLimit', () => {
+  it('enforces UTF-8 byte cap across ASCII, 3-byte euro, and 4-byte emoji boundaries', async () => {
+    const { checkUtf8ByteLimit, utf8ByteLength } = await import('../src/helpers.ts');
+    const max = 65_536;
+
+    expect(checkUtf8ByteLimit('a'.repeat(max), max)).toEqual({ ok: true, bytes: 65_536 });
+    expect(checkUtf8ByteLimit('a'.repeat(max + 1), max)).toEqual({ ok: false, bytes: 65_537 });
+
+    const euroOk = '€'.repeat(21_845);
+    expect(utf8ByteLength(euroOk)).toBe(65_535);
+    expect(checkUtf8ByteLimit(euroOk, max)).toEqual({ ok: true, bytes: 65_535 });
+
+    const euroOver = '€'.repeat(21_846);
+    expect(euroOver.length).toBeLessThan(max);
+    expect(checkUtf8ByteLimit(euroOver, max)).toEqual({ ok: false, bytes: 65_538 });
+
+    const euroLarge = '€'.repeat(30_000);
+    expect(euroLarge.length).toBeLessThan(max);
+    expect(checkUtf8ByteLimit(euroLarge, max)).toEqual({ ok: false, bytes: 90_000 });
+
+    const emojiOk = '😀'.repeat(16_384);
+    expect(emojiOk.length).toBe(32_768);
+    expect(utf8ByteLength(emojiOk)).toBe(65_536);
+    expect(checkUtf8ByteLimit(emojiOk, max)).toEqual({ ok: true, bytes: 65_536 });
+
+    const emojiOver = '😀'.repeat(16_385);
+    expect(emojiOver.length).toBe(32_770);
+    expect(checkUtf8ByteLimit(emojiOver, max)).toEqual({ ok: false, bytes: 65_540 });
   });
 });

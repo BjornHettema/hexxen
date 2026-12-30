@@ -75,6 +75,53 @@ describe('badges', () => {
     expect(badgesByPlayer(events)).toEqual({});
   });
 
+  it('B5/H2: leaving to absent resets witch streak so round 10 does not award iron-witch', () => {
+    const events: GameEvent[] = [
+      { type: 'roundStarted', round: 1, order: ['a', 'b'] },
+      { type: 'witchAppointed', round: 1, playerId: 'a', previous: null },
+      { type: 'playerStatusChanged', playerId: 'a', status: 'absent' },
+      { type: 'roundEnded', round: 10, results: [{ playerId: 'b', score: 65, coward: false }], lowest: [] },
+    ];
+    expect(badgesByPlayer(events)).toEqual({});
+  });
+
+  it('B5/H2: mid-round leaving finishes the current round before absent resets the streak on next round start', () => {
+    const finishedTenth: GameEvent[] = [
+      { type: 'roundStarted', round: 1, order: ['a', 'b'] },
+      { type: 'witchAppointed', round: 1, playerId: 'a', previous: null },
+      { type: 'playerStatusChanged', playerId: 'a', status: 'leaving' },
+      { type: 'roundEnded', round: 10, results: [{ playerId: 'a', score: 65, coward: false }], lowest: [] },
+      { type: 'playerStatusChanged', playerId: 'a', status: 'absent' },
+    ];
+    expect(earnedBadgeEvents(finishedTenth)).toEqual([{ playerId: 'a', badgeId: 'iron-witch', eventIndex: 3 }]);
+
+    const leftBeforeTenth: GameEvent[] = [
+      { type: 'roundStarted', round: 1, order: ['a', 'b'] },
+      { type: 'witchAppointed', round: 1, playerId: 'a', previous: null },
+      { type: 'playerStatusChanged', playerId: 'a', status: 'leaving' },
+      { type: 'roundEnded', round: 5, results: [{ playerId: 'a', score: 65, coward: false }], lowest: [] },
+      { type: 'playerStatusChanged', playerId: 'a', status: 'absent' },
+      { type: 'roundStarted', round: 6, order: ['b', 'c'] },
+      { type: 'roundEnded', round: 10, results: [{ playerId: 'b', score: 65, coward: false }], lowest: [] },
+    ];
+    expect(badgesByPlayer(leftBeforeTenth)).toEqual({});
+  });
+
+  it('B5/H2: after absent reset, rejoining and rolling 11 starts a fresh 10-round iron-witch streak', () => {
+    const events: GameEvent[] = [
+      { type: 'roundStarted', round: 1, order: ['a', 'b'] },
+      { type: 'witchAppointed', round: 1, playerId: 'a', previous: null },
+      { type: 'playerStatusChanged', playerId: 'a', status: 'absent' },
+      { type: 'playerStatusChanged', playerId: 'a', status: 'active' },
+      { type: 'witchAppointed', round: 4, playerId: 'a', previous: 'a' },
+      { type: 'roundEnded', round: 12, results: [{ playerId: 'a', score: 65, coward: false }], lowest: [] },
+    ];
+    expect(badgesByPlayer(events)).toEqual({});
+
+    events.push({ type: 'roundEnded', round: 13, results: [{ playerId: 'a', score: 65, coward: false }], lowest: [] });
+    expect(earnedBadgeEvents(events)).toEqual([{ playerId: 'a', badgeId: 'iron-witch', eventIndex: 6 }]);
+  });
+
   it('B1-B5: single-player games do not award any badges', () => {
     const events: GameEvent[] = [
       { type: 'roundStarted', round: 1, order: ['a'] },
