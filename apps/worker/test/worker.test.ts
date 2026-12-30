@@ -92,6 +92,26 @@ describe('room/coaster storage split', () => {
     const protoHydrated = hydrateRoomFromStorage(protoRoom, {});
     expect(protoHydrated.players[0]?.coasterPhoto).toBeUndefined();
   });
+
+  it('preserves coasterPhoto for __proto__ and constructor player ids while leaving toString undefined', () => {
+    const photo = 'data:image/webp;base64,UklGRh4AAABXRUJQVlA4TBEAAAAvAAAAAAfQ//73v/+BiOh/AAA=';
+    const data = RoomCore.create('ABCF', 1000);
+    data.players = [
+      { id: '__proto__', ownerId: '__proto__', guest: false, left: false, name: 'Proto', color: '#d9a441', diceStyle: 'standard', pipStyle: 'pips', coasterPhoto: photo },
+      { id: 'constructor', ownerId: 'constructor', guest: false, left: false, name: 'Ctor', color: '#c4473a', diceStyle: 'standard', pipStyle: 'pips', coasterPhoto: photo },
+      { id: 'toString', ownerId: 'toString', guest: false, left: false, name: 'Str', color: '#4f8fd6', diceStyle: 'standard', pipStyle: 'pips' },
+    ];
+    const { room, coasters } = splitRoomForStorage(data);
+    expect(Object.hasOwn(coasters, '__proto__')).toBe(true);
+    expect(Object.getOwnPropertyDescriptor(coasters, '__proto__')?.value).toBe(photo);
+    expect(Object.getOwnPropertyDescriptor(coasters, 'constructor')?.value).toBe(photo);
+    expect(Object.hasOwn(coasters, 'toString')).toBe(false);
+
+    const hydrated = hydrateRoomFromStorage(room, coasters);
+    expect(hydrated.players[0]?.coasterPhoto).toBe(photo);
+    expect(hydrated.players[1]?.coasterPhoto).toBe(photo);
+    expect(hydrated.players[2]?.coasterPhoto).toBeUndefined();
+  });
 });
 
 describe('consumeRateToken', () => {

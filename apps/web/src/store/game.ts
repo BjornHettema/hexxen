@@ -38,10 +38,19 @@ function isGameRecordCandidate(v: unknown): v is GameRecord {
   return typeof rec.id === 'string' && rec.id.length > 0 && Array.isArray(rec.actions);
 }
 
+function recordTimestamp(g: GameRecord): number {
+  if (typeof g.updatedAt === 'number' && Number.isFinite(g.updatedAt)) return g.updatedAt;
+  if (typeof g.startedAt === 'number' && Number.isFinite(g.startedAt)) return g.startedAt;
+  return 0;
+}
+
 function upsertPaused(list: GameRecord[], record: GameRecord): GameRecord[] {
-  const stamped: GameRecord = { ...record, updatedAt: record.updatedAt ?? Date.now() };
+  const stamped: GameRecord = {
+    ...record,
+    updatedAt: typeof record.updatedAt === 'number' && Number.isFinite(record.updatedAt) ? record.updatedAt : Date.now(),
+  };
   const merged = [stamped, ...list.filter((g) => g.id !== stamped.id)];
-  merged.sort((a, b) => (b.updatedAt ?? b.startedAt ?? 0) - (a.updatedAt ?? a.startedAt ?? 0));
+  merged.sort((a, b) => recordTimestamp(b) - recordTimestamp(a));
   return merged.slice(0, MAX_PAUSED_GAMES);
 }
 
@@ -98,20 +107,28 @@ export const useGame = create<GameStore>((set, get) => ({
     let list: GameRecord[] = Array.isArray(stored) ? stored.filter(isGameRecordCandidate) : [];
     if (legacy !== undefined) {
       if (isGameRecordCandidate(legacy)) {
-        list = upsertPaused(list, legacy);
+        const stamped: GameRecord = {
+          ...legacy,
+          updatedAt:
+            typeof legacy.updatedAt === 'number' && Number.isFinite(legacy.updatedAt) ? legacy.updatedAt : Date.now(),
+        };
+        list = [stamped, ...list.filter((g) => g.id !== stamped.id)];
       }
       void idbDel(LEGACY_KEY);
     }
     const valid: GameRecord[] = [];
+    const seenIds = new Set<string>();
     for (const item of list) {
+      if (seenIds.has(item.id)) continue;
       try {
         replay(item.actions);
+        seenIds.add(item.id);
         valid.push(item);
       } catch {
         continue;
       }
     }
-    valid.sort((a, b) => (b.updatedAt ?? b.startedAt ?? 0) - (a.updatedAt ?? a.startedAt ?? 0));
+    valid.sort((a, b) => recordTimestamp(b) - recordTimestamp(a));
     const hadCorruptStored = stored !== undefined && !Array.isArray(stored);
     const rawCount = Array.isArray(stored) ? stored.length : 0;
     const capped = valid.slice(0, MAX_PAUSED_GAMES);

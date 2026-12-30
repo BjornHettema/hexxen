@@ -258,7 +258,6 @@ export function parseTable(raw: unknown): TableSpec | null {
   const seats: Record<string, number> = {};
   if (t.seats && typeof t.seats === 'object') {
     for (const [id, v] of Object.entries(t.seats as Record<string, unknown>)) {
-      if (id === '__proto__') continue;
       if (typeof v === 'number' && Number.isFinite(v)) ownSet(seats, id, ((v % 1) + 1) % 1);
     }
   }

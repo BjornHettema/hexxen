@@ -8,6 +8,7 @@ import { rollDie } from '../lib/random.ts';
 import { ensurePlayerIdentity } from '../lib/playerIdentity.ts';
 import { badgeChime, clack, coin, fanfare, glassClink, slideWhistle, splash, unlockAudio } from '../lib/sound.ts';
 import { catchUpDrinksFor, feedFor, type FeedSound } from './eventFeed.ts';
+import { resolveRolledDice } from './rollDice.ts';
 import { DiceChips, ThrowRing, TopViewIcon } from './HudParts.tsx';
 import { AlertMark, BellIcon, CameraSeatIcon, GamesDice, MenuLinesIcon, TrophyRecord } from '../components/BrassIcons.tsx';
 import { hapticPreset } from '../lib/haptics.ts';
@@ -506,7 +507,9 @@ export function GameScreen({ src }: { src: GameSource }) {
   };
 
   const onRolled = (r: RollResult) => {
-    setValues(r.values);
+    const heldValue = pendingHold.current;
+    const dice = resolveRolledDice(r.values, r.thrown, heldValue);
+    setValues(dice);
     const cocked: [boolean, boolean] = Array.isArray(r.cocked) ? r.cocked : [r.cocked, r.cocked];
     if (r.offTable) {
       if (r.inGlass) {
@@ -529,10 +532,9 @@ export function GameScreen({ src }: { src: GameSource }) {
       setPhase('hand');
       return;
     }
-    const heldValue = pendingHold.current;
     pendingHold.current = null;
     const action: Action =
-      heldValue === null ? { type: 'throw', dice: r.values } : { type: 'throw', dice: r.values, heldValue };
+      heldValue === null ? { type: 'throw', dice } : { type: 'throw', dice, heldValue };
     const ev = dispatch(action);
     if (!ev) {
       if (src.online) {

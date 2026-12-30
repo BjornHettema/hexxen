@@ -143,5 +143,46 @@ describe('useHistory startup load race', () => {
     expect(useHistory.getState().loaded).toBe(true);
     expect(useHistory.getState().playerAliases).toEqual({ a: 'canonA' });
   });
+
+  it('sanitizes corrupt entry.players, guards prototype-key alias targets, and ignores removeAlias on inherited keys', async () => {
+    const idb = await import('idb-keyval');
+    const setSpy = vi.mocked(idb.set);
+    setSpy.mockClear();
+
+    const { aggregatePlayers, resolvePlayerKey } = await import('../src/store/stats.ts');
+    const { computeProfileBadgesFromHistory } = await import('../src/store/badges.ts');
+
+    mockDb.set('history', [
+      { id: 'c1', mode: 'online', startedAt: 1000, endedAt: 2000, rounds: 1, players: [null, 42, {}], actions: [] },
+    ]);
+    mockDb.set('playerAliases', { 'name:alice': 'valueOf' });
+
+    const p = useHistory.getState().load();
+    while (deferredResolvers.length > 0) {
+      deferredResolvers.shift()?.();
+    }
+    await p;
+
+    const st = useHistory.getState();
+    expect(st.loaded).toBe(true);
+    expect(st.entries[0]?.players).toEqual([]);
+    expect(() => aggregatePlayers(st.entries, st.playerAliases)).not.toThrow();
+    expect(() =>
+      computeProfileBadgesFromHistory(
+        st.entries,
+        [{ id: 'p1', name: 'Alice', color: '#d9a441', diceStyle: 'standard', pipStyle: 'pips', createdAt: 1 }],
+        st.playerAliases,
+      ),
+    ).not.toThrow();
+
+    const resolved = resolvePlayerKey({ id: 'p1', name: 'Alice', color: '#d9a441' }, 'local', st.playerAliases);
+    expect(typeof resolved).toBe('string');
+    expect(resolved).toBe('valueOf');
+
+    useHistory.setState({ playerAliases: {}, loaded: true });
+    setSpy.mockClear();
+    useHistory.getState().removeAlias('toString');
+    expect(setSpy).not.toHaveBeenCalled();
+  });
 });
 

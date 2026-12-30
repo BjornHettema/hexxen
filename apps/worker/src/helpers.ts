@@ -94,7 +94,18 @@ export function splitRoomForStorage(data: RoomData): { room: RoomData; coasters:
   const coasters: Record<string, string> = {};
   const players = data.players.map((p) => {
     if (!p.coasterPhoto) return p;
-    if (!p.left) coasters[p.id] = p.coasterPhoto;
+    if (!p.left) {
+      if (p.id === '__proto__') {
+        Object.defineProperty(coasters, p.id, {
+          value: p.coasterPhoto,
+          writable: true,
+          enumerable: true,
+          configurable: true,
+        });
+      } else {
+        coasters[p.id] = p.coasterPhoto;
+      }
+    }
     const { coasterPhoto: _photo, ...rest } = p;
     return rest;
   });

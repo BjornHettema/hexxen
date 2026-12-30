@@ -44,26 +44,33 @@ export interface SceneProps {
   onContextRestored?: (() => void) | undefined;
 }
 
+const wrappedRenderers = new WeakSet<THREE.WebGLRenderer>();
+
 function disposeRendererEmptyTextures(gl: THREE.WebGLRenderer): void {
-  const raw = gl.getContext();
-  if (raw.isContextLost()) return;
-  const targets: Array<[number, number]> = [
-    [raw.TEXTURE_2D, raw.TEXTURE_BINDING_2D],
-    [raw.TEXTURE_CUBE_MAP, raw.TEXTURE_BINDING_CUBE_MAP],
-  ];
-  if ('TEXTURE_2D_ARRAY' in raw && 'TEXTURE_BINDING_2D_ARRAY' in raw) {
-    targets.push([raw.TEXTURE_2D_ARRAY, raw.TEXTURE_BINDING_2D_ARRAY]);
+  const raw = gl?.getContext?.();
+  if (!raw || raw.isContextLost?.() || !gl.state) return;
+  try {
+    gl.state.reset();
+    const targets: Array<[number, number]> = [
+      [raw.TEXTURE_2D, raw.TEXTURE_BINDING_2D],
+      [raw.TEXTURE_CUBE_MAP, raw.TEXTURE_BINDING_CUBE_MAP],
+    ];
+    if ('TEXTURE_2D_ARRAY' in raw && 'TEXTURE_BINDING_2D_ARRAY' in raw) {
+      targets.push([raw.TEXTURE_2D_ARRAY, raw.TEXTURE_BINDING_2D_ARRAY]);
+    }
+    if ('TEXTURE_3D' in raw && 'TEXTURE_BINDING_3D' in raw) {
+      targets.push([raw.TEXTURE_3D, raw.TEXTURE_BINDING_3D]);
+    }
+    for (const [target, binding] of targets) {
+      gl.state.bindTexture(target, null as unknown as WebGLTexture);
+      const tex = raw.getParameter(binding) as WebGLTexture | null;
+      raw.bindTexture(target, null);
+      if (tex) raw.deleteTexture(tex);
+    }
+    gl.state.reset();
+  } catch {
+    return;
   }
-  if ('TEXTURE_3D' in raw && 'TEXTURE_BINDING_3D' in raw) {
-    targets.push([raw.TEXTURE_3D, raw.TEXTURE_BINDING_3D]);
-  }
-  for (const [target, binding] of targets) {
-    gl.state.bindTexture(target, null as unknown as WebGLTexture);
-    const tex = raw.getParameter(binding) as WebGLTexture | null;
-    raw.bindTexture(target, null);
-    if (tex) raw.deleteTexture(tex);
-  }
-  gl.state.reset();
 }
 
 function SceneWakeBridge({
@@ -75,7 +82,7 @@ function SceneWakeBridge({
   props: SceneProps;
   milestone: 0 | 50 | 100;
 }) {
-  const { gl, invalidate } = useThree();
+  const { invalidate } = useThree();
   useEffect(() => {
     if (!wakeRef) return;
     wakeRef.current = invalidate;
@@ -83,18 +90,6 @@ function SceneWakeBridge({
       if (wakeRef.current === invalidate) wakeRef.current = null;
     };
   }, [wakeRef, invalidate]);
-
-  useEffect(
-    () => () => {
-      disposeTableTextures();
-      disposeTavernTextures();
-      disposeCoasterTextures();
-      disposeDieGlowTexture();
-      disposeDiceAssets();
-      disposeRendererEmptyTextures(gl);
-    },
-    [gl],
-  );
 
   useEffect(() => {
     if (!props.paused) invalidate();
@@ -194,6 +189,19 @@ export default function Scene(props: SceneProps) {
       onCreated={({ gl }) => {
         gl.toneMapping = THREE.ACESFilmicToneMapping;
         gl.toneMappingExposure = 1.05;
+        if (!wrappedRenderers.has(gl)) {
+          wrappedRenderers.add(gl);
+          const origDispose = gl.dispose.bind(gl);
+          gl.dispose = () => {
+            disposeTableTextures();
+            disposeTavernTextures();
+            disposeCoasterTextures();
+            disposeDieGlowTexture();
+            disposeDiceAssets();
+            disposeRendererEmptyTextures(gl);
+            origDispose();
+          };
+        }
         glCleanupRef.current?.();
         const canvas = gl.domElement;
         const onLost = (e: Event) => {

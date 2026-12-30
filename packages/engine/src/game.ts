@@ -88,10 +88,10 @@ class Ctx {
 
   addPlayer(id: PlayerId, name: string, seatIndex?: number): void {
     if (!id) throw new EngineError('UNKNOWN_PLAYER', 'Player id is missing');
-    if (this.s.players[id]) throw new EngineError('DUPLICATE_PLAYER', `Player already exists: ${id}`);
+    if (ownGet(this.s.players, id)) throw new EngineError('DUPLICATE_PLAYER', `Player already exists: ${id}`);
 
     const status = this.s.round ? 'joining' : 'active';
-    this.s.players[id] = { id, name, status };
+    ownSet(this.s.players, id, { id, name, status });
     const at =
       seatIndex === undefined || !Number.isFinite(seatIndex)
         ? this.s.seatOrder.length
@@ -358,7 +358,7 @@ class Ctx {
   }
 
   private player(id: PlayerId) {
-    const p = this.s.players[id];
+    const p = ownGet(this.s.players, id);
     if (!p) throw new EngineError('UNKNOWN_PLAYER', `Unknown player: ${id}`);
     return p;
   }
@@ -367,6 +367,18 @@ class Ctx {
     if (!this.s.round) throw new EngineError('NO_ROUND', 'No round in progress');
     return this.s.round;
   }
+}
+
+function ownGet<T>(map: Record<string, T>, key: string): T | undefined {
+  return Object.hasOwn(map, key) ? map[key] : undefined;
+}
+
+function ownSet<T>(map: Record<string, T>, key: string, value: T): void {
+  if (key === '__proto__') {
+    Object.defineProperty(map, key, { value, writable: true, enumerable: true, configurable: true });
+    return;
+  }
+  map[key] = value;
 }
 
 function newTurn(playerId: PlayerId): TurnState {
@@ -401,7 +413,7 @@ export function nextRoundStarter(state: GameState, seatOrder?: readonly PlayerId
   if (state.round) return null;
   const seats = seatOrder ?? state.seatOrder;
   const participants = seats.filter((id) => {
-    const p = state.players[id];
+    const p = ownGet(state.players, id);
     return !!p && (p.status === 'active' || p.status === 'joining');
   });
   if (participants.length === 0) return null;

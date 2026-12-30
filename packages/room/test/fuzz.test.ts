@@ -521,6 +521,74 @@ describe('malformed and adversarial inputs', () => {
     expect(Object.hasOwn(restored.data.tokens!, 'hasOwnProperty')).toBe(true);
     expect(Object.prototype.constructor).toBe(Object);
   });
+
+  it('starts and promotes playing rooms for prototype-key clientIds and preserves __proto__ seat angle', () => {
+    const protoKeys = [
+      'constructor',
+      'toString',
+      'hasOwnProperty',
+      '__proto__',
+      'isPrototypeOf',
+      'propertyIsEnumerable',
+    ] as const;
+
+    for (const key of protoKeys) {
+      const core = makeCore();
+      const joinedHost = core.handle(null, {
+        t: 'hello',
+        clientId: key,
+        profile: baseProfile('Host', '#d9a441'),
+      });
+      const joinedGuest = core.handle(null, {
+        t: 'hello',
+        clientId: 'normal-guest',
+        profile: baseProfile('Guest', '#c4473a'),
+      });
+      expect(joinedHost.error).toBeUndefined();
+      expect(joinedGuest.error).toBeUndefined();
+
+      const started = core.handle(key, { t: 'start', starterId: key });
+      expect(started.error).toBeUndefined();
+      expect(core.data.phase).toBe('playing');
+
+      const thrown = core.handle(key, { t: 'action', action: { type: 'throw', dice: [5, 4] } });
+      expect(thrown.error).toBeUndefined();
+
+      const promoted = RoomCore.promote(
+        {
+          code: 'HXPG',
+          hostClientId: key,
+          phase: 'playing',
+          host: { id: key, profile: baseProfile('Host', '#d9a441') },
+          guests: [{ id: 'normal-guest', profile: baseProfile('Guest', '#c4473a') }],
+          table: baseTable(),
+          actions: [
+            { type: 'addPlayer', id: key, name: 'Host' },
+            { type: 'addPlayer', id: 'normal-guest', name: 'Guest' },
+            { type: 'setSeatOrder', seatOrder: [key, 'normal-guest'] },
+            { type: 'startRound', starterId: key },
+          ],
+        },
+        { now: () => 50, newToken: () => `tok-${key}` },
+      );
+      expect('error' in promoted).toBe(false);
+    }
+
+    const seatsInput = JSON.parse('{"__proto__":0.25,"guest-1":0.5}') as Record<string, number>;
+    const parsed = parseTable({
+      shape: 'round',
+      diameter: 100,
+      length: 160,
+      width: 90,
+      direction: 'cw',
+      seats: seatsInput,
+    });
+    expect(parsed).not.toBeNull();
+    expect(Object.hasOwn(parsed!.seats, '__proto__')).toBe(true);
+    expect(Object.getOwnPropertyDescriptor(parsed!.seats, '__proto__')?.value).toBe(0.25);
+    expect(parsed!.seats['guest-1']).toBe(0.5);
+    expect(({} as { polluted?: unknown }).polluted).toBeUndefined();
+  });
 });
 
 describe('coasterPhoto 38000-char boundary', () => {

@@ -127,5 +127,50 @@ describe('paused local games store', () => {
     expect(idbMemory.has('currentGame')).toBe(false);
     expect(idbMemory.has('pausedGames')).toBe(false);
   });
+
+  it('preserves valid legacy currentGame when 5 corrupt-action pausedGames have newer timestamps and handles non-numeric updatedAt', async () => {
+    const validActions = [
+      { type: 'addPlayer', id: 'p1', name: 'Anna' },
+      { type: 'addPlayer', id: 'p2', name: 'Bram' },
+      { type: 'setSeatOrder', seatOrder: ['p1', 'p2'] },
+      { type: 'startRound', starterId: 'p1' },
+      { type: 'throw', dice: [4, 2] },
+    ];
+    const corrupt = Array.from({ length: MAX_PAUSED_GAMES }, (_, i) => ({
+      id: `corrupt-${i}`,
+      startedAt: 1000,
+      updatedAt: 9_000_000_000_000 + i,
+      profileIds: ['p1', 'p2'],
+      table,
+      actions: [{ type: 'throw', dice: [9, 9] }],
+    }));
+    const validLegacy = {
+      id: 'valid-legacy',
+      startedAt: 1000,
+      updatedAt: 2000,
+      profileIds: ['p1', 'p2'],
+      table,
+      actions: validActions,
+    };
+    const badTimestampRecord = {
+      id: 'bad-ts',
+      startedAt: 'not-a-number',
+      updatedAt: 'also-bad',
+      profileIds: ['p1', 'p2'],
+      table,
+      actions: validActions,
+    };
+
+    idbMemory.set('pausedGames', [...corrupt, badTimestampRecord]);
+    idbMemory.set('currentGame', validLegacy);
+    useGame.setState({ record: null, pausedGames: [], loaded: false, state: null, events: [], lastEvents: [], seq: 0 });
+
+    await useGame.getState().load();
+
+    const state = useGame.getState();
+    expect(state.loaded).toBe(true);
+    expect(state.pausedGames.map((g) => g.id)).toEqual(['valid-legacy', 'bad-ts']);
+    expect(idbMemory.has('currentGame')).toBe(false);
+  });
 });
 

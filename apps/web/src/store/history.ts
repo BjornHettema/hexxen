@@ -49,7 +49,7 @@ export function buildEntry(
 ): HistoryEntry | null {
   try {
     const { state, events } = replay(actions);
-    const played = players.filter((p) => state.players[p.id]);
+    const played = players.filter((p) => Object.hasOwn(state.players, p.id));
     if (played.length === 0) return null;
     const cleanLocation = location?.replace(/\s+/g, ' ').trim().slice(0, 48);
     return {
@@ -84,15 +84,51 @@ export function resetHistoryPendingForTest(): void {
   pendingSetAliases.clear();
 }
 
-function isHistoryEntryCandidate(v: unknown): v is HistoryEntry {
-  if (typeof v !== 'object' || v === null || Array.isArray(v)) return false;
-  const rec = v as Record<string, unknown>;
-  return (
-    typeof rec.id === 'string' &&
-    rec.id.length > 0 &&
-    Array.isArray(rec.players) &&
-    Array.isArray(rec.actions)
-  );
+function nonNegNum(v: unknown): number {
+  return typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : 0;
+}
+
+function sanitizePlayerSummary(raw: unknown): PlayerSummary | null {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null;
+  const p = raw as Record<string, unknown>;
+  if (typeof p.id !== 'string' || p.id.length === 0) return null;
+  if (typeof p.name !== 'string' || p.name.length === 0) return null;
+  const color = typeof p.color === 'string' && p.color.length > 0 ? p.color : '#d9a441';
+  const profileId = typeof p.profileId === 'string' && p.profileId.length > 0 ? p.profileId : undefined;
+  return {
+    id: p.id,
+    name: p.name,
+    color,
+    ...(profileId ? { profileId } : {}),
+    sips: nonNegNum(p.sips),
+    lowest: nonNegNum(p.lowest),
+    witch: nonNegNum(p.witch),
+    twentyOnes: nonNegNum(p.twentyOnes),
+    cowards: nonNegNum(p.cowards),
+  };
+}
+
+function sanitizeHistoryEntry(raw: unknown): HistoryEntry | null {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null;
+  const rec = raw as Record<string, unknown>;
+  if (typeof rec.id !== 'string' || rec.id.length === 0) return null;
+  if (!Array.isArray(rec.players) || !Array.isArray(rec.actions)) return null;
+  const cleanPlayers: PlayerSummary[] = [];
+  for (const item of rec.players) {
+    const clean = sanitizePlayerSummary(item);
+    if (clean) cleanPlayers.push(clean);
+  }
+  const location = typeof rec.location === 'string' && rec.location.length > 0 ? rec.location : undefined;
+  return {
+    id: rec.id,
+    startedAt: nonNegNum(rec.startedAt),
+    endedAt: nonNegNum(rec.endedAt),
+    mode: rec.mode === 'online' ? 'online' : 'local',
+    rounds: nonNegNum(rec.rounds),
+    ...(location ? { location } : {}),
+    players: cleanPlayers,
+    actions: rec.actions as Action[],
+  };
 }
 
 function sanitizeAliases(raw: unknown): PlayerAliases {
@@ -129,8 +165,9 @@ export const useHistory = create<HistoryStore>((set, get) => ({
         const baseEntries: unknown[] = Array.isArray(storedEntries) ? storedEntries : [];
         const seen = new Set<string>();
         const mergedEntries: HistoryEntry[] = [];
-        for (const candidate of [...pendingAddedEntries, ...baseEntries]) {
-          if (!isHistoryEntryCandidate(candidate)) continue;
+        for (const rawCandidate of [...pendingAddedEntries, ...baseEntries]) {
+          const candidate = sanitizeHistoryEntry(rawCandidate);
+          if (!candidate) continue;
           if (pendingRemovedIds.has(candidate.id) || seen.has(candidate.id)) continue;
           seen.add(candidate.id);
           const patch = pendingUpdatedPatches.get(candidate.id);
@@ -139,8 +176,12 @@ export const useHistory = create<HistoryStore>((set, get) => ({
         }
 
         const mergedAliases: PlayerAliases = sanitizeAliases(storedAliases);
-        for (const removed of pendingRemovedAliases) delete mergedAliases[removed];
-        for (const [k, v] of pendingSetAliases.entries()) mergedAliases[k] = v;
+        for (const removed of pendingRemovedAliases) {
+          if (Object.hasOwn(mergedAliases, removed)) delete mergedAliases[removed];
+        }
+        for (const [k, v] of pendingSetAliases.entries()) {
+          if (k !== '__proto__') mergedAliases[k] = v;
+        }
 
         pendingAddedEntries.length = 0;
         pendingRemovedIds.clear();
@@ -191,7 +232,7 @@ export const useHistory = create<HistoryStore>((set, get) => ({
   },
 
   setAlias(sourceKey, targetKey) {
-    if (!sourceKey || !targetKey || sourceKey === targetKey) return;
+    if (!sourceKey || !targetKey || sourceKey === targetKey || sourceKey === '__proto__') return;
     const playerAliases = { ...get().playerAliases, [sourceKey]: targetKey };
     if (!get().loaded) {
       pendingRemovedAliases.delete(sourceKey);
@@ -202,7 +243,9 @@ export const useHistory = create<HistoryStore>((set, get) => ({
   },
 
   setAliases(pairs) {
-    const valid = pairs.filter(([sourceKey, targetKey]) => sourceKey && targetKey && sourceKey !== targetKey);
+    const valid = pairs.filter(
+      ([sourceKey, targetKey]) => sourceKey && targetKey && sourceKey !== targetKey && sourceKey !== '__proto__',
+    );
     if (valid.length === 0) return;
     const playerAliases = { ...get().playerAliases };
     for (const [sourceKey, targetKey] of valid) {
@@ -217,10 +260,10 @@ export const useHistory = create<HistoryStore>((set, get) => ({
   },
 
   removeAlias(sourceKey) {
-    const hadLoaded = sourceKey in get().playerAliases;
+    const hadLoaded = Object.hasOwn(get().playerAliases, sourceKey);
     if (!hadLoaded && get().loaded) return;
     const playerAliases = { ...get().playerAliases };
-    delete playerAliases[sourceKey];
+    if (Object.hasOwn(playerAliases, sourceKey)) delete playerAliases[sourceKey];
     if (!get().loaded) {
       pendingSetAliases.delete(sourceKey);
       pendingRemovedAliases.add(sourceKey);

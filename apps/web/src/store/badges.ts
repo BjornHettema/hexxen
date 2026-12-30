@@ -127,7 +127,7 @@ export function computeProfileBadgesFromHistory(
     const earned = entryBadges(entry);
     const ts = entry.endedAt || entry.startedAt || 0;
     for (const p of entry.players) {
-      const ids = earned[p.id];
+      const ids = Object.hasOwn(earned, p.id) ? earned[p.id] : undefined;
       if (!ids?.length) continue;
       const targets = matchProfileIds(p, entry.mode);
       for (const profileId of targets) {

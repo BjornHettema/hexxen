@@ -105,8 +105,8 @@ function followAliases(start: string, aliases: PlayerAliases): string {
   let current = start;
   const visited = new Set<string>([current]);
   for (let i = 0; i < 5; i++) {
-    const next = aliases[current];
-    if (!next || visited.has(next)) break;
+    const next = Object.hasOwn(aliases, current) ? aliases[current] : undefined;
+    if (!next || typeof next !== 'string' || visited.has(next)) break;
     visited.add(next);
     current = next;
   }
@@ -155,7 +155,9 @@ export function resolvePlayerKey(
   ];
 
   for (const key of candidates) {
-    if (aliases[key]) return followAliases(aliases[key]!, aliases);
+    if (Object.hasOwn(aliases, key) && typeof aliases[key] === 'string' && aliases[key]) {
+      return followAliases(aliases[key]!, aliases);
+    }
   }
   return base;
 }
