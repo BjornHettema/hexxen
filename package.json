@@ -17,7 +17,8 @@
     "build": "npm run build -w @hexxen/web",
     "build:vite": "npm run build:vite -w @hexxen/web",
     "dev": "npm run dev -w @hexxen/web",
-    "test:e2e": "node tests/e2e/run.mjs"
+    "test:e2e": "node tests/e2e/run.mjs",
+    "test:chaos": "node tests/chaos/run.mjs"
   },
   "devDependencies": {
     "playwright": "^1.66.0",

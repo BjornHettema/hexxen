@@ -1,6 +1,6 @@
 # Handoff
 
-_Last updated: 29 Dec 2026_
+_Last updated: 30 Dec 2026_
 
 ## Status
 
@@ -311,6 +311,12 @@ _Last updated: 29 Dec 2026_
   - `wrangler.jsonc`: added `"observability": { "enabled": true }`.
   - `apps/worker/src/helpers.ts`, `index.ts`, `test/worker.test.ts`: exported `logEvent()` structured JSON helper and logged `http_rate_limited`, `http_payload_too_large`, `room_created`, `room_promoted`, `ws_message_too_large`, `room_ended`, `push_failed`, `ws_error`, and `room_expired` (zero player names, IPs, tokens, endpoints, or secrets).
 - **Verification:** `npm run lint` PASS, `npm run typecheck` (4/4 clean), `npm test` (132 engine + 52 room + 107 web + 17 worker = **308 Vitest tests**), `npm run build` (`39` precache entries, `4303.07 KiB`), `npx wrangler deploy --dry-run` (`101.13 KiB` / `24.04 KiB` gzip), and **13/13 Playwright E2E suites PASS**.
+
+## 30 Dec 2026: QA & Red-Team `/swarm` Foundation Kit
+
+- **Parallel-safe server harness (`tests/e2e/helpers.mjs`):** added `allocateFreePort()` (`node:net` ephemeral port binding), `BASE_URL=auto` support, and explicit `--inspector-port` forwarding to `wrangler dev` so concurrent `/swarm` workers no longer collide on DevTools port `9229`. Kept `npm run test:e2e` (`8787`) backward-compatible and zero-comment.
+- **Chaos runner (`tests/chaos/run.mjs`, `package.json`, `.gitignore`):** added `npm run test:chaos` discovering `tests/chaos/*.mjs` suites against an isolated ephemeral-port `wrangler dev` server, writing failure artifacts to gitignored `tests/chaos/artifacts/`.
+- **Swarm team skill (`.agents/skills/hexxen-qa-swarm/`):** added `SKILL.md` (Mode A audit-only default, Mode B opt-in `S0`/`S1` fixes, Merge-Before-Kill rule, `swarm_pane` protocol), `references/worker-briefs.md` (Full 6+1 and Lean 4-worker briefs with disjoint ownership & dedicated ports `8791..8795`), and `references/rubric-and-report.md` (6-pillar scorecard, `S0`–`S3` vs `C1`–`C3` rubrics, and `docs/qa-audit-report.md` template).
 
 ## Next step
 

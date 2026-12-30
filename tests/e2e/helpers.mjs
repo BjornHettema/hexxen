@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
@@ -45,10 +46,33 @@ function removeDirWithRetry(dir) {
   }
 }
 
+export function allocateFreePort(host = '127.0.0.1') {
+  return new Promise((resolve, reject) => {
+    const srv = net.createServer();
+    srv.unref();
+    srv.on('error', reject);
+    srv.listen(0, host, () => {
+      const addr = srv.address();
+      const port = typeof addr === 'object' && addr ? addr.port : 0;
+      srv.close((err) => (err ? reject(err) : resolve(port)));
+    });
+  });
+}
+
 export async function startWrangler(url = BASE_URL) {
-  const parsed = new URL(url);
-  const host = parsed.hostname || '127.0.0.1';
-  const port = parsed.port || '8787';
+  let host = '127.0.0.1';
+  let port = '8787';
+  let resolvedUrl = url;
+  if (url === 'auto') {
+    port = String(await allocateFreePort(host));
+    resolvedUrl = `http://${host}:${port}`;
+  } else {
+    const parsed = new URL(url);
+    host = parsed.hostname || '127.0.0.1';
+    port = parsed.port || '8787';
+    resolvedUrl = url;
+  }
+  const inspectorPort = process.env.WRANGLER_INSPECTOR_PORT ?? String(await allocateFreePort(host));
   const persistDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hexxen-e2e-'));
   const wranglerBin = path.join(REPO_ROOT, 'node_modules', 'wrangler', 'bin', 'wrangler.js');
   const logs = [];
@@ -59,7 +83,20 @@ export async function startWrangler(url = BASE_URL) {
   };
   const child = spawn(
     process.execPath,
-    [wranglerBin, 'dev', '--port', port, '--ip', host, '--persist-to', persistDir, '--var', `FEEDBACK_ADMIN_KEY:${E2E_ADMIN_KEY}`],
+    [
+      wranglerBin,
+      'dev',
+      '--port',
+      port,
+      '--inspector-port',
+      String(inspectorPort),
+      '--ip',
+      host,
+      '--persist-to',
+      persistDir,
+      '--var',
+      `FEEDBACK_ADMIN_KEY:${E2E_ADMIN_KEY}`,
+    ],
     {
       cwd: REPO_ROOT,
       stdio: ['ignore', 'pipe', 'pipe'],
@@ -94,10 +131,12 @@ export async function startWrangler(url = BASE_URL) {
       if (exited) {
         throw new Error(`wrangler dev exited early with code ${exitCode}:\n${logs.join('')}`);
       }
-      if (await isServerUp(url)) return { stop, persistDir };
+      if (await isServerUp(resolvedUrl)) {
+        return { stop, persistDir, url: resolvedUrl, port: Number(port), inspectorPort: Number(inspectorPort) };
+      }
       await new Promise((r) => setTimeout(r, 300));
     }
-    throw new Error(`Timed out waiting for wrangler dev at ${url}:\n${logs.join('')}`);
+    throw new Error(`Timed out waiting for wrangler dev at ${resolvedUrl}:\n${logs.join('')}`);
   } catch (err) {
     await stop();
     throw err;
@@ -105,12 +144,12 @@ export async function startWrangler(url = BASE_URL) {
 }
 
 export async function withServer(fn) {
-  if (await isServerUp(BASE_URL)) {
+  if (BASE_URL !== 'auto' && (await isServerUp(BASE_URL))) {
     return await fn(BASE_URL);
   }
   const server = await startWrangler(BASE_URL);
   try {
-    return await fn(BASE_URL);
+    return await fn(server.url);
   } finally {
     await server.stop();
   }
