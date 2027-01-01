@@ -2,7 +2,7 @@
 
 The single task list for this project. Any assistant picking up work should read this file, then `CLAUDE.md` (conventions, checks, deploy), `docs/v1-plan.md` (V1 master plan), `docs/v2-research.md` (6-track V1.0 → V2 research dossier), and `handoff.md` (detailed log of what changed and why).
 
-Last updated: 30 Dec 2026.
+Last updated: 1 Jan 2027.
 
 ## How to use this file
 
@@ -17,6 +17,7 @@ Last updated: 30 Dec 2026.
 - **What:** a phone web app (PWA) for Hexxen, a bar variant of the dice drinking game Mexxen, with digital 3D dice on a shared table.
 - **Who:** Bjorn (product owner, tests on an Android phone, Honor 400 + Chrome). He does not read code.
 - **Live:** https://hexxen.bjornhettema.workers.dev, auto-deployed from `main` by Cloudflare Workers Builds.
+- **Design:** [Hexxen Design Hub](https://www.figma.com/design/0a8zX4l6a3eqQVpAK8SPix) (tokens, components, `361×720` screens, M7 Play Store kit, coasters/decals/badges studio) & [Hexxen1](https://www.figma.com/make/cgrq8Vm8yjy4v7gMZrWraD/Hexxen1) (Figma Make code sandbox).
 - **Stack:** npm workspaces. `packages/engine` (pure TypeScript rules, actions in, state + events out), `packages/room` (multiplayer protocol and room logic), `apps/worker` (Cloudflare Worker + Durable Object per room), `apps/web` (Vite + React + react-three-fiber + Rapier, NL/EN).
 - **Rules:** `docs/rules.md` (card), `docs/rules-engine.md` (interpretations with rule codes; every code has a test).
 
