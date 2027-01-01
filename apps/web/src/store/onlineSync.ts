@@ -98,6 +98,15 @@ export function missingPhotos(
   });
 }
 
+export function pruneSentPhotos(
+  sent: Map<string, string>,
+  photos: Record<string, string>,
+): void {
+  for (const [id, tag] of sent) {
+    if (!Object.hasOwn(photos, id) || coasterTagOf(photos[id]!) !== tag) sent.delete(id);
+  }
+}
+
 export interface SavedToken {
   code: string;
   token: string;

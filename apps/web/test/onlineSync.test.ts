@@ -8,6 +8,7 @@ import {
   lightRosterEntry,
   missingPhotos,
   nearActionLimit,
+  pruneSentPhotos,
   rosterPhotos,
   savedTokens,
   withSavedToken,
@@ -465,6 +466,19 @@ describe('coaster uploads and room tokens', () => {
     expect(missingPhotos(snapshot, 'p1', photos, new Map([['p1', tag]]))).toEqual([]);
     snapshot.players[0]!.coasterTag = tag;
     expect(missingPhotos(snapshot, 'p1', photos, new Map())).toEqual([]);
+  });
+
+  it('prunes removed photo tags so re-adding the same photo re-uploads it', () => {
+    const snapshot = makeSnapshot([]);
+    const tag = coasterTagOf('photo-a');
+    const sent = new Map<string, string>([['p1', tag]]);
+    pruneSentPhotos(sent, {});
+    expect(sent.size).toBe(0);
+    expect(missingPhotos(snapshot, 'p1', { p1: 'photo-a' }, sent)).toEqual([
+      { playerId: 'p1', photo: 'photo-a', tag },
+    ]);
+    snapshot.players[0]!.coasterTag = tag;
+    expect(missingPhotos(snapshot, 'p1', { p1: 'photo-a' }, sent)).toEqual([]);
   });
 
   it('remembers the newest five room tokens and ignores damaged storage', () => {

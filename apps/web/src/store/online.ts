@@ -28,6 +28,7 @@ import {
   hostClaimableAt,
   lightRosterEntry,
   missingPhotos,
+  pruneSentPhotos,
   reconcileSnapshot,
   reconnectDelayMs,
   rosterPhotos,
@@ -300,6 +301,7 @@ export const useOnline = create<OnlineStore>((set, get) => {
         guests: payload.guests.map(lightRosterEntry),
       });
       phonePhotos = rosterPhotos([...(payload.host ? [payload.host] : []), ...payload.guests]);
+      pruneSentPhotos(sentPhotos, phonePhotos);
     }
     if (force || tableJson !== lastDraftTableJson) {
       lastDraftTableJson = tableJson;
@@ -312,6 +314,7 @@ export const useOnline = create<OnlineStore>((set, get) => {
   };
 
   const uploadMissingPhotos = (snapshot: RoomSnapshot) => {
+    pruneSentPhotos(sentPhotos, phonePhotos);
     for (const { playerId, photo, tag } of missingPhotos(snapshot, get().clientId, phonePhotos, sentPhotos)) {
       sentPhotos.set(playerId, tag);
       rawSend({ t: 'setCoasterPhoto', playerId, photo });

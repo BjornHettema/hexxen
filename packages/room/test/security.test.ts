@@ -290,6 +290,14 @@ describe('G-1 host transfer', () => {
     core.handle(HOST, { t: 'end' });
     expect(core.transferHost(BAS).error?.code).toBe('ROOM_ENDED');
   });
+
+  it('drops pending claim notices for the seat owned by the new host', () => {
+    const { core } = claimedRoom('playing');
+    expect(core.pendingSeatNotices()).toEqual([{ seatId: 'prof-bram', name: 'Bas', previousName: 'Bram' }]);
+    core.transferHost(BAS);
+    expect(core.pendingSeatNotices()).toEqual([]);
+    expect(core.data.seatClaims?.['prof-bram']).toBeUndefined();
+  });
 });
 
 describe('sameSecret', () => {

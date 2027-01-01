@@ -631,7 +631,9 @@ export class RoomCore {
     for (const [seatId, claim] of Object.entries(claims)) {
       if (claim.notified) continue;
       const player = this.activePlayer(seatId);
-      if (player) notices.push({ seatId, name: player.name, previousName: claim.previous.name });
+      if (player && player.ownerId !== this.data.hostId) {
+        notices.push({ seatId, name: player.name, previousName: claim.previous.name });
+      }
     }
     return notices;
   }
@@ -650,6 +652,9 @@ export class RoomCore {
       if (p.guest && !p.left && p.ownerId === previousHost) p.ownerId = clientId;
     }
     this.data.hostId = clientId;
+    for (const p of this.data.players) {
+      if (p.ownerId === clientId) ownDelete(this.data.seatClaims, p.id);
+    }
     return this.touch();
   }
 
