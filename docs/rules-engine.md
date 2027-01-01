@@ -71,6 +71,11 @@ Badges are derived purely from `GameEvent[]` with zero randomness. A game only a
 - **B6** (`high-roller` — High Roller): end 3 consecutive completed rounds on `21` (`roundEnded` where the player's entry in `results` has `score === 21` for 3 consecutive `roundEnded` events; any `roundEnded` where the player finishes with `score !== 21` or is absent/skipped from `results` resets their streak to `0`).
 - **B7** (`need-glasses` — Need Glasses?): 3 or more `invalidThrow` events by the same player inside a single round (reset on `roundStarted`).
 - **B8** (`apprentice` — Apprentice): awarded to the selected or newly created player profile upon completing the interactive tutorial (not emitted by `earnedBadgeEvents` during regular games).
+- **B9** (`daredevil` — Daredevil): throwing again in the same turn after rolling a `21` (**T6**). Awarded at the first `thrown`, `invalidThrow`, or `cockedThrow` event that follows a `thrown` event with `score === 21` by the same player, before that turn's `turnEnded`. At most once per player per game. A new turn resets it, so a `21` at the end of one turn never counts toward the next.
+
+## Dice trust
+
+- **S-3** Digital dice are rolled by the 3D physics on the thrower's own phone, and the room server accepts the reported faces after checking that each is an integer from 1 to 6. This is a deliberate choice (1 Jan 2027): Hexxen is played by friends at one bar table who can see each other, so the app relies on social trust instead of server-side dice. A modified phone could report any score. Do not move dice generation to the server.
 
 ## Open questions
 

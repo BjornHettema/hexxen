@@ -51,6 +51,7 @@ const BADGE_PALETTE: Record<BadgeId, { center: string; edge: string; accent: str
   'high-roller': { center: '#1a4a44', edge: '#0c2421', accent: '#ffd978' },
   'need-glasses': { center: '#5a3a18', edge: '#261708', accent: '#f3d99b' },
   apprentice: { center: '#24485c', edge: '#10222d', accent: '#f3d078' },
+  daredevil: { center: '#7a2f12', edge: '#341106', accent: '#ffc46b' },
 };
 
 function clampText(text: string, maxChars: number): string {
@@ -265,6 +266,21 @@ function drawBadgeMotif(g: CanvasRenderingContext2D, id: BadgeId, cx: number, cy
       g.moveTo(-2 * s, -1 * s);
       g.lineTo(2 * s, -1 * s);
       g.stroke();
+      break;
+    case 'daredevil':
+      g.beginPath();
+      g.moveTo(0, -12 * s);
+      g.bezierCurveTo(1.5 * s, -7 * s, 8.5 * s, -4 * s, 8.5 * s, 4 * s);
+      g.bezierCurveTo(8.5 * s, 9 * s, 4.8 * s, 12 * s, 0, 12 * s);
+      g.bezierCurveTo(-4.8 * s, 12 * s, -8.5 * s, 9 * s, -8.5 * s, 4 * s);
+      g.bezierCurveTo(-8.5 * s, 0.6 * s, -6.8 * s, -1.7 * s, -5 * s, -3.6 * s);
+      g.bezierCurveTo(-4.7 * s, -1.4 * s, -3.8 * s, -0.2 * s, -2.6 * s, 0.4 * s);
+      g.bezierCurveTo(-3.1 * s, -4.4 * s, -2 * s, -9 * s, 0, -12 * s);
+      g.stroke();
+      g.font = `800 ${Math.round(9 * s)}px Georgia, serif`;
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.fillText('21', 0, 5.5 * s);
       break;
   }
   g.restore();

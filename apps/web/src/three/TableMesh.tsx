@@ -462,6 +462,7 @@ export function TableMesh({
             depthWrite: false,
             polygonOffset: true,
             polygonOffsetFactor: -1,
+            opacity: 0.56,
             roughness: 0.58,
             metalness: 0.08,
           })
@@ -551,7 +552,7 @@ export function TableMesh({
           ))}
           {roundDecalMat && (
             <mesh position={[0, 0.002, 0]} rotation={[-Math.PI / 2, 0, 0]} material={roundDecalMat} receiveShadow={high}>
-              <circleGeometry args={[R * 0.94, high ? 72 : 40]} />
+              <circleGeometry args={[R * 0.68, high ? 72 : 40]} />
             </mesh>
           )}
         </>
@@ -618,6 +619,20 @@ export function TableMesh({
   );
 }
 
+const HUD_EDGE = 0.72;
+const labelPoint = new THREE.Vector3();
+
+function hideBehindHud(
+  this: THREE.Object3D,
+  _renderer: THREE.WebGLRenderer,
+  _scene: THREE.Scene,
+  camera: THREE.Camera,
+  _geometry: THREE.BufferGeometry,
+  material: THREE.Material,
+): void {
+  material.opacity = labelPoint.setFromMatrixPosition(this.matrixWorld).project(camera).y > HUD_EDGE ? 0 : 1;
+}
+
 function SeatMarker({ table, seat, showLabel }: { table: TableConfig; seat: SeatInfo; showLabel: boolean }) {
   const w = seatWorld(table, seat.t);
   const tex = useMemo(
@@ -640,7 +655,11 @@ function SeatMarker({ table, seat, showLabel }: { table: TableConfig; seat: Seat
         </mesh>
       )}
       {showLabel && tex && (
-        <sprite position={[w.x + w.nx * 1.2, 1.1, w.z + w.nz * 1.2]} scale={[2.4, 0.6, 1]}>
+        <sprite
+          position={[w.x + w.nx * 1.2, 0.48, w.z + w.nz * 1.2]}
+          scale={[2, 0.5, 1]}
+          onBeforeRender={hideBehindHud}
+        >
           <spriteMaterial map={tex} transparent depthWrite={false} />
         </sprite>
       )}

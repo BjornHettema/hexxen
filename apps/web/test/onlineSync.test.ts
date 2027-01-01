@@ -1,8 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { replay, type Action } from '@hexxen/engine';
-import type { RoomSnapshot } from '@hexxen/room';
+import { coasterTagOf, type RoomSnapshot } from '@hexxen/room';
 import {
   applyDelta,
+  coasterPhotoOf,
+  hostClaimableAt,
+  lightRosterEntry,
+  missingPhotos,
+  nearActionLimit,
+  rosterPhotos,
+  savedTokens,
+  withSavedToken,
   buildHardSync,
   reconcileSnapshot,
   reconnectDelayMs,
@@ -29,6 +37,8 @@ function makeSnapshot(actions: Action[], overrides: Partial<RoomSnapshot> = {}):
     undos: 0,
     createdAt: 1000,
     connected: ['p1', 'p2'],
+    hostOfflineSince: null,
+    serverNow: 0,
     ...overrides,
   };
 }
@@ -409,5 +419,58 @@ describe('onlineSync', () => {
     expect(reconnectDelayMs(12, 1)).toBe(8000);
     expect(reconnectDelayMs(12, 0)).toBe(250);
     expect(reconnectDelayMs(12, 0.25)).toBe(2000);
+  });
+});
+
+describe('room notices helpers', () => {
+  it('computes the takeover moment on the local clock, also when that clock is wrong', () => {
+    expect(hostClaimableAt({ hostOfflineSince: null, serverNow: 5_000 }, 1_000)).toBeNull();
+    expect(hostClaimableAt({ hostOfflineSince: 5_000, serverNow: 5_000 }, 900_000)).toBe(930_000);
+    expect(hostClaimableAt({ hostOfflineSince: 5_000, serverNow: 30_000 }, 900_000)).toBe(905_000);
+    expect(hostClaimableAt({ hostOfflineSince: 5_000, serverNow: 90_000 }, 900_000)).toBeLessThan(900_000);
+  });
+
+  it('warns from 3800 actions, or at once when the limit was hit', () => {
+    const many = (n: number) => makeSnapshot([], { phase: 'playing', actions: Array.from({ length: n }, () => ({ type: 'stop' }) as Action) });
+    expect(nearActionLimit(many(3799), false)).toBe(false);
+    expect(nearActionLimit(many(3800), false)).toBe(true);
+    expect(nearActionLimit(many(10), true)).toBe(true);
+    expect(nearActionLimit(makeSnapshot([], { phase: 'ended' }), true)).toBe(false);
+    expect(nearActionLimit(null, true)).toBe(false);
+  });
+
+  it('merges coaster photos only for players whose snapshot carries a tag', () => {
+    const [anna, bas] = makeSnapshot([]).players;
+    const photos = { p1: 'photo-1', p2: 'photo-2' };
+    expect(coasterPhotoOf({ ...anna!, coasterTag: 'x-1' }, photos)).toBe('photo-1');
+    expect(coasterPhotoOf(bas!, photos)).toBeUndefined();
+    expect(coasterPhotoOf({ ...anna!, id: 'toString', coasterTag: 'x-1' }, photos)).toBeUndefined();
+  });
+});
+
+describe('coaster uploads and room tokens', () => {
+  const look = { name: 'Anna', color: '#e05a47', diceStyle: 'standard', pipStyle: 'pips' } as const;
+
+  it('keeps the roster message far below the 64 KB limit with photos on every seat', () => {
+    const roster = Array.from({ length: 12 }, (_, i) => ({ id: `p${i}`, profile: { ...look, coasterPhoto: 'x'.repeat(37_400) } }));
+    expect(JSON.stringify(roster.map(lightRosterEntry)).length).toBeLessThan(4_096);
+    expect(Object.keys(rosterPhotos(roster))).toHaveLength(12);
+  });
+
+  it('uploads only own photos that the room does not have yet', () => {
+    const snapshot = makeSnapshot([]);
+    const photos = { p1: 'one', p2: 'two' };
+    const tag = coasterTagOf('one');
+    expect(missingPhotos(snapshot, 'p1', photos, new Map())).toEqual([{ playerId: 'p1', photo: 'one', tag }]);
+    expect(missingPhotos(snapshot, 'p1', photos, new Map([['p1', tag]]))).toEqual([]);
+    snapshot.players[0]!.coasterTag = tag;
+    expect(missingPhotos(snapshot, 'p1', photos, new Map())).toEqual([]);
+  });
+
+  it('remembers the newest five room tokens and ignores damaged storage', () => {
+    let saved: unknown = 'broken';
+    for (const code of ['AAAA', 'BBBB', 'CCCC', 'DDDD', 'EEEE', 'FFFF', 'BBBB']) saved = withSavedToken(saved, { code, token: `t-${code}` });
+    expect(savedTokens(saved).map((x) => x.code)).toEqual(['BBBB', 'FFFF', 'EEEE', 'DDDD', 'CCCC']);
+    expect(savedTokens([null, { code: 1 }, 'x'])).toEqual([]);
   });
 });

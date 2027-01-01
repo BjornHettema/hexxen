@@ -20,11 +20,12 @@ import type { PlayerLook } from '../game/players.ts';
 import type { Finger, RollResult, SeatInfo, ThrowCommand } from '../three/types.ts';
 import { TUTORIAL_OPP, TUTORIAL_STEPS, TUTORIAL_YOU, applyTutorialStep, createTutorialState, type TutorialSession } from './steps.ts';
 
-const Scene = lazy(() => import('../three/Scene.tsx'));
+const loadScene = () => import('../three/Scene.tsx');
+const Scene = lazy(loadScene);
 
 const INTRO_STEPS = 2;
 const TOTAL_STEPS = INTRO_STEPS + TUTORIAL_STEPS.length;
-const DEMO_QR_URL = 'https://hexxen.bjornhettema.workers.dev/?room=DEMO';
+const DEMO_QR_URL = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ';
 
 const TUTORIAL_TABLE: TableConfig = {
   id: 'tutorial-table',
@@ -80,6 +81,7 @@ export function TutorialScreen() {
   const [rerolled, setRerolled] = useState(false);
   const [throwCmd, setThrowCmd] = useState<ThrowCommand | null>(null);
   const [sceneKey, setSceneKey] = useState(0);
+  const [sceneReady, setSceneReady] = useState(false);
   const throwSeq = useRef(0);
   const rollTimer = useRef<number | null>(null);
   const finger = useRef<Finger>({ active: false, x: 0, y: 0 });
@@ -239,7 +241,15 @@ export function TutorialScreen() {
   };
 
   useEffect(() => {
-    if (flowStep < INTRO_STEPS) return;
+    if (quality !== 'off') void loadScene().catch(() => undefined);
+  }, [quality]);
+
+  useEffect(() => {
+    if (flowStep < INTRO_STEPS || quality === 'off') setSceneReady(false);
+  }, [flowStep, quality]);
+
+  useEffect(() => {
+    if (flowStep < INTRO_STEPS || (quality !== 'off' && !sceneReady)) return;
     const idx = flowStep - INTRO_STEPS;
     scheduleAutoRoll(TUTORIAL_STEPS[idx]!.dice, false);
     return () => {
@@ -248,7 +258,7 @@ export function TutorialScreen() {
         rollTimer.current = null;
       }
     };
-  }, [flowStep, quality]);
+  }, [flowStep, quality, sceneReady]);
 
   const onRolled = (_res: RollResult) => {
     settleStep(diceStep === 0 && rerolled);
@@ -472,7 +482,11 @@ export function TutorialScreen() {
               sound={false}
               onRolled={onRolled}
               onDieTap={toggleDie}
-              onContextRestored={() => setSceneKey((k) => k + 1)}
+              onPhysicsReady={() => setSceneReady(true)}
+              onContextRestored={() => {
+                setSceneReady(false);
+                setSceneKey((k) => k + 1);
+              }}
             />
           </Suspense>
         </div>
@@ -499,34 +513,14 @@ export function TutorialScreen() {
       )}
 
       <div className="hud-bottom tutorial-coach">
-        <div className="well stack" style={{ gap: 10 }}>
-          <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
-            <span className="kicker">{t('tutorial.step', { n: flowStep + 1, total: TOTAL_STEPS })}</span>
-            <span className="muted small">{t('tutorial.title')}</span>
-          </div>
-          <div className="row" style={{ alignItems: 'center', gap: 12 }}>
-            {step.plaque && (
-              <img
-                src={step.plaque}
-                alt=""
-                width={56}
-                height={56}
-                style={{ borderRadius: '50%', flex: 'none' }}
-              />
-            )}
-            <div className="stack" style={{ gap: 4 }}>
-              <h2 style={{ margin: 0, fontFamily: 'var(--serif)', color: 'var(--enamel-amber-hi)' }}>
-                {t(step.titleKey)}
-              </h2>
-              <p style={{ margin: 0 }} className="small">
-                {t(step.bodyKey)}
-              </p>
+        <div className="well tutorial-card">
+          <div className="tutorial-head">
+            <div className="tutorial-head-text">
+              <span className="kicker">{t('tutorial.step', { n: flowStep + 1, total: TOTAL_STEPS })}</span>
+              <h2>{t(step.titleKey)}</h2>
             </div>
-          </div>
-
-          {phase === 'settled' && dice && score !== null && (
-            <div className="stack" style={{ gap: 8 }}>
-              <div className="row" style={{ justifyContent: 'center', alignItems: 'center', gap: 16 }}>
+            {phase === 'settled' && dice && score !== null && (
+              <>
                 <DiceChips
                   values={dice}
                   look={youLook}
@@ -534,30 +528,33 @@ export function TutorialScreen() {
                   {...(diceStep === 0 ? { onToggle: toggleDie } : {})}
                   small
                 />
-                <div className={`result ${score === 21 ? 'mex-result' : ''}`} style={{ fontSize: '2.2rem' }}>
-                  {score}
-                </div>
-              </div>
-              {diceStep === 0 && !rerolled && (
-                <div className="action-row">
-                  <button
-                    type="button"
-                    className="btn pass-btn"
-                    disabled={selectedCount === 1}
-                    onClick={() => goDiceStep(1)}
-                  >
-                    {t('game.passTurn')}
-                  </button>
-                  <button
-                    type="button"
-                    className="btn primary"
-                    disabled={selectedCount === 0}
-                    onClick={startHoldReroll}
-                  >
-                    {selectedCount === 1 ? t('game.rerollOne') : t('game.rerollBoth')}
-                  </button>
-                </div>
-              )}
+                <div className={`result ${score === 21 ? 'mex-result' : ''}`}>{score}</div>
+              </>
+            )}
+          </div>
+          <div className="tutorial-body">
+            {step.plaque && <img src={step.plaque} alt="" width={40} height={40} />}
+            <p>{t(step.bodyKey)}</p>
+          </div>
+
+          {phase === 'settled' && diceStep === 0 && !rerolled && (
+            <div className="action-row">
+              <button
+                type="button"
+                className="btn pass-btn"
+                disabled={selectedCount === 1}
+                onClick={() => goDiceStep(1)}
+              >
+                {t('game.passTurn')}
+              </button>
+              <button
+                type="button"
+                className="btn primary"
+                disabled={selectedCount === 0}
+                onClick={startHoldReroll}
+              >
+                {selectedCount === 1 ? t('game.rerollOne') : t('game.rerollBoth')}
+              </button>
             </div>
           )}
 

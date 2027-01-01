@@ -26,11 +26,21 @@ export interface ProfileSpec {
   badges?: BadgeId[];
 }
 
+export interface RosterProfile extends ProfileSpec {
+  coasterTag?: string;
+}
+
 export interface RoomPlayer extends ProfileSpec {
   id: string;
   ownerId: string;
   guest: boolean;
   left: boolean;
+  coasterTag?: string;
+}
+
+export interface SeatClaim {
+  previous: ProfileSpec;
+  notified: boolean;
 }
 
 export type RoomPhase = 'lobby' | 'playing' | 'ended';
@@ -51,9 +61,19 @@ export interface RoomData {
   updatedAt: number;
   tokens?: Record<string, string>;
   recentActionIds?: string[];
+  inviteKey?: string;
+  invited?: string[];
+  seatClaims?: Record<string, SeatClaim>;
 }
 
-export interface RoomSnapshot extends Omit<RoomData, 'updatedAt' | 'tokens' | 'recentActionIds'> {
+export type RoomPrivateKey = 'updatedAt' | 'tokens' | 'recentActionIds' | 'invited' | 'seatClaims';
+
+export interface HostPresence {
+  hostOfflineSince: number | null;
+  serverNow: number;
+}
+
+export interface RoomSnapshot extends Omit<RoomData, RoomPrivateKey>, HostPresence {
   connected: string[];
 }
 
@@ -106,14 +126,14 @@ export interface RoomInfo {
 }
 
 export type ClientMessage =
-  | { t: 'hello'; clientId: string; profile: ProfileSpec; protocol?: number; token?: string; claimSeatId?: string }
+  | { t: 'hello'; clientId: string; profile: ProfileSpec; protocol?: number; token?: string; claimSeatId?: string; inviteKey?: string }
   | {
       t: 'syncHostRoster';
       clientId: string;
       protocol?: number;
       token?: string;
-      host: { id: string; profile: ProfileSpec } | null;
-      guests: Array<{ id: string; profile: ProfileSpec }>;
+      host: { id: string; profile: RosterProfile } | null;
+      guests: Array<{ id: string; profile: RosterProfile }>;
     }
   | { t: 'addGuest'; profile: ProfileSpec }
   | { t: 'setTable'; table: TableSpec }
@@ -123,6 +143,9 @@ export type ClientMessage =
   | { t: 'skip' }
   | { t: 'undo' }
   | { t: 'removePlayer'; playerId: string }
+  | { t: 'unclaimSeat'; playerId: string }
+  | { t: 'setCoasterPhoto'; playerId: string; photo: string }
+  | { t: 'claimHost' }
   | { t: 'quit' }
   | { t: 'end' }
   | { t: 'dismiss'; key: string }
@@ -149,12 +172,15 @@ export type RoomErrorCode =
   | 'NOT_ENOUGH_PLAYERS'
   | 'VERSION_MISMATCH'
   | 'AUTH_FAILED'
+  | 'HOST_ACTIVE'
   | 'ENGINE';
 
 export type ServerMessage =
   | { t: 'welcome'; you: string; token?: string; snapshot: RoomSnapshot }
   | { t: 'snapshot'; snapshot: RoomSnapshot; events: GameEvent[] }
-  | { t: 'presence'; connected: string[] }
+  | ({ t: 'presence'; connected: string[] } & HostPresence)
+  | { t: 'coasters'; photos: Record<string, string> }
+  | { t: 'seatClaimed'; seatId: string; name: string; previousName: string }
   | {
       t: 'delta';
       version: number;
@@ -171,7 +197,15 @@ export type ServerMessage =
   | { t: 'tableLive'; playerId: string; live: TableLive }
   | { t: 'error'; code: RoomErrorCode; message: string; takenColors?: string[] };
 
-export const ROOM_PROTOCOL_VERSION = 3;
+export const ROOM_PROTOCOL_VERSION = 4;
 export const MAX_PLAYERS = 12;
+export const MAX_ROOM_ACTIONS = 4000;
+export const ACTION_LIMIT_MESSAGE = 'Room action limit reached';
+export const ROOM_ACTIONS_WARN_AT = 3800;
+export const HOST_TAKEOVER_MS = 30_000;
+export const SILENT_MS = 32_000;
+export const SILENT_HIDDEN_MS = 90_000;
+export const INVITE_KEY_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+export const INVITE_KEY_PATTERN = /^[2-9A-HJ-NP-Z]{8}$/;
 export const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
 export const CODE_PATTERN = /^[A-HJ-NP-Z]{4}$/;

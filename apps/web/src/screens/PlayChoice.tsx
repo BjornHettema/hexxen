@@ -5,6 +5,7 @@ import { ensurePlayerIdentity, getCachedPlayerId } from '../lib/playerIdentity.t
 import { getHistoryTrail, setBackGuard, useApp } from '../store/app.ts';
 import { useData } from '../store/data.ts';
 import { useGame } from '../store/game.ts';
+import { coasterPhotoOf } from '../store/onlineSync.ts';
 import { profileSpec, roomLink, useOnline, type DraftRosterPayload } from '../store/online.ts';
 import { joinNames, useT } from '../i18n/index.ts';
 import { DieSvg, DirectionSwitch, Segmented, TopBar } from '../components/ui.tsx';
@@ -14,6 +15,7 @@ import { ProfileDialog } from '../components/ProfileDialog.tsx';
 import { TableEditor } from '../components/TableEditor.tsx';
 import { LocationField } from '../components/LocationField.tsx';
 import { QrCode } from '../components/QrCode.tsx';
+import { RoomNotices } from '../components/RoomNotices.tsx';
 import { RoomInviteSheet } from '../components/RoomInviteSheet.tsx';
 import { BadgeStrip } from '../components/BadgeIcons.tsx';
 import { DEFAULT_ROUND_DECAL_ID, ROUND_DECAL_CATALOG } from '../lib/artCatalog.ts';
@@ -88,6 +90,10 @@ function SaveIcon() {
   );
 }
 
+function photoProp(coasterPhoto: string | undefined): { coasterPhoto?: string } {
+  return coasterPhoto ? { coasterPhoto } : {};
+}
+
 function newTable(ids: string[]): TableConfig {
   return {
     id: uid(),
@@ -112,6 +118,9 @@ export function PlayChoice() {
     status: onlineStatus,
     snapshot,
     clientId,
+    coasterPhotos,
+    isDraft,
+    joined,
     openDraftLobby,
     syncDraftLobby,
     startFromDraftLobby,
@@ -193,6 +202,7 @@ export function PlayChoice() {
   const remoteAsProfiles = useMemo<Profile[]>(
     () =>
       remotePlayers.map((rp) => ({
+        ...photoProp(coasterPhotoOf(rp, coasterPhotos)),
         id: rp.id,
         name: rp.name,
         color: rp.color,
@@ -201,10 +211,9 @@ export function PlayChoice() {
         createdAt: 0,
         ...(rp.coasterId ? { coasterId: rp.coasterId } : {}),
         ...(rp.coasterShape ? { coasterShape: rp.coasterShape } : {}),
-        ...(rp.coasterPhoto ? { coasterPhoto: rp.coasterPhoto } : {}),
         ...(rp.badges ? { badges: Object.fromEntries(rp.badges.map((b) => [b, 1])) } : {}),
       })),
-    [remotePlayers],
+    [remotePlayers, coasterPhotos],
   );
 
   const tablePlayers = useMemo(
@@ -294,6 +303,18 @@ export function PlayChoice() {
     return () => setBackGuard(null);
   }, [remotePlayers.length, cancelDraftLobby]);
 
+  const isRoomHost = !!snapshot && joined && snapshot.hostId === clientId;
+  const wasRoomHost = useRef(false);
+  useEffect(() => {
+    if (isRoomHost) {
+      wasRoomHost.current = true;
+      return;
+    }
+    if (!wasRoomHost.current || isDraft || !joined || snapshot?.phase !== 'lobby') return;
+    setBackGuard(null);
+    go('lobby');
+  }, [isRoomHost, isDraft, joined, snapshot?.phase, go]);
+
   const presence = useMemo(
     () => (snapshot ? playerPresence(snapshot, onlineStatus, clientId) : {}),
     [snapshot, onlineStatus, clientId],
@@ -363,7 +384,7 @@ export function PlayChoice() {
 
   const share = async () => {
     if (!draftCode) return;
-    const message = t('online.shareMessage', { url: roomLink(draftCode), code: draftCode });
+    const message = t('online.shareMessage', { url: roomLink(draftCode, snapshot?.inviteKey), code: draftCode });
     try {
       if (navigator.share) {
         await navigator.share({ title: 'Hexxen', text: message });
@@ -450,6 +471,7 @@ export function PlayChoice() {
 
   return (
     <main className="screen">
+      <RoomNotices />
       <TopBar
         title={t('play.title')}
         onBack={exit}
@@ -477,7 +499,7 @@ export function PlayChoice() {
             aria-label={t('online.enlargeQr')}
             onClick={() => setQrOpen(true)}
           >
-            <QrCode text={roomLink(draftCode)} label={t('online.scan')} />
+            <QrCode text={roomLink(draftCode, snapshot?.inviteKey)} label={t('online.scan')} />
           </button>
           <div className="play-qr-meta">
             <span className="kicker">{t('online.codeLabel')}</span>
@@ -704,7 +726,7 @@ export function PlayChoice() {
         </button>
       </div>
 
-      {draftCode && <RoomInviteSheet open={qrOpen} code={draftCode} onClose={() => setQrOpen(false)} />}
+      {draftCode && <RoomInviteSheet open={qrOpen} code={draftCode} inviteKey={snapshot?.inviteKey} onClose={() => setQrOpen(false)} />}
 
       <ProfileDialog
         open={dialog.open}

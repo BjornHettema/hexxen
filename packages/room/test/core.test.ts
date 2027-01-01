@@ -826,6 +826,7 @@ describe('promote and seat claiming', () => {
       clientId: BAS,
       profile: profile('Bram', '#4f8fd6'),
       claimSeatId: 'prof-bram',
+      inviteKey: core.data.inviteKey,
     });
     expect(claimed.welcome).toBe(true);
     expect(claimed.changed).toBe(true);
@@ -837,6 +838,7 @@ describe('promote and seat claiming', () => {
       clientId: CAS,
       profile: profile('Cas', '#5bb37a'),
       claimSeatId: 'prof-bram',
+      inviteKey: core.data.inviteKey,
     });
     expect(doubleClaim.error?.code).toBe('SEAT_TAKEN');
   });
@@ -870,6 +872,7 @@ describe('promote and seat claiming', () => {
       clientId: BAS,
       profile: profile('Bram', '#c4473a'),
       claimSeatId: 'prof-bram',
+      inviteKey: core.data.inviteKey,
     });
     expect(claimed.welcome).toBe(true);
     expect(core.handle(HOST, { t: 'action', action: { type: 'throw', dice: [6, 2] } }).error?.code).toBe('NOT_YOUR_TURN');
@@ -912,22 +915,23 @@ describe('promote and seat claiming', () => {
 
 describe('draft lobby syncHostRoster and explicit starterId', () => {
   it('welcomes host with zero local profiles, syncs roster while preserving remote joiners and claimed seats, and honors token auth', () => {
-    const core = new RoomCore(RoomCore.create('HXDR', 0, HOST), {
+    const core = new RoomCore(RoomCore.create('HXDR', 0, HOST, { newToken: () => 'host-tok' }), {
       now: () => 5,
       random: () => 0,
       newId: () => 'g1',
-      newToken: () => 'host-tok',
+      newToken: () => 'bas-tok',
     });
 
     const emptyWelcome = core.handle(null, {
       t: 'syncHostRoster',
       clientId: HOST,
+      token: 'host-tok',
       host: null,
       guests: [],
     });
     expect(emptyWelcome.welcome).toBe(true);
     expect(emptyWelcome.token).toBe('host-tok');
-    expect(emptyWelcome.changed).toBe(true);
+    expect(emptyWelcome.changed).toBe(false);
     expect(core.data.players).toEqual([]);
 
     const noop = core.handle(HOST, {
@@ -972,6 +976,7 @@ describe('draft lobby syncHostRoster and explicit starterId', () => {
       clientId: BAS,
       profile: profile('Bram', '#4f8fd6'),
       claimSeatId: 'prof-bram',
+      inviteKey: core.data.inviteKey,
     });
     expect(basClaim.welcome).toBe(true);
 

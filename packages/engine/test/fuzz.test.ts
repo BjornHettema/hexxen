@@ -439,6 +439,16 @@ function checkBadgeInvariants(events: readonly GameEvent[], context: string, dee
     seenKeys.add(key);
   }
   if (!deep) return;
+  let holding21: string | null = null;
+  const daredevils = new Set<string>();
+  for (const e of events) {
+    if (e.type === 'turnStarted' || e.type === 'turnEnded') holding21 = null;
+    if (e.type !== 'thrown' && e.type !== 'invalidThrow' && e.type !== 'cockedThrow') continue;
+    if (holding21 === e.playerId) daredevils.add(e.playerId);
+    if (e.type === 'thrown' && e.score === 21) holding21 = e.playerId;
+  }
+  const awardedDaredevils = first.filter((a) => a.badgeId === 'daredevil').map((a) => a.playerId);
+  assert([...daredevils].sort().join() === awardedDaredevils.sort().join(), `${context}: B9 daredevil matches T6 throws`);
   const second = earnedBadgeEvents(events);
   assert(first.length === second.length, `${context}: earnedBadgeEvents idempotent length`);
   for (let i = 0; i < first.length; i++) {

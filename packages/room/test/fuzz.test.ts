@@ -512,13 +512,14 @@ describe('malformed and adversarial inputs', () => {
     ).toBe('AUTH_FAILED');
     const claimed = restored.handle(null, {
       t: 'hello',
-      clientId: 'hasOwnProperty',
+      clientId: 'propertyIsEnumerable',
       profile: baseProfile('Guest', '#4f8fd6'),
       claimSeatId: 'hasOwnProperty',
+      inviteKey: restored.data.inviteKey,
     });
     expect(claimed.welcome).toBe(true);
     expect(claimed.token).toBe('tok-claim');
-    expect(Object.hasOwn(restored.data.tokens!, 'hasOwnProperty')).toBe(true);
+    expect(Object.hasOwn(restored.data.tokens!, 'propertyIsEnumerable')).toBe(true);
     expect(Object.prototype.constructor).toBe(Object);
   });
 

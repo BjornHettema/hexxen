@@ -1,7 +1,8 @@
 import { create } from 'zustand';
-import { del as idbDel, get as idbGet, set as idbSet } from 'idb-keyval';
+import { del as idbDel, get as idbGet, set as idbSet, update as idbUpdate } from 'idb-keyval';
 import { EngineError, apply, nextRoundStarter, type Action, type GameEvent, type GameState } from '@hexxen/engine';
 import {
+  ACTION_LIMIT_MESSAGE,
   CODE_PATTERN,
   ROOM_PROTOCOL_VERSION,
   seatOrderOf,
@@ -20,7 +21,21 @@ import { autoRefreshForBuildMismatch } from '../lib/reload.ts';
 import { useData } from './data.ts';
 import { buildEntry, useHistory } from './history.ts';
 import { orderedBadgeIds, reconcileBadgesFromHistory } from './badges.ts';
-import { applyDelta, buildHardSync, reconcileSnapshot, reconnectDelayMs, sameValue, type OutboxEntry } from './onlineSync.ts';
+import {
+  applyDelta,
+  buildHardSync,
+  coasterPhotoOf,
+  hostClaimableAt,
+  lightRosterEntry,
+  missingPhotos,
+  reconcileSnapshot,
+  reconnectDelayMs,
+  rosterPhotos,
+  sameValue,
+  savedTokens,
+  withSavedToken,
+  type OutboxEntry,
+} from './onlineSync.ts';
 
 export type OnlineStatus = 'idle' | 'connecting' | 'open' | 'reconnecting' | 'closed';
 
@@ -35,6 +50,12 @@ export interface PokeState {
   until: number;
   seq: number;
   sent: boolean;
+}
+
+export interface SeatNotice {
+  seatId: string;
+  name: string;
+  previousName: string;
 }
 
 export interface PromoteRoomPayload {
@@ -82,6 +103,10 @@ interface OnlineStore {
   quiet: boolean;
   dismissed: string[];
   pokeState: PokeState | null;
+  coasterPhotos: Record<string, string>;
+  hostClaimAt: number | null;
+  seatNotices: SeatNotice[];
+  limitHit: boolean;
   error: OnlineError | null;
   init: () => Promise<SavedRoom | null>;
   createRoom: () => Promise<string | null>;
@@ -91,7 +116,7 @@ interface OnlineStore {
   startFromDraftLobby: (payload: DraftRosterPayload, starterId?: string) => Promise<boolean>;
   cancelDraftLobby: () => void;
   setInviteOpen: (open: boolean) => void;
-  join: (code: string, profile: ProfileSpec, token?: string, claimSeatId?: string) => void;
+  join: (code: string, profile: ProfileSpec, token?: string, claimSeatId?: string, inviteKey?: string) => void;
   retryColor: (color: string) => void;
   send: (msg: ClientMessage) => void;
   dispatch: (action: Action) => GameEvent[] | null;
@@ -99,6 +124,9 @@ interface OnlineStore {
   poke: () => void;
   ackEvents: (count: number) => void;
   clearMissed: () => void;
+  dismissSeatNotice: (seatId: string) => void;
+  undoSeatClaim: (seatId: string) => void;
+  claimHost: () => void;
   leave: (sendQuit?: boolean) => void;
   clearError: () => void;
 }
@@ -121,7 +149,11 @@ let seenLoad: { code: string; promise: Promise<number | undefined> } | null = nu
 let persistedSeenCount = 0;
 let sessionToken: string | null = null;
 let pendingClaimSeatId: string | null = null;
+let pendingInviteKey: string | null = null;
 let stashedRoom: SavedRoom | null = null;
+let phonePhotos: Record<string, string> = {};
+let promotedPhotos: { code: string; photos: Record<string, string> } | null = null;
+let sentPhotos = new Map<string, string>();
 let draftRoster: DraftRosterPayload | null = null;
 let lastDraftRosterJson = '';
 let lastDraftTableJson = '';
@@ -153,6 +185,13 @@ export function subscribeTableLive(cb: (playerId: string, live: TableLive) => vo
 export function sendTableLive(live: TableLive): void {
   if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ t: 'tableLive', live }));
 }
+
+const ROOM_EXTRAS: Pick<OnlineStore, 'coasterPhotos' | 'hostClaimAt' | 'seatNotices' | 'limitHit'> = {
+  coasterPhotos: {},
+  hostClaimAt: null,
+  seatNotices: [],
+  limitHit: false,
+};
 
 const CONNECT_TIMEOUT_MS = 8000;
 const PING_EVERY_MS = 15000;
@@ -202,8 +241,13 @@ function saveFinished(snapshot: RoomSnapshot): void {
   }
 }
 
-export function roomLink(code: string): string {
-  return `${location.origin}/?room=${code}`;
+export async function recallRoomToken(code: string): Promise<string | undefined> {
+  const saved = await idbGet<unknown>('roomTokens').catch(() => undefined);
+  return savedTokens(saved).find((x) => x.code === code.toUpperCase())?.token;
+}
+
+export function roomLink(code: string, inviteKey?: string | null): string {
+  return `${location.origin}/?room=${code}${inviteKey ? `&k=${inviteKey}` : ''}`;
 }
 
 function socketUrl(code: string): string {
@@ -252,9 +296,10 @@ export const useOnline = create<OnlineStore>((set, get) => {
         clientId,
         protocol: ROOM_PROTOCOL_VERSION,
         ...(sessionToken ? { token: sessionToken } : {}),
-        host: payload.host,
-        guests: payload.guests,
+        host: payload.host ? lightRosterEntry(payload.host) : null,
+        guests: payload.guests.map(lightRosterEntry),
       });
+      phonePhotos = rosterPhotos([...(payload.host ? [payload.host] : []), ...payload.guests]);
     }
     if (force || tableJson !== lastDraftTableJson) {
       lastDraftTableJson = tableJson;
@@ -264,6 +309,20 @@ export const useOnline = create<OnlineStore>((set, get) => {
       lastDraftLocation = payload.location;
       rawSend({ t: 'setLocation', location: payload.location });
     }
+  };
+
+  const uploadMissingPhotos = (snapshot: RoomSnapshot) => {
+    for (const { playerId, photo, tag } of missingPhotos(snapshot, get().clientId, phonePhotos, sentPhotos)) {
+      sentPhotos.set(playerId, tag);
+      rawSend({ t: 'setCoasterPhoto', playerId, photo });
+    }
+  };
+
+  const keepTokenForRejoin = () => {
+    const { code } = get();
+    const token = sessionToken;
+    if (!code || !token) return;
+    void idbUpdate('roomTokens', (saved) => withSavedToken(saved, { code, token })).catch(() => undefined);
   };
 
   const hello = () => {
@@ -294,6 +353,7 @@ export const useOnline = create<OnlineStore>((set, get) => {
         protocol: ROOM_PROTOCOL_VERSION,
         ...(sessionToken ? { token: sessionToken } : {}),
         ...(pendingClaimSeatId ? { claimSeatId: pendingClaimSeatId } : {}),
+        ...(pendingInviteKey ? { inviteKey: pendingInviteKey } : {}),
       });
     }
   };
@@ -484,7 +544,10 @@ export const useOnline = create<OnlineStore>((set, get) => {
       stashedRoom = null;
       set({ isDraft: false });
     }
-    const persistProfile = profile ?? snapshot.players.find((p) => !p.left && p.ownerId === clientId) ?? snapshot.players[0];
+    const ownPlayer = snapshot.players.find((p) => !p.left && p.ownerId === clientId);
+    const ownPhoto = ownPlayer ? coasterPhotoOf(ownPlayer, get().coasterPhotos) : undefined;
+    const persistProfile =
+      profile ?? (ownPlayer ? { ...ownPlayer, ...(ownPhoto ? { coasterPhoto: ownPhoto } : {}) } : snapshot.players[0]);
     if (persistProfile) {
       persist({ code, profile: persistProfile, ...(sessionToken ? { token: sessionToken } : {}) });
     }
@@ -507,10 +570,11 @@ export const useOnline = create<OnlineStore>((set, get) => {
     if (msg.t === 'welcome') {
       resyncPending = false;
       pendingClaimSeatId = null;
+      pendingInviteKey = null;
       const { code } = get();
       const prevCount = get().events.length;
       if (msg.token) sessionToken = msg.token;
-      set({ joined: true, error: null, snapshot: msg.snapshot });
+      set({ joined: true, error: null, snapshot: msg.snapshot, hostClaimAt: hostClaimableAt(msg.snapshot) });
       commitDraftIfActive(msg.snapshot);
       try {
         reconcile(msg.snapshot, true);
@@ -525,6 +589,7 @@ export const useOnline = create<OnlineStore>((set, get) => {
       sendVisibility();
       syncPushSub();
       saveFinished(msg.snapshot);
+      uploadMissingPhotos(msg.snapshot);
       resolveWelcome(true);
       if (msg.snapshot.phase === 'playing') resolvePlaying(true);
       return;
@@ -532,10 +597,11 @@ export const useOnline = create<OnlineStore>((set, get) => {
     if (msg.t === 'snapshot') {
       if (!get().joined) return;
       resyncPending = false;
-      set({ snapshot: msg.snapshot });
+      set({ snapshot: msg.snapshot, hostClaimAt: hostClaimableAt(msg.snapshot) });
       commitDraftIfActive(msg.snapshot);
       reconcile(msg.snapshot);
       saveFinished(msg.snapshot);
+      uploadMissingPhotos(msg.snapshot);
       if (msg.snapshot.phase === 'playing') resolvePlaying(true);
       return;
     }
@@ -566,7 +632,19 @@ export const useOnline = create<OnlineStore>((set, get) => {
     }
     if (msg.t === 'presence') {
       const snap = get().snapshot;
-      if (get().joined && snap) set({ snapshot: { ...snap, connected: msg.connected } });
+      if (get().joined && snap) {
+        const { connected, hostOfflineSince, serverNow } = msg;
+        set({ snapshot: { ...snap, connected, hostOfflineSince, serverNow }, hostClaimAt: hostClaimableAt(msg) });
+      }
+      return;
+    }
+    if (msg.t === 'coasters') {
+      set({ coasterPhotos: { ...get().coasterPhotos, ...msg.photos } });
+      return;
+    }
+    if (msg.t === 'seatClaimed') {
+      const { seatId, name, previousName } = msg;
+      set({ seatNotices: [...get().seatNotices.filter((n) => n.seatId !== seatId), { seatId, name, previousName }] });
       return;
     }
     if (msg.t === 'poked') {
@@ -587,12 +665,21 @@ export const useOnline = create<OnlineStore>((set, get) => {
       : { code: msg.code, message: msg.message };
     console.warn('[hexxen] server error', msg.code, msg.message);
     if (msg.code === 'VERSION_MISMATCH') {
-      if (autoRefreshForBuildMismatch(get().code)) return;
+      if (autoRefreshForBuildMismatch(get().code, pendingInviteKey)) return;
       set({ error });
       stopSocket();
       set({ status: 'closed' });
       return;
     }
+    if (msg.code === 'HOST_ACTIVE') return;
+    if (msg.code === 'NOT_HOST' && !get().joined) {
+      sessionToken = null;
+      stopSocket();
+      persist(null);
+      set({ status: 'closed', error });
+      return;
+    }
+    if (msg.code === 'ENGINE' && msg.message === ACTION_LIMIT_MESSAGE) set({ limitHit: true });
     set({ error });
     if (msg.code === 'KICKED' || msg.code === 'AUTH_FAILED' || (msg.code === 'ROOM_ENDED' && !get().joined)) {
       sessionToken = null;
@@ -616,6 +703,7 @@ export const useOnline = create<OnlineStore>((set, get) => {
     set({ status: retries > 0 ? 'reconnecting' : 'connecting' });
     const s = new WebSocket(socketUrl(code));
     socket = s;
+    sentPhotos = new Map();
     connectTimer = setTimeout(() => {
       if (socket === s && s.readyState !== WebSocket.OPEN) fail(s);
     }, CONNECT_TIMEOUT_MS);
@@ -741,6 +829,7 @@ export const useOnline = create<OnlineStore>((set, get) => {
     undos: 0,
     quiet: false,
     dismissed: [],
+    ...ROOM_EXTRAS,
     pokeState: null,
     error: null,
 
@@ -816,7 +905,12 @@ export const useOnline = create<OnlineStore>((set, get) => {
         const res = await fetch('/api/rooms/promote', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ ...payload, hostClientId }),
+          body: JSON.stringify({
+            ...payload,
+            host: lightRosterEntry(payload.host),
+            guests: payload.guests.map(lightRosterEntry),
+            hostClientId,
+          }),
         });
         if (!res.ok) {
           const errBody = (await res.json().catch(() => ({}))) as { error?: string };
@@ -824,6 +918,7 @@ export const useOnline = create<OnlineStore>((set, get) => {
           return null;
         }
         const data = (await res.json()) as { code: string; token: string };
+        promotedPhotos = { code: data.code, photos: rosterPhotos([payload.host, ...payload.guests]) };
         return data;
       } catch (e) {
         set({ error: { code: 'NETWORK', message: String(e) } });
@@ -855,6 +950,7 @@ export const useOnline = create<OnlineStore>((set, get) => {
       resolvePlaying(false);
       sessionToken = null;
       pendingClaimSeatId = null;
+      pendingInviteKey = null;
       lastDraftRosterJson = '';
       lastDraftTableJson = '';
       lastDraftLocation = '';
@@ -869,8 +965,9 @@ export const useOnline = create<OnlineStore>((set, get) => {
           body: JSON.stringify(hostClientId ? { hostClientId } : {}),
         });
         if (!res.ok) throw new Error(String(res.status));
-        const { code } = (await res.json()) as { code: string };
+        const { code, token } = (await res.json()) as { code: string; token?: string };
         if (mySeq !== draftReqSeq) return null;
+        sessionToken = token ?? null;
         const upper = code.toUpperCase();
         seenLoadedFor = null;
         seenLoad = null;
@@ -897,6 +994,7 @@ export const useOnline = create<OnlineStore>((set, get) => {
           undos: 0,
           quiet: false,
           dismissed: [],
+          ...ROOM_EXTRAS,
           pokeState: null,
         });
         connect();
@@ -986,6 +1084,7 @@ export const useOnline = create<OnlineStore>((set, get) => {
       }
       sessionToken = null;
       pendingClaimSeatId = null;
+      pendingInviteKey = null;
       set({
         code: null,
         profile: null,
@@ -1008,6 +1107,7 @@ export const useOnline = create<OnlineStore>((set, get) => {
         undos: 0,
         quiet: false,
         dismissed: [],
+        ...ROOM_EXTRAS,
         pokeState: null,
       });
     },
@@ -1016,7 +1116,7 @@ export const useOnline = create<OnlineStore>((set, get) => {
       set({ inviteOpen });
     },
 
-    join(code, profile, token, claimSeatId) {
+    join(code, profile, token, claimSeatId, inviteKey) {
       draftReqSeq += 1;
       draftRoster = null;
       lastDraftRosterJson = '';
@@ -1029,7 +1129,9 @@ export const useOnline = create<OnlineStore>((set, get) => {
       retries = 0;
       sessionToken = token ?? null;
       pendingClaimSeatId = claimSeatId ?? null;
+      pendingInviteKey = inviteKey ?? null;
       const upper = code.toUpperCase();
+      phonePhotos = promotedPhotos?.code === upper ? promotedPhotos.photos : {};
       seenLoadedFor = null;
       seenLoad = null;
       persistedSeenCount = 0;
@@ -1054,6 +1156,7 @@ export const useOnline = create<OnlineStore>((set, get) => {
         undos: 0,
         quiet: false,
         dismissed: [],
+        ...ROOM_EXTRAS,
       });
       connect();
     },
@@ -1143,6 +1246,19 @@ export const useOnline = create<OnlineStore>((set, get) => {
       if (get().missedEvents.length > 0) set({ missedEvents: [] });
     },
 
+    dismissSeatNotice(seatId) {
+      set({ seatNotices: get().seatNotices.filter((n) => n.seatId !== seatId) });
+    },
+
+    undoSeatClaim(seatId) {
+      rawSend({ t: 'unclaimSeat', playerId: seatId });
+      get().dismissSeatNotice(seatId);
+    },
+
+    claimHost() {
+      rawSend({ t: 'claimHost' });
+    },
+
     leave(sendQuit = false) {
       draftReqSeq += 1;
       draftRoster = null;
@@ -1152,12 +1268,14 @@ export const useOnline = create<OnlineStore>((set, get) => {
       stashedRoom = null;
       const shouldQuit = sendQuit && get().joined;
       const code = get().code;
+      if (shouldQuit) keepTokenForRejoin();
       if (code) void idbDel(`seenEvents:${code}`);
       seenLoadedFor = null;
       seenLoad = null;
       persistedSeenCount = 0;
       sessionToken = null;
       pendingClaimSeatId = null;
+      pendingInviteKey = null;
       stopSocket(shouldQuit);
       resolveWelcome(false);
       resolvePlaying(false);
@@ -1183,6 +1301,7 @@ export const useOnline = create<OnlineStore>((set, get) => {
         undos: 0,
         quiet: false,
         dismissed: [],
+        ...ROOM_EXTRAS,
         pokeState: null,
       });
     },

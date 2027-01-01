@@ -5,6 +5,7 @@ import {
   createProfile,
   launchBrowser,
   newMobilePage,
+  readShareLink,
   setQualityOff,
   withServer,
 } from './helpers.mjs';
@@ -286,20 +287,25 @@ async function testOnlineLobbyAndGameConfirmSheets(browser, baseUrl) {
     assert(/^[A-Z]{4}$/.test(code), `Expected 4-letter room code, got ${code}`);
     await assertLayoutInvariants(hostPage, 'Lobby host');
 
-    const [verRes, infoRes] = await Promise.all([
+    const inviteLink = await readShareLink(hostPage, hostPage.locator('.play-qr-share'));
+    const inviteKey = new URL(inviteLink).searchParams.get('k');
+    const [verRes, infoRes, publicRes] = await Promise.all([
       fetch(`${baseUrl}/version.json`),
+      fetch(`${baseUrl}/api/rooms/${code}`, { headers: { 'X-Room-Invite': inviteKey } }),
       fetch(`${baseUrl}/api/rooms/${code}`),
     ]);
     assert(verRes.ok && infoRes.ok, 'Expected /version.json and /api/rooms/:code to respond 200');
     const verJson = await verRes.json();
     const infoJson = await infoRes.json();
-    assert(infoJson.protocol === 3, `Expected room protocol 3, got ${infoJson.protocol}`);
+    assert(infoJson.protocol === 4, `Expected room protocol 4, got ${infoJson.protocol}`);
     assert(infoJson.buildId === verJson.buildId, `Expected matching buildId ${verJson.buildId}, got ${infoJson.buildId}`);
     assert(infoJson.hostName === 'Anna', `Expected hostName Anna, got ${infoJson.hostName}`);
+    const publicJson = await publicRes.json();
+    assert(!('hostName' in publicJson) && !('claimableSeats' in publicJson), `Expected public lookup without names, got ${JSON.stringify(publicJson)}`);
 
     await joinPage.goto(baseUrl);
     await setQualityOff(joinPage);
-    await joinPage.goto(`${baseUrl}/?room=${code}`);
+    await joinPage.goto(inviteLink);
     const inviteDrawer = await waitForSheetSettled(joinPage, 'dialog.sheet-dialog.invite-sheet[open] .sheet-drawer');
     const inviteText = (await inviteDrawer.textContent()) ?? '';
     assert(inviteText.includes(code) && inviteText.includes('Anna'), `Expected invite sheet with ${code} and Anna`);
@@ -515,7 +521,7 @@ async function testWhatsNewSheet(browser, baseUrl) {
     assert((await previewBtns.count()) === 8, `Expected 8 sound preview buttons, got ${await previewBtns.count()}`);
     await assertLayoutInvariants(page, 'Settings with sound preview board');
     await previewBtns.first().click();
-    await page.getByRole('button', { name: 'Test', exact: true }).click();
+    await page.getByRole('button', { name: 'Test trillen', exact: true }).click();
     await page.getByRole('button', { name: 'Geluiden & trillen testen' }).click();
     await page.setViewportSize({ width: 390, height: 844 });
 

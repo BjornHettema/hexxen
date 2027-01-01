@@ -22,6 +22,8 @@ function makeSnapshot(connected: string[]): RoomSnapshot {
     undos: 0,
     createdAt: 1000,
     connected,
+    hostOfflineSince: null,
+    serverNow: 0,
   };
 }
 

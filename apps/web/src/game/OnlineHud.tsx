@@ -6,6 +6,7 @@ import { RoomTableEditor } from '../components/RoomTable.tsx';
 import { GuestForm } from '../components/GuestForm.tsx';
 import { LocationField } from '../components/LocationField.tsx';
 import { RoomInviteSheet } from '../components/RoomInviteSheet.tsx';
+import { RoomNotices } from '../components/RoomNotices.tsx';
 import { Sheet } from '../components/Sheet.tsx';
 import { ConfirmSheet } from '../components/ConfirmSheet.tsx';
 import {
@@ -60,6 +61,7 @@ export function OnlineHud({
 
   return (
     <>
+      <RoomNotices />
       {trying && !terminal && (
         <div className="net-banner" role="status">
           <span>{status === 'connecting' ? t('online.connecting') : t('online.reconnecting')}</span>
@@ -87,7 +89,7 @@ export function OnlineHud({
         </button>
       )}
       {snapshot && !terminal && (
-        <RoomInviteSheet open={inviteOpen} code={snapshot.code} onClose={() => setInviteOpen(false)} />
+        <RoomInviteSheet open={inviteOpen} code={snapshot.code} inviteKey={snapshot.inviteKey} onClose={() => setInviteOpen(false)} />
       )}
       {terminal && (
         <section className="pass-screen room-over" style={{ '--player': 'var(--enamel-amber)' } as CSSProperties} aria-labelledby="online-over">

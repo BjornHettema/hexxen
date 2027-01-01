@@ -4,6 +4,7 @@ import { seatOrderOf, type RoomPlayer, type RoomSnapshot, type TableLive, type T
 import { useData } from '../store/data.ts';
 import { useGame } from '../store/game.ts';
 import { sendTableLive, sendThrowFrame, subscribeTableLive, subscribeThrowFrames, useOnline } from '../store/online.ts';
+import { coasterPhotoOf } from '../store/onlineSync.ts';
 import { buildEntry, useHistory } from '../store/history.ts';
 import { reconcileBadgesFromHistory } from '../store/badges.ts';
 import type { TableConfig } from '../lib/types.ts';
@@ -54,9 +55,10 @@ export function tableFromSpec(spec: TableSpec, code: string): TableConfig {
   return { ...spec, id: `room-${code}`, name: '', updatedAt: 0 };
 }
 
-export function looksFromRoom(players: RoomPlayer[]): Record<string, PlayerLook> {
+export function looksFromRoom(players: RoomPlayer[], photos: Record<string, string> = {}): Record<string, PlayerLook> {
   const out: Record<string, PlayerLook> = {};
   for (const p of players) {
+    const coasterPhoto = coasterPhotoOf(p, photos);
     out[p.id] = {
       id: p.id,
       name: p.name,
@@ -65,7 +67,7 @@ export function looksFromRoom(players: RoomPlayer[]): Record<string, PlayerLook>
       pipStyle: p.pipStyle,
       ...(p.coasterId ? { coasterId: p.coasterId } : {}),
       ...(p.coasterShape ? { coasterShape: p.coasterShape } : {}),
-      ...(p.coasterPhoto ? { coasterPhoto: p.coasterPhoto } : {}),
+      ...(coasterPhoto ? { coasterPhoto } : {}),
     };
   }
   return out;
@@ -146,10 +148,11 @@ export function useOnlineSource(): GameSource {
     snapshot,
     status,
     clientId,
+    coasterPhotos,
     dispatch,
     send,
   } = useOnline();
-  const players = useMemo(() => looksFromRoom(snapshot?.players ?? []), [snapshot?.players]);
+  const players = useMemo(() => looksFromRoom(snapshot?.players ?? [], coasterPhotos), [snapshot?.players, coasterPhotos]);
   const presence = useMemo(() => playerPresence(snapshot, status, clientId), [snapshot, status, clientId]);
   const table = useMemo(
     () => (snapshot ? tableFromSpec(snapshot.table, snapshot.code) : null),

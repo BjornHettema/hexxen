@@ -161,7 +161,7 @@ function ShareRecapCardButton({ entry }: { entry: HistoryEntry }) {
   return (
     <button
       type="button"
-      className={saved ? 'btn ok block' : 'btn primary block'}
+      className={saved ? 'btn ok big block' : 'btn primary big block'}
       disabled={busy}
       onClick={() => void onClick()}
     >
@@ -240,7 +240,7 @@ function LocationField({ entry }: { entry: HistoryEntry }) {
   );
 }
 
-function Detail({ entry, fresh, onDelete }: { entry: HistoryEntry; fresh: boolean; onDelete: () => void }) {
+function Detail({ entry, onDelete }: { entry: HistoryEntry; onDelete: () => void }) {
   const t = useT();
   const fmt = useDateFormat();
   const [confirming, setConfirming] = useState(false);
@@ -264,12 +264,6 @@ function Detail({ entry, fresh, onDelete }: { entry: HistoryEntry; fresh: boolea
 
   return (
     <>
-      {fresh && (
-        <div className="well history-hint" role="note">
-          <ShareTableIcon size={18} />
-          <span>{t('history.screenshotHint')}</span>
-        </div>
-      )}
       <section className="oak-section">
         <div className="muted small">
           {fmt(entry.endedAt)} · {entry.mode === 'online' ? t('play.multi') : t('play.single')}
@@ -283,6 +277,7 @@ function Detail({ entry, fresh, onDelete }: { entry: HistoryEntry; fresh: boolea
             </span>
           )}
         </div>
+        <ShareRecapCardButton entry={entry} />
         <div className="well">
           <div className="history-table-wrap">
             <table className="summary-table history-table">
@@ -363,7 +358,6 @@ function Detail({ entry, fresh, onDelete }: { entry: HistoryEntry; fresh: boolea
           </div>
         </section>
       )}
-      <ShareRecapCardButton entry={entry} />
       <button type="button" className="btn danger block" onClick={() => setConfirming(true)}>
         <TrashIcon size={18} />
         {t('history.delete')}
@@ -757,7 +751,7 @@ export function History() {
   const t = useT();
   const lang = useData((s) => s.settings.lang);
   const fmt = useDateFormat();
-  const { go, historyId, historyFresh, setHistoryId } = useApp();
+  const { go, historyId, setHistoryId } = useApp();
   const { entries, playerAliases, loaded, load, remove } = useHistory();
   const [tab, setTab] = useState<HistoryTab>('games');
   const [filter, setFilter] = useState<StatsFilter>('all');
@@ -777,7 +771,6 @@ export function History() {
         <TopBar title={t('history.title')} onBack={() => setHistoryId(null)} />
         <Detail
           entry={selected}
-          fresh={historyFresh}
           onDelete={() => {
             remove(selected.id);
             setHistoryId(null);

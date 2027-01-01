@@ -5,6 +5,7 @@ import { onlineHistoryId, roomLink, useOnline } from '../store/online.ts';
 import { useT } from '../i18n/index.ts';
 import { TopBar } from '../components/ui.tsx';
 import { ConfirmSheet } from '../components/ConfirmSheet.tsx';
+import { RoomNotices } from '../components/RoomNotices.tsx';
 import { RoomTableEditor } from '../components/RoomTable.tsx';
 import { ColorPicker, GuestForm } from '../components/GuestForm.tsx';
 import { LocationField } from '../components/LocationField.tsx';
@@ -142,7 +143,7 @@ export function Lobby() {
   const isHost = snapshot.hostId === clientId;
   const active = snapshot.players.filter((p) => !p.left);
   const presence = playerPresence(snapshot, status, clientId);
-  const link = roomLink(snapshot.code);
+  const link = roomLink(snapshot.code, snapshot.inviteKey);
 
   const message = t('online.shareMessage', { url: link, code: snapshot.code });
 
@@ -170,6 +171,7 @@ export function Lobby() {
 
   return (
     <main className="screen">
+      <RoomNotices />
       <TopBar title={t('online.lobby')} onBack={exit} />
       {status !== 'open' && (
         <p className="muted small" role="status" style={{ margin: 0 }}>

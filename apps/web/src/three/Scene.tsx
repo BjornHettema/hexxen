@@ -40,6 +40,7 @@ export interface SceneProps {
   watchSelected?: [boolean, boolean] | undefined;
   paused?: boolean | undefined;
   wakeRef?: MutableRefObject<(() => void) | null> | undefined;
+  onPhysicsReady?: (() => void) | undefined;
   onContextLost?: (() => void) | undefined;
   onContextRestored?: (() => void) | undefined;
 }
@@ -116,6 +117,17 @@ function SceneWakeBridge({
     milestone,
   ]);
 
+  return null;
+}
+
+function PhysicsReadyWake({ onReady }: { onReady?: (() => void) | undefined }) {
+  const { invalidate } = useThree();
+  const readyRef = useRef(onReady);
+  readyRef.current = onReady;
+  useEffect(() => {
+    invalidate();
+    readyRef.current?.();
+  }, [invalidate]);
   return null;
 }
 
@@ -278,6 +290,7 @@ export default function Scene(props: SceneProps) {
             seats={seats}
             onSplash={handleSplash}
           />
+          <PhysicsReadyWake onReady={props.onPhysicsReady} />
         </Physics>
       </Suspense>
       <CameraRig phase={props.phase} mode={props.camMode} viewer={viewer} tableSize={tableSize} focus={focus} />

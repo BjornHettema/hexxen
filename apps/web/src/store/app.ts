@@ -206,6 +206,7 @@ export function resetNavigation(): void {
     draftPlayers: [],
     draftTable: null,
     inviteCode: null,
+    inviteKey: null,
     historyId: null,
     historyFresh: false,
   });
@@ -262,6 +263,7 @@ interface AppState {
   draftPlayers: string[];
   draftTable: TableConfig | null;
   inviteCode: string | null;
+  inviteKey: string | null;
   historyId: string | null;
   historyFresh: boolean;
   go: (screen: Screen, dir?: NavDirection) => void;
@@ -269,7 +271,7 @@ interface AppState {
   back: () => void;
   setDraftPlayers: (ids: string[]) => void;
   setDraftTable: (t: TableConfig | null) => void;
-  setInviteCode: (code: string | null) => void;
+  setInviteCode: (code: string | null, key?: string | null) => void;
   setHistoryId: (id: string | null) => void;
   showHistory: (id: string | null, fresh?: boolean) => void;
 }
@@ -280,6 +282,7 @@ export const useApp = create<AppState>((set, get) => ({
   draftPlayers: [],
   draftTable: null,
   inviteCode: null,
+  inviteKey: null,
   historyId: null,
   historyFresh: false,
 
@@ -421,7 +424,7 @@ export const useApp = create<AppState>((set, get) => ({
 
   setDraftPlayers: (draftPlayers) => set({ draftPlayers }),
   setDraftTable: (draftTable) => set({ draftTable }),
-  setInviteCode: (inviteCode) => set({ inviteCode }),
+  setInviteCode: (inviteCode, inviteKey = null) => set({ inviteCode, inviteKey: inviteCode ? inviteKey : null }),
 
   setHistoryId: (historyId) => {
     const totalSheets = consumeSheets();

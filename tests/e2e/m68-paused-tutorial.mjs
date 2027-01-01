@@ -130,7 +130,7 @@ async function runM68PausedAndTutorial(baseUrl) {
     await page.getByRole('button', { name: 'Opgeslagen spelers' }).click();
     const annaBadgeBtn = page.getByRole('button', { name: 'Bekijk medailles van Anna' });
     await annaBadgeBtn.waitFor({ state: 'visible', timeout: 5000 });
-    assert(((await annaBadgeBtn.textContent()) ?? '').includes('1/8'), 'Expected Anna to show 1/8 after completing tutorial');
+    assert(((await annaBadgeBtn.textContent()) ?? '').includes('1/9'), 'Expected Anna to show 1/9 after completing tutorial');
     await annaBadgeBtn.click();
     const sheet = page.locator('dialog[open]');
     await sheet.waitFor({ state: 'visible', timeout: 5000 });

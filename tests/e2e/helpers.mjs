@@ -213,6 +213,24 @@ export async function createProfile(page, name) {
   await page.getByRole('button', { name: 'Opslaan', exact: true }).click();
 }
 
+export async function readShareLink(page, shareButton) {
+  await page.evaluate(() => {
+    window.__sharedText = '';
+    Object.defineProperty(navigator, 'share', {
+      configurable: true,
+      value: async (data) => {
+        window.__sharedText = data.text ?? '';
+      },
+    });
+  });
+  await shareButton.click();
+  await page.waitForFunction(() => window.__sharedText.includes('/?room='), null, { timeout: 5000 });
+  const text = await page.evaluate(() => window.__sharedText);
+  const link = text.match(/https?:\/\/\S+\/\?room=[A-Z]{4}&k=[2-9A-Z]{8}/)?.[0];
+  assert(link, `Expected a share link with a room code and invite key, got "${text}"`);
+  return link;
+}
+
 export async function dismissBig(page, buttonPattern, headingPattern) {
   const big = page.locator('.big-moment');
   await big.waitFor({ state: 'visible', timeout: 10000 });

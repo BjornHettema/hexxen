@@ -1,12 +1,22 @@
 import { useMemo, useRef, type MutableRefObject } from 'react';
 import * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
-import { RigidBody, RoundCuboidCollider, useRapier, type CollisionEnterPayload, type RapierRigidBody } from '@react-three/rapier';
+import { RigidBody, RoundCuboidCollider, useRapier, type CollisionEnterPayload, type IntersectionEnterPayload, type RapierRigidBody } from '@react-three/rapier';
 import type { DieFace } from '@hexxen/engine';
 import type { TableLive, ThrowFrame } from '@hexxen/room';
 import type { DiceStyle, PipStyle, Quality, TableConfig } from '../lib/types.ts';
 import { glassLayout, type GlassPlacement } from '../lib/table.ts';
-import { GLASS_HEIGHT, GLASS_RADIUS, GLASS_TOP_RADIUS } from './BeerGlasses.tsx';
+import {
+  BEER_ANGULAR_DAMPING,
+  BEER_ENTRY_SPEED,
+  BEER_GRAVITY_SCALE,
+  BEER_LINEAR_DAMPING,
+  BEER_SURFACE_Y,
+  DRY_ANGULAR_DAMPING,
+  DRY_LINEAR_DAMPING,
+  GLASS_TOP_RADIUS,
+  glassContaining,
+} from './glassShape.ts';
 import { DIE_SIZE, FACES, bodyMaterial, decalGeometry, decalMaterial, dieGeometry, faceUp, readTop } from './diceAssets.ts';
 import { DieGlow } from './DieGlow.tsx';
 import { FRAME_INTERVAL_MS, StreamPlayer, encodePose } from './throwStream.ts';
@@ -15,7 +25,10 @@ import { clack, glassClink, splash } from '../lib/sound.ts';
 
 const G = 98.1;
 const HALF = DIE_SIZE / 2;
-const HAND_DISTANCE = 2.5;
+const HAND_DISTANCE = 2.95;
+const HAND_DROP = 0.36;
+const HAND_SPACING = 0.24;
+const SWIPE_REFERENCE_DISTANCE = 2.5;
 const SPRING_K = 210;
 const SPRING_C = 13;
 const CAMERA_FOV = 50;
@@ -127,17 +140,8 @@ function overTable(table: TableConfig, x: number, z: number): boolean {
   return Math.abs(x) < table.length / 20 && Math.abs(z) < table.width / 20;
 }
 
-function findGlassMouth(pos: { x: number; y: number; z: number }, glasses: readonly GlassPlacement[]): GlassPlacement | null {
-  if (pos.y < GLASS_HEIGHT - 0.22) return null;
-  const maxR = GLASS_TOP_RADIUS + 0.05;
-  for (const g of glasses) {
-    if (Math.hypot(pos.x - g.x, pos.z - g.z) <= maxR) return g;
-  }
-  return null;
-}
-
 function nearGlass(pos: { x: number; y: number; z: number }, glasses: readonly GlassPlacement[]): boolean {
-  const maxR = GLASS_RADIUS + DIE_SIZE * 0.85;
+  const maxR = GLASS_TOP_RADIUS + DIE_SIZE * 0.85;
   for (const g of glasses) {
     if (Math.hypot(pos.x - g.x, pos.z - g.z) <= maxR) return true;
   }
@@ -192,6 +196,7 @@ export function DiceRig(props: DiceRigProps) {
   const liveHandPose = useRef<[THREE.Vector3, THREE.Vector3]>([new THREE.Vector3(), new THREE.Vector3()]);
   const liveHandQuat = useRef<[THREE.Quaternion, THREE.Quaternion]>([new THREE.Quaternion(), new THREE.Quaternion()]);
   const yaws = useRef<[number, number]>([0.3, -0.5]);
+  const soaked = useRef<[boolean, boolean]>([false, false]);
   const p = useRef(props);
   p.current = props;
   const glasses = useMemo(() => (props.seats ? glassLayout(props.table, props.seats) : []), [props.table, props.seats]);
@@ -199,9 +204,34 @@ export function DiceRig(props: DiceRigProps) {
   glassesRef.current = glasses;
   const { camera, size } = useThree();
 
+  const dryOff = (i: 0 | 1, b: RapierRigidBody) => {
+    if (!soaked.current[i]) return;
+    soaked.current[i] = false;
+    b.setLinearDamping(DRY_LINEAR_DAMPING);
+    b.setAngularDamping(DRY_ANGULAR_DAMPING);
+    b.setGravityScale(1, true);
+  };
+
+  const plunge = (i: 0 | 1, b: RapierRigidBody, glass: GlassPlacement) => {
+    if (soaked.current[i]) return;
+    soaked.current[i] = true;
+    b.setLinearDamping(BEER_LINEAR_DAMPING);
+    b.setAngularDamping(BEER_ANGULAR_DAMPING);
+    b.setGravityScale(BEER_GRAVITY_SCALE, true);
+    const v = b.linvel();
+    const speed = Math.hypot(v.x, v.y, v.z);
+    const slow = speed > BEER_ENTRY_SPEED ? BEER_ENTRY_SPEED / speed : 1;
+    b.setLinvel({ x: v.x * slow, y: v.y * slow, z: v.z * slow }, true);
+    const surface: [number, number, number] = [glass.x, glass.surfaceY + BEER_SURFACE_Y, glass.z];
+    if (p.current.sound) splash();
+    p.current.onSplash?.(...surface);
+    p.current.onTableLive?.({ mode: 'rolling', cue: 'splash', splashPos: surface });
+  };
+
   const setMode = (i: 0 | 1, m: Mode) => {
     const b = bodies[i].current;
     if (!b || modes.current[i] === m) return;
+    if (m === 'hand' || m === 'flying') dryOff(i, b);
     if (m === 'hand') {
       const t = b.translation();
       const r = b.rotation();
@@ -283,7 +313,7 @@ export function DiceRig(props: DiceRigProps) {
     let fwdH = horizontal(fwd);
     if (Math.abs(fwd.y) > 0.9) fwdH = horizontal(camUp);
 
-    const visibleH = 2 * HAND_DISTANCE * Math.tan(THREE.MathUtils.degToRad(CAMERA_FOV / 2));
+    const visibleH = 2 * SWIPE_REFERENCE_DISTANCE * Math.tan(THREE.MathUtils.degToRad(CAMERA_FOV / 2));
     const unitsPerPx = visibleH / Math.max(1, size.height);
     const swipe = cmd.swipe ?? { vx: cmd.aimX * 700, vy: -(900 + cmd.strength * 1800) };
     const vxc = swipe.vx * unitsPerPx;
@@ -363,7 +393,7 @@ export function DiceRig(props: DiceRigProps) {
     camera.getWorldDirection(fwd);
     camUp.set(0, 1, 0).applyQuaternion(camera.quaternion);
     right.set(1, 0, 0).applyQuaternion(camera.quaternion);
-    anchor.copy(camera.position).addScaledVector(fwd, HAND_DISTANCE + 0.1).addScaledVector(camUp, -0.75);
+    anchor.copy(camera.position).addScaledVector(fwd, HAND_DISTANCE + 0.1).addScaledVector(camUp, -HAND_DROP);
     const f = P.finger.current;
     const aiming = P.phase === 'hand' && f.active;
     if (aiming) {
@@ -467,10 +497,9 @@ export function DiceRig(props: DiceRigProps) {
         h.p.set(t.x, t.y, t.z);
         h.ready = true;
       }
-      const spacing = aiming ? 0.27 : 0.26;
       target
         .copy(anchor)
-        .addScaledVector(right, onlyOne ? 0 : (i === 0 ? -1 : 1) * spacing)
+        .addScaledVector(right, onlyOne ? 0 : (i === 0 ? -1 : 1) * HAND_SPACING)
         .addScaledVector(camUp, aiming ? 0 : Math.sin(time * 2 + i * 1.3) * 0.02);
       const k = aiming ? SPRING_K * (i === 0 ? 1 : 0.72) : SPRING_K * 0.6;
       accel.copy(target).sub(h.p).multiplyScalar(k).addScaledVector(h.v, -SPRING_C * (aiming ? 1 : 1.2));
@@ -565,6 +594,7 @@ export function DiceRig(props: DiceRigProps) {
         if (lv > STILL_LIN || av > STILL_ANG) allStill = false;
         if (lv > LOOSE_LIN || av > LOOSE_ANG) allLoose = false;
         const pos = b.translation();
+        if (soaked.current[i] && !glassContaining(pos, glassesRef.current)) dryOff(i, b);
         if (
           pos.y > -0.5 &&
           pos.y < HALF * 0.55 &&
@@ -601,13 +631,11 @@ export function DiceRig(props: DiceRigProps) {
           }
           setMode(i, 'rest');
           const finalPos = b.translation();
-          const hitGlass = findGlassMouth(finalPos, glassesRef.current);
+          const hitGlass = glassContaining(finalPos, glassesRef.current);
           if (hitGlass) {
             inGlass = true;
             offTableDie[i] = true;
-            if (P.sound) splash();
-            P.onSplash?.(hitGlass.x, GLASS_HEIGHT, hitGlass.z);
-            P.onTableLive?.({ mode: 'rolling', cue: 'splash', splashPos: [hitGlass.x, GLASS_HEIGHT, hitGlass.z] });
+            plunge(i, b, hitGlass);
           } else if (finalPos.y < -0.6) {
             offTableDie[i] = true;
           }
@@ -817,6 +845,14 @@ export function DiceRig(props: DiceRigProps) {
     if (needMore) invalidate();
   };
 
+  const onLiquid = (i: 0 | 1, payload: IntersectionEnterPayload) => {
+    const b = bodies[i].current;
+    const other = payload.other.rigidBodyObject?.userData as { kind?: string; seatId?: string } | undefined;
+    if (!b || modes.current[i] !== 'flying' || other?.kind !== 'glass') return;
+    const glass = glassesRef.current.find((g) => g.seatId === other.seatId);
+    if (glass) plunge(i, b, glass);
+  };
+
   const onHit = (i: 0 | 1, payload: CollisionEnterPayload) => {
     if (modes.current[i] !== 'flying') return;
     const b = bodies[i].current;
@@ -847,10 +883,11 @@ export function DiceRig(props: DiceRigProps) {
           type="kinematicPosition"
           colliders={false}
           ccd
-          linearDamping={0.15}
-          angularDamping={0.35}
+          linearDamping={DRY_LINEAR_DAMPING}
+          angularDamping={DRY_ANGULAR_DAMPING}
           position={[(i === 0 ? -1 : 1) * 0.3, 4, 6]}
           onCollisionEnter={(payload) => onHit(i, payload)}
+          onIntersectionEnter={(payload) => onLiquid(i, payload)}
         >
           <RoundCuboidCollider args={[HALF - 0.03, HALF - 0.03, HALF - 0.03, 0.03]} friction={0.45} restitution={0.35} density={2} />
           <Die

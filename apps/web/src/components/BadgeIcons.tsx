@@ -18,6 +18,7 @@ const ENAMEL: Record<BadgeId, { center: string; edge: string; accent: string }> 
   'high-roller': { center: '#1a4a44', edge: '#0c2421', accent: '#ffd978' },
   'need-glasses': { center: '#5a3a18', edge: '#261708', accent: '#f3d99b' },
   apprentice: { center: '#24485c', edge: '#10222d', accent: '#f3d078' },
+  daredevil: { center: '#7a2f12', edge: '#341106', accent: '#ffc46b' },
 };
 
 function Motif({ id, unlocked, accent }: { id: BadgeId; unlocked: boolean; accent: string }) {
@@ -134,6 +135,24 @@ function Motif({ id, unlocked, accent }: { id: BadgeId; unlocked: boolean; accen
           <path d="M24 21 V34.5" strokeWidth="1.6" />
           <path d="M15.8 24 H20.8 M15.8 28 H20.8 M27.2 24 H32.2 M27.2 28 H32.2" strokeWidth="1.4" />
           <path d="M24 11 L25.2 14.3 L28.5 15.5 L25.2 16.7 L24 20 L22.8 16.7 L19.5 15.5 L22.8 14.3 Z" fill={fill} stroke="none" />
+        </g>
+      );
+    case 'daredevil':
+      return (
+        <g stroke={stroke} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" fill="none">
+          <path d="M24 9.5 C25.5 14.5 32.5 17.5 32.5 26 C32.5 31.8 28.8 36 24 36 C19.2 36 15.5 31.8 15.5 26 C15.5 22.6 17.2 20.3 19 18.4 C19.3 20.6 20.2 21.8 21.4 22.4 C20.9 17.6 22 12.8 24 9.5 Z" fill={unlocked ? 'rgba(255,196,107,0.2)' : 'none'} />
+          <text
+            x="24"
+            y="32"
+            textAnchor="middle"
+            fontSize="9.5"
+            fontWeight="800"
+            fontFamily="Georgia, serif"
+            fill={fill}
+            stroke="none"
+          >
+            21
+          </text>
         </g>
       );
   }

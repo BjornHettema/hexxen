@@ -2,7 +2,7 @@
 
 The single task list for this project. Any assistant picking up work should read this file, then `CLAUDE.md` (conventions, checks, deploy), `docs/v1-plan.md` (V1 master plan), `docs/v2-research.md` (6-track V1.0 → V2 research dossier), and `handoff.md` (detailed log of what changed and why).
 
-Last updated: 1 Jan 2027.
+Last updated: 1 Jan 2027 (Wave A + Wave B built on branch `review/wave-a-b`, waiting for review).
 
 ## How to use this file
 
@@ -159,10 +159,6 @@ Planned from Bjorn's 21 Dec live feedback inbox (single-phone check + 45-round o
 - [x] **Poke button for offline turn** (#10, 23 Dec 2026): add `{ t: 'poke' }` / `{ t: 'poked' }` with a 15s per-turn cooldown and Web Push nudge in `.watch-card` for all watching players when the active player is offline.
 - [x] **Heads-up background Web Push** (#11, 23 Dec 2026): close existing same-tag notifications and call `showNotification` with `renotify: true`, `silent: false`, and `vibrate` pattern; shorten push TTL to 300s.
 
-## Milestone M7 (optional): Play Store app (Capacitor 8)
-
-- [ ] Wrap `apps/web/dist` with **Capacitor 8** (`@capacitor/core@^8`, `@capacitor/android@^8`, **Android 16 / API 36** mandatory on Google Play since 31 Aug 2026) and a thin `native.ts` facade (`@capacitor/haptics`, `@capacitor/share`, `@capacitor/push-notifications`, `@capacitor/app`). Serve `/.well-known/assetlinks.json` on the custom domain, complete the **12-tester / 14-day** Closed Test, and submit an honest IARC 16+/18+ rating. Keep iOS on Safari PWA. (Full playbook in `docs/v2-research.md` Track 5.)
-
 ## Backlog (not planned yet)
 
 - [x] **Persistent E2E test harness in `tests/e2e/`** (17 Dec 2026): Playwright + `wrangler dev` suite (`single-phone.mjs`, `rigged-popups.mjs`, `multi-phone.mjs`, `m3-step2.mjs`, `history-stats.mjs`, `m6-table.mjs`, `run.mjs`, `README.md`), run via `npm run test:e2e`.
@@ -192,7 +188,7 @@ Planned from Bjorn's 21 Dec live feedback inbox (single-phone check + 45-round o
 
 ## V1.0 → V2 Milestones (from 29 Dec 2026 Research Pass — `docs/v2-research.md`)
 
-On 29 Dec 2026, Bjorn approved building **V1.0**, **V1.2**, **V1.3** (staying on `hexxen.bjornhettema.workers.dev` while testing with friends), and **M7** (Capacitor 8). **V1.1** stays parked (not approved yet). Earlier V1 stages (`Stage 1` polish & `Stage 2` Round 50/100 milestones, plus `P1-05`) are shipped (see Done); `M4` Real-Dice Tracker is permanently dropped.
+On 29 Dec 2026, Bjorn approved building **V1.0**, **V1.2**, **V1.3** (staying on `hexxen.bjornhettema.workers.dev` while testing with friends), and **M7** (Capacitor 8). **V1.1** stays parked (not approved yet). Since 1 Jan 2027 the remaining work is ordered in the waves below: V1.2 is Wave C, V1.3 is Wave D, M7 is Wave E. Earlier V1 stages (`Stage 1` polish & `Stage 2` Round 50/100 milestones, plus `P1-05`) are shipped (see Done); `M4` Real-Dice Tracker is permanently dropped.
 
 ### QA Audit Fix & Polish Wave (`docs/qa-fix-plan.md`) *(Done 30 Dec 2026)*
 - [x] **Batch 1 — Core Engine, Room & Worker (`S2-1`, `S3-1`, `S3-2`, `S3-3`)** (30 Dec 2026, `43ee77b`): reset `B5` `iron-witch` streak on `leave` (rule-first), `Object.hasOwn` guard on `RoomCore` `tokens`/`seats`, delete cleared `badges` in `applyProfile`, UTF-8 byte length check for `64 KB` WS cap.
@@ -205,28 +201,53 @@ On 29 Dec 2026, Bjorn approved building **V1.0**, **V1.2**, **V1.3** (staying on
 - [x] **Global `'watch'`-mode AudioContext unlock & haptic guard** (29 Dec 2026): added passive capturing `pointerdown` unlock + `visibilitychange` `resumeAudio()` in `App.tsx`/`sound.ts` (fixes silent `'watch'` mode); restricted iOS `<input switch>` haptic fallback to a single synchronous `userActivation`-guarded pulse.
 - [x] **Zero-PII production observability** (29 Dec 2026): enabled `"observability": { "enabled": true }` in `wrangler.jsonc` (`0.5 GB/day` free, 7-day retention) with structured JSON `logEvent` logs in `apps/worker/src/index.ts` (zero names, IPs, or secrets).
 
-### V1.1 — Bar-Night Replayability & Tactile Juice *(parked — do not build until Bjorn approves)*
+## Waves (current plan, 1 Jan 2027)
+
+Source: the verified pre-launch audit of 1 Jan 2027 (baseline `002476a`) plus the 30 Dec 2026 feedback. Waves A and B are built and waiting for review. Waves C, D and E are planned, not built yet.
+
+### Wave A — Security Blockers, Host Resilience & Room Hardening *(built 1 Jan 2027, in review)*
+- [x] **`S-2` host token theft:** `POST /api/rooms` mints and returns the host token, `hello` always enforces a stored token, an unauthenticated `hello` or `syncHostRoster` for the host id fails with `AUTH_FAILED`, and a `hello` that reuses another player's public id is refused. `ROOM_PROTOCOL_VERSION = 4`.
+- [x] **`S-1` seat claiming:** per-room 8-character `inviteKey` in QR and share links (`/?room=CODE&k=KEY`), public lookups without names, seats or location, host notice with **Undo** (`unclaimSeat`). Members who joined with only the code do not receive the key.
+- [x] **`S-4` / `S-5` rate limits:** room lookup burst 20 (`0.5/s`), admin burst 5 (`1/12s`, only failed keys cost a token), PBKDF2 verifier is the only accepted admin check when configured.
+- [x] **`S-6` coaster photos:** snapshots carry a `coasterTag`; photos travel in `{ t: 'coasters' }` once after `welcome` and after that only when changed.
+- [x] **`G-1` host takeover:** `hostOfflineSince` persisted in the room, `claimHost` after 30 seconds, banner with **Take over as host**.
+- [x] **Follow-ups picked by Bjorn:** rejoin after quitting mid-game, large coaster photos uploaded one by one, silent phones noticed without a closed connection, rate limit on the room socket address.
+- [x] **`G-2` action limit:** host banner from 3800 actions with a one-tap save and fresh room.
+
+### Wave B — 3D Craft, Anti-"Vibecoding" HUD & 30 Dec Feedback *(built 1 Jan 2027, in review)*
+- [x] **`V-4` hollow beer glasses:** open tumbler with compound collider and liquid sensor; dice splash, sink and settle inside amber beer under a cream foam collar.
+- [x] **`V-1`, `V-2` / `U-1`, `V-3`, `V-6` table and HUD:** oak and brass plaques, framed dice wells, higher and smaller aiming dice, hint pill, calmer table print, lower nameplates.
+- [x] **`V-5` Play Lobby dock:** opaque oak dock with scroll clearance and a one-sentence table hint.
+- [x] **Tutorial 3D table:** scene preload, wake after physics mounts, auto-throw waits for physics, compact coach card, new `DEMO` QR target.
+- [x] **History and Settings copy:** scorecard share is the main action at the top of the game detail; vibration button says what it tests.
+- [x] **Badge `B9` `daredevil`** (*Daredevil / Waaghals*): throwing again after a `21`; 9 badges in total.
+
+### Wave C — V1.2 *(planned, not built yet)*
+- [ ] **Streaming Rapier `.wasm`:** alias `@dimforge/rapier3d-compat` to a thin `@dimforge/rapier3d` + `vite-plugin-wasm` shim (no-op `init()`) for streaming compile and a faster 3D cold start.
+- [ ] **Remaining draw-call and light trim (`~135 → ~65–75`):** instance 16 rect brackets (`TableMesh.tsx`) and tavern beams, sconces, stools and barrels (`TavernRoom.tsx`); cap active `pointLight`s at 3.
+- [ ] **DO append-only SQLite `actions` table:** stop rewriting the full `'room'` JSON on every turn.
+- [ ] **`npm run inspect:canvas`:** opt-in automated 3D visual QA with `threejs-qa-release` at `361×720`.
+- [ ] **Hotspot splits (zero behavior change):** `styles.css`, `GameScreen.tsx`, `online.ts`, `i18n/index.ts`, `core.ts`, `DiceRig.tsx`, `History.tsx`, `worker/index.ts`, `PlayChoice.tsx`.
+
+### Wave D — V1.3 *(planned, not built yet; staying on `hexxen.bjornhettema.workers.dev`)*
+- [ ] **`.hexxen.json` backup / restore** (9 user-data `idb-keyval` keys).
+- [ ] **Dynamic WhatsApp OG previews** via `HTMLRewriter` on `/join/:code` & `/recap/:id` (`run_worker_first` + Workbox `navigateFallbackDenylist`).
+- [ ] **NL/EN `/privacy` & indexable `/rules`** routes.
+- [ ] **iOS Safari install sheet:** two-step Add to Home Screen guide.
+- Deferred: a permanent custom domain and Cloudflare Workers Paid, until KV writes approach 1,000 per day.
+
+### Wave E — M7 *(planned, not built yet)*
+- [ ] **Capacitor 8 Android (API 36):** wrap `apps/web/dist` with a thin `native.ts` facade (`@capacitor/haptics`, `@capacitor/share`, `@capacitor/push-notifications`, `@capacitor/app`) and serve `/.well-known/assetlinks.json`.
+- [ ] **IARC alcohol rating:** honest 16+/18+ answers, settled before the first submission.
+- [ ] **Play Store kit and Closed Test:** store assets, 12 testers, 14 days.
+- iOS stays a Safari PWA. Full playbook in `docs/v2-research.md` Track 5.
+
+### Parked — V1.1 Bar-Night Replayability & Tactile Juice *(do not build until Bjorn approves)*
 - [ ] **End-of-Night Tavern Superlative Awards** (pure over `HistoryEntry.actions`, shown in `History` Detail & stamped onto the `1080×1350` PNG recap card).
 - [ ] **Saved "Table Crew" presets** (`{ id, name, profileIds, tableId, defaultLocation }`) for 1-tap group launch.
 - [ ] **10-second bar-guest Quick-Join** fast path inside `InviteJoinSheet` (name only + auto color/default coaster).
 - [ ] **Badge Series 2 (4 approved candidates):** `marathon-50`, `clean-sheet`, `chicken-coop`, `full-house` (`witch-hunter` and `phoenix` skipped by Bjorn on 29 Dec 2026).
 - [ ] **Tavern juice:** tap-on-beer-glass `"Proost!"` clink & wobble, rising-pitch `32` streak chimes, dice-cup rattle cue, optional candle flicker (`high`, reduced-motion safe).
-
-### V1.2 — 3D Performance, DO SQLite & Codebase Modularity *(approved 29 Dec 2026 — next)*
-- [ ] **External streaming Rapier `.wasm` (Option A shim):** alias `@dimforge/rapier3d-compat` to a thin `@dimforge/rapier3d` + `vite-plugin-wasm` shim (no-op `init()`) for streaming compile and ~30% faster cold-load 3D.
-- [ ] **Draw-call & lighting trim (`~135 → ~65–75`):** instance 16 rect brackets (`TableMesh.tsx`) and tavern beams/sconces/stools/barrels (`TavernRoom.tsx`); cap active `pointLight`s to 3.
-- [ ] **DO append-only SQLite `actions` table:** eliminate full `'room'` JSON rewrite on every turn during 50–100+ round nights.
-- [ ] **Automated 3D visual QA:** opt-in `npm run inspect:canvas` using `threejs-qa-release` (`inspect-threejs-canvas.mjs`) at `361×720`.
-- [ ] **Hotspot refactoring (zero behavior change):** split `styles.css` (3,349), `GameScreen.tsx` (1,239), `online.ts` (1,125), `i18n/index.ts` (1,098), `core.ts` (1,042), `DiceRig.tsx` (904), `History.tsx` (877), `worker/index.ts` (765), `PlayChoice.tsx` (745).
-
-### V1.3 — Public Launch, Origin Migration & SEO *(approved 29 Dec 2026 — staying on `hexxen.bjornhettema.workers.dev`)*
-- [ ] **`.hexxen.json` backup / restore** (9 user-data `idb-keyval` keys) ready for future domain migration.
-- [ ] **Permanent custom domain** *(deferred 29 Dec 2026 — stay on `hexxen.bjornhettema.workers.dev` while testing with friends)* + optional **Cloudflare Workers Paid (\$5/mo)** with Spend Management alerts when KV writes approach 1,000/day.
-- [ ] **Dynamic WhatsApp OG previews** via `HTMLRewriter` on `/join/:code` & `/recap/:id` (`run_worker_first` + Workbox `navigateFallbackDenylist`).
-- [ ] **NL/EN `/privacy` & indexable `/rules`** routes + **iOS Safari Add-to-Home-Screen** 2-step guide sheet.
-
-### M7 — Capacitor 8 Android Play Store *(approved 29 Dec 2026 — see Milestone M7 above)*
-- [ ] Capacitor 8 (API 36), `native.ts` facade, `assetlinks.json`, 12-tester / 14-day Closed Test, honest IARC rating; iOS stays on Safari PWA.
 
 ## Known decisions (do not undo without asking)
 
@@ -246,8 +267,8 @@ On 29 Dec 2026, Bjorn approved building **V1.0**, **V1.2**, **V1.3** (staying on
 - Player matching across games uses an automatic silent Cloudflare KV player ID + optional short recovery code to link a new phone, with local alias and normalized-name fallback.
 - History sharing is image-only (`1080×1350` Carved-Oak PNG scorecard via `Share scorecard` / `Deel scorekaart`); text ASCII share buttons were removed everywhere on 29 Dec 2026.
 - Crooked die ("scheef", rule `T7`): 0 sips, silent minor toast (no toast sound), immediate return of only the crooked die(s) to the hand while flat dice stay fixed (does not consume Hold).
-- Die landing inside a beer glass ("Plons!"): counts as off-table / clumsy (`invalidThrow`, +1 sip and rethrow) with splash sound, 8-droplet foam burst, and minor toast.
-- Simplified opaque beer glasses are kept in `low` quality with identical Rapier colliders to `high` so crooked-die physics stay consistent, while the tavern room, IBL, brackets, and shadows remain `high`-only. Glasses and coasters are scaled ~1.6× (`GLASS_HEIGHT = 1.22`, `GLASS_RADIUS = 0.43`) to proportion naturally with readable dice.
+- Die landing inside a beer glass ("Plons!"): counts as off-table / clumsy (`invalidThrow`, +1 sip and rethrow) with splash sound, 8-droplet foam burst, and minor toast. The splash fires when the die enters the beer; the die then sinks and rests on the glass base before it returns to the hand.
+- Beer glasses are hollow in both qualities with identical Rapier colliders, so crooked-die physics stay consistent (`V-4`, 1 Jan 2027, replaces the solid and opaque versions). `low` uses 12 instead of 24 segments; the tavern room, IBL, brackets, and shadows remain `high`-only. Tumbler size: `GLASS_HEIGHT = 1.00`, `GLASS_TOP_RADIUS = 0.40`, `GLASS_BASE_RADIUS = 0.30`.
 - Custom coaster and circular tabletop decal templates live in `docs/templates/` for drop-in custom artwork.
 - Witch doubles still count toward the 3 throws (rule `T1`/`D5`); `ThrowRing` shows `0/3` before throw 1 so `1/3` clearly marks throw 1.
 - `Keep` is disabled while a die is selected for reroll (`rerollCount === 1`, or any die selected in `reroll` mode).
@@ -266,3 +287,11 @@ On 29 Dec 2026, Bjorn approved building **V1.0**, **V1.2**, **V1.3** (staying on
 - Settings (`FB-29-2`, 29 Dec 2026): 4 compact bar-priority sections (`Sound, vibration & screen`, `Gameplay & scoreboard`, `Player code & notifications`, `Language & app`) with collapsed `"Test sound & vibration"` and `"Link from another phone"` disclosures; in-game `Menu -> Settings` shows only sections 1 & 2 plus `BuildVersionLine`.
 - Recovery codes (`P1-05`, 29 Dec 2026): new players receive 8-char `HEX-XXXX-XXXX` codes; existing `HEX-XXXX` players auto-upgrade on next claim/badge sync while `code:HEX-XXXX` stays permanently in KV as a backup alias.
 - `M4` Real-Dice Tracker is permanently dropped (29 Dec 2026): Hexxen is strictly a digital-dice bar game.
+- **Dice trust (`S-3`, 1 Jan 2027):** dice stay real client-side 3D physics on the thrower's phone. The server only checks that each die is 1 to 6. This is social trust between friends at one table, on purpose; a modified phone could report any score. Do not move dice generation server-side.
+- **Host disconnect (`G-1`, 1 Jan 2027):** when the host shows no sign of life for 30 seconds (90 when the app is hidden), any connected, active, non-guest player can tap **Take over as host**. Friends on the old host's phone move to the new host's phone. The old host comes back as a normal player.
+- **Local seat claiming (`S-1`, 1 Jan 2027):** scanning the QR or opening the share link keeps one-tap claiming of a friend's seat on the host's phone. Seat names and the host name need the room's invite key. The host sees a notice with **Undo**, which disconnects the claimant without a ban and gives the seat back to the host's phone. Typing only the 4-letter code joins as a new player.
+- **Throw ring (`U-2`, 1 Jan 2027):** `0/3` stays visible before throw 1.
+- **Hollow beer glasses (`V-4`, 1 Jan 2027):** dice must really splash and sink in glowing amber beer with warm cream foam; no solid lid, never milk-white.
+- **Badge `B9` (1 Jan 2027):** `daredevil` (*Daredevil / Waaghals*) for throwing again after a `21`. There are 9 badges.
+- **Tutorial `DEMO` QR (1 Jan 2027):** links to `https://www.youtube.com/watch?v=dQw4w9WgXcQ`.
+- **Releases (1 Jan 2027):** Waves C, D and E and parked V1.1 are not built until Bjorn starts them.

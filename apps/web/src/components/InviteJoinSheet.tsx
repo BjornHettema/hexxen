@@ -6,7 +6,7 @@ import { ensurePlayerIdentity } from '../lib/playerIdentity.ts';
 import { autoRefreshForBuildMismatch } from '../lib/reload.ts';
 import { useApp } from '../store/app.ts';
 import { PLAYER_COLORS, useData } from '../store/data.ts';
-import { profileSpec, useOnline } from '../store/online.ts';
+import { profileSpec, recallRoomToken, useOnline } from '../store/online.ts';
 import { colorKey, useT } from '../i18n/index.ts';
 import { Sheet } from './Sheet.tsx';
 import { ProfileDialog } from './ProfileDialog.tsx';
@@ -21,6 +21,7 @@ function firstFreeColor(taken: readonly string[]): string {
 export function InviteJoinSheet() {
   const t = useT();
   const inviteCode = useApp((s) => s.inviteCode);
+  const inviteKey = useApp((s) => s.inviteKey);
   const setInviteCode = useApp((s) => s.setInviteCode);
   const go = useApp((s) => s.go);
   const profiles = useData((s) => s.profiles);
@@ -51,14 +52,17 @@ export function InviteJoinSheet() {
     setColorOpen(false);
     void Promise.all([
       idbGet<string>('onlineProfileId').catch(() => undefined),
-      fetch(`/api/rooms/${inviteCode}`, { cache: 'no-store' }),
+      fetch(`/api/rooms/${inviteCode}`, {
+        cache: 'no-store',
+        headers: inviteKey ? { 'X-Room-Invite': inviteKey } : {},
+      }),
     ])
       .then(async ([savedId, res]) => {
         if (!res.ok && res.status !== 404) throw new Error(String(res.status));
         const data = (await res.json()) as RoomInfo;
         if (!active) return;
         if (data.protocol !== ROOM_PROTOCOL_VERSION || (data.buildId && data.buildId !== __APP_BUILD_ID__)) {
-          if (autoRefreshForBuildMismatch(inviteCode)) return;
+          if (autoRefreshForBuildMismatch(inviteCode, inviteKey)) return;
         }
         const allProfiles = useData.getState().profiles;
         const resolvedProfileId =
@@ -84,7 +88,7 @@ export function InviteJoinSheet() {
     return () => {
       active = false;
     };
-  }, [inviteCode]);
+  }, [inviteCode, inviteKey]);
 
   useEffect(() => {
     if (!profileId && profiles[0]) setProfileId(profiles[0].id);
@@ -140,7 +144,7 @@ export function InviteJoinSheet() {
     const identity = await ensurePlayerIdentity(targetProfile.name).catch(() => null);
     if (useOnline.getState().joined) onlineLeave(true);
     const spec = profileSpec(targetProfile, identity?.playerId ?? targetProfile.id);
-    onlineJoin(inviteCode, spec, undefined, claimSeatId ?? undefined);
+    onlineJoin(inviteCode, spec, await recallRoomToken(inviteCode), claimSeatId ?? undefined, inviteKey ?? undefined);
     setBusy(false);
     setInviteCode(null);
     go('lobby');

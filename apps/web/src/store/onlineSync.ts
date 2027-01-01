@@ -1,5 +1,15 @@
 import { apply, replay, type Action, type GameEvent, type GameState } from '@hexxen/engine';
-import type { RoomSnapshot, ServerMessage } from '@hexxen/room';
+import {
+  HOST_TAKEOVER_MS,
+  ROOM_ACTIONS_WARN_AT,
+  coasterTagOf,
+  type HostPresence,
+  type ProfileSpec,
+  type RosterProfile,
+  type RoomPlayer,
+  type RoomSnapshot,
+  type ServerMessage,
+} from '@hexxen/room';
 
 export type DeltaMessage = Extract<ServerMessage, { t: 'delta' }>;
 
@@ -44,6 +54,66 @@ export type DeltaApplyResult =
 
 export function sameValue(a: unknown, b: unknown): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
+}
+
+export function hostClaimableAt(presence: HostPresence, now = Date.now()): number | null {
+  if (presence.hostOfflineSince === null) return null;
+  return now + HOST_TAKEOVER_MS - (presence.serverNow - presence.hostOfflineSince);
+}
+
+export function nearActionLimit(snapshot: RoomSnapshot | null, limitHit: boolean): boolean {
+  if (!snapshot || snapshot.phase !== 'playing') return false;
+  return limitHit || snapshot.actions.length >= ROOM_ACTIONS_WARN_AT;
+}
+
+export function coasterPhotoOf(player: RoomPlayer, photos: Record<string, string>): string | undefined {
+  return player.coasterTag && Object.hasOwn(photos, player.id) ? photos[player.id] : undefined;
+}
+
+export interface RosterEntry<P = ProfileSpec> {
+  id: string;
+  profile: P;
+}
+
+export function lightRosterEntry(entry: RosterEntry): RosterEntry<RosterProfile> {
+  const { coasterPhoto, ...profile } = entry.profile;
+  return { id: entry.id, profile: coasterPhoto ? { ...profile, coasterTag: coasterTagOf(coasterPhoto) } : profile };
+}
+
+export function rosterPhotos(entries: readonly RosterEntry[]): Record<string, string> {
+  return Object.fromEntries(entries.flatMap((e) => (e.profile.coasterPhoto ? [[e.id, e.profile.coasterPhoto]] : [])));
+}
+
+export function missingPhotos(
+  snapshot: RoomSnapshot,
+  clientId: string | null,
+  photos: Record<string, string>,
+  sent: ReadonlyMap<string, string>,
+): Array<{ playerId: string; photo: string; tag: string }> {
+  return snapshot.players.flatMap((p) => {
+    const photo = !p.left && p.ownerId === clientId && Object.hasOwn(photos, p.id) ? photos[p.id] : undefined;
+    if (!photo) return [];
+    const tag = coasterTagOf(photo);
+    return p.coasterTag === tag || sent.get(p.id) === tag ? [] : [{ playerId: p.id, photo, tag }];
+  });
+}
+
+export interface SavedToken {
+  code: string;
+  token: string;
+}
+
+const MAX_SAVED_TOKENS = 5;
+
+export function withSavedToken(saved: unknown, entry: SavedToken): SavedToken[] {
+  return [entry, ...savedTokens(saved).filter((x) => x.code !== entry.code)].slice(0, MAX_SAVED_TOKENS);
+}
+
+export function savedTokens(raw: unknown): SavedToken[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.filter(
+    (x): x is SavedToken => !!x && typeof x === 'object' && typeof x.code === 'string' && typeof x.token === 'string',
+  );
 }
 
 export function trimOutbox(outbox: OutboxEntry[], confirmedCount: number): OutboxEntry[] {

@@ -1,13 +1,18 @@
 import { BADGE_IDS, EngineError, apply, isBadgeId, nextRoundStarter, replay, type Action, type BadgeId, type DieFace, type GameEvent, type GameState } from '@hexxen/engine';
 import {
+  ACTION_LIMIT_MESSAGE,
+  INVITE_KEY_ALPHABET,
   MAX_PLAYERS,
+  MAX_ROOM_ACTIONS,
   ROOM_PROTOCOL_VERSION,
   type ClientMessage,
   type DiePose,
+  type HostPresence,
   type ProfileSpec,
   type RoomData,
   type RoomErrorCode,
   type RoomPlayer,
+  type RoomPrivateKey,
   type RoomSnapshot,
   type TableLive,
   type TableLiveCue,
@@ -17,8 +22,13 @@ import {
 } from './protocol.ts';
 
 export const MAX_ROOM_PLAYERS = 32;
-export const MAX_ROOM_ACTIONS = 4000;
 const MAX_RECENT_ACTION_IDS = 64;
+
+export interface SeatClaimNotice {
+  seatId: string;
+  name: string;
+  previousName: string;
+}
 
 export interface HandleResult {
   changed: boolean;
@@ -29,6 +39,7 @@ export interface HandleResult {
   error?: { code: RoomErrorCode; message: string; takenColors?: string[] };
   events?: GameEvent[];
   kick?: string[];
+  seatClaimed?: SeatClaimNotice;
   relay?:
     | { t: 'dismiss'; key: string }
     | { t: 'throwFrame'; playerId: string; frame: ThrowFrame }
@@ -40,6 +51,7 @@ export interface RoomDeps {
   random: (maxExclusive: number) => number;
   newId: () => string;
   newToken: () => string;
+  newInviteKey: () => string;
 }
 
 const DICE_STYLES = new Set(['standard', 'casino', 'stone']);
@@ -57,11 +69,39 @@ function generateToken(): string {
   return Array.from({ length: 64 }, () => Math.floor(Math.random() * 16).toString(16)).join('');
 }
 
+function generateInviteKey(): string {
+  const bytes = new Uint8Array(8);
+  const c = (globalThis as { crypto?: { getRandomValues?: (arr: Uint8Array) => Uint8Array } }).crypto;
+  if (c && typeof c.getRandomValues === 'function') {
+    c.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
+  }
+  return [...bytes].map((b) => INVITE_KEY_ALPHABET[b % INVITE_KEY_ALPHABET.length]).join('');
+}
+
+export function sameSecret(a: unknown, b: unknown): boolean {
+  if (typeof a !== 'string' || typeof b !== 'string' || b.length === 0) return false;
+  let diff = a.length ^ b.length;
+  for (let i = 0; i < b.length; i++) diff |= (a.charCodeAt(i) || 0) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+export function coasterTagOf(photo: string): string {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < photo.length; i++) {
+    hash ^= photo.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return `${photo.length.toString(36)}-${(hash >>> 0).toString(36)}`;
+}
+
 const defaultDeps: RoomDeps = {
   now: () => Date.now(),
   random: (n) => Math.floor(Math.random() * n),
   newId: () => Math.random().toString(36).slice(2, 10),
   newToken: generateToken,
+  newInviteKey: generateInviteKey,
 };
 
 function fail(code: RoomErrorCode, message: string, takenColors?: string[]): HandleResult {
@@ -212,6 +252,19 @@ function sameProfile(a: ProfileSpec, b: ProfileSpec): boolean {
   );
 }
 
+function profileOf(p: RoomPlayer): ProfileSpec {
+  const { id: _id, ownerId: _owner, guest: _guest, left: _left, coasterTag: _tag, ...profile } = p;
+  return { ...profile };
+}
+
+function parseCoasterPhoto(raw: unknown): string | undefined {
+  return typeof raw === 'string' &&
+    raw.length <= 38_000 &&
+    /^data:image\/(webp|jpeg|png);base64,[A-Za-z0-9+/=]+$/.test(raw)
+    ? raw
+    : undefined;
+}
+
 export function parseProfile(raw: unknown): ProfileSpec | null {
   if (!raw || typeof raw !== 'object') return null;
   const p = raw as Record<string, unknown>;
@@ -222,12 +275,7 @@ export function parseProfile(raw: unknown): ProfileSpec | null {
   const rawProfileId = typeof p.profileId === 'string' ? p.profileId.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 64) : '';
   const coasterId = typeof p.coasterId === 'string' && /^[a-z0-9-]{1,32}$/.test(p.coasterId) ? p.coasterId : undefined;
   const coasterShape = p.coasterShape === 'roundedSquare' || p.coasterShape === 'circle' ? p.coasterShape : undefined;
-  const coasterPhoto =
-    typeof p.coasterPhoto === 'string' &&
-    p.coasterPhoto.length <= 38_000 &&
-    /^data:image\/(webp|jpeg|png);base64,[A-Za-z0-9+/=]+$/.test(p.coasterPhoto)
-      ? p.coasterPhoto
-      : undefined;
+  const coasterPhoto = parseCoasterPhoto(p.coasterPhoto);
   let badges: BadgeId[] | undefined;
   if (Array.isArray(p.badges)) {
     const valid = new Set<BadgeId>();
@@ -382,11 +430,15 @@ export class RoomCore {
     this.data.undos ??= 0;
     this.data.tokens ??= {};
     this.deps = { ...defaultDeps, ...deps };
+    this.data.inviteKey ??= this.deps.newInviteKey();
     this.engine = replay(data.actions).state;
   }
 
-  static create(code: string, now = Date.now(), hostId: string | null = null): RoomData {
+  static create(code: string, now = Date.now(), hostId: string | null = null, deps: Partial<RoomDeps> = {}): RoomData {
     const cleanHost = typeof hostId === 'string' && hostId.length >= 8 && hostId.length <= 64 ? hostId : null;
+    const resolvedDeps = { ...defaultDeps, ...deps };
+    const tokens: Record<string, string> = {};
+    if (cleanHost) ownSet(tokens, cleanHost, resolvedDeps.newToken());
     return {
       code,
       hostId: cleanHost,
@@ -400,7 +452,8 @@ export class RoomCore {
       undos: 0,
       createdAt: now,
       updatedAt: now,
-      tokens: {},
+      tokens,
+      inviteKey: resolvedDeps.newInviteKey(),
     };
   }
 
@@ -533,6 +586,7 @@ export class RoomCore {
       createdAt: now,
       updatedAt: now,
       tokens,
+      inviteKey: resolvedDeps.newInviteKey(),
     };
     return { data, hostToken };
   }
@@ -541,9 +595,62 @@ export class RoomCore {
     return this.engine;
   }
 
-  snapshot(connected: string[]): RoomSnapshot {
-    const { updatedAt: _u, tokens: _t, recentActionIds: _r, ...rest } = this.data;
-    return { ...(JSON.parse(JSON.stringify(rest)) as Omit<RoomData, 'updatedAt' | 'tokens' | 'recentActionIds'>), connected };
+  get hostToken(): string | null {
+    return this.data.hostId ? (ownGet(this.data.tokens, this.data.hostId) ?? null) : null;
+  }
+
+  coasterPhotos(): Record<string, string> {
+    const photos: Record<string, string> = {};
+    for (const p of this.data.players) {
+      if (!p.left && p.coasterPhoto) ownSet(photos, p.id, p.coasterPhoto);
+    }
+    return photos;
+  }
+
+  snapshot(
+    connected: string[],
+    presence: HostPresence = { hostOfflineSince: null, serverNow: 0 },
+  ): RoomSnapshot {
+    const { updatedAt: _u, tokens: _t, recentActionIds: _r, invited: _i, seatClaims: _s, players, ...rest } = this.data;
+    const light = players.map((p) => {
+      const { coasterPhoto, coasterTag: _tag, ...player } = p;
+      return coasterPhoto ? { ...player, coasterTag: coasterTagOf(coasterPhoto) } : player;
+    });
+    const copy = JSON.parse(JSON.stringify({ ...rest, players: light })) as Omit<RoomData, RoomPrivateKey>;
+    return { ...copy, ...presence, connected };
+  }
+
+  knowsInvite(clientId: string | null): boolean {
+    if (!clientId) return false;
+    return clientId === this.data.hostId || !!this.data.invited?.includes(clientId);
+  }
+
+  pendingSeatNotices(): SeatClaimNotice[] {
+    const claims = this.data.seatClaims ?? {};
+    const notices: SeatClaimNotice[] = [];
+    for (const [seatId, claim] of Object.entries(claims)) {
+      if (claim.notified) continue;
+      const player = this.activePlayer(seatId);
+      if (player) notices.push({ seatId, name: player.name, previousName: claim.previous.name });
+    }
+    return notices;
+  }
+
+  markSeatNotified(seatId: string): void {
+    const claim = ownGet(this.data.seatClaims, seatId);
+    if (claim) claim.notified = true;
+  }
+
+  transferHost(clientId: string): HandleResult {
+    if (this.data.phase === 'ended') return fail('ROOM_ENDED', 'This game has ended');
+    if (!this.memberForClient(clientId)) return fail('NOT_JOINED', 'You are not in this room');
+    const previousHost = this.data.hostId;
+    if (previousHost === clientId) return { changed: false };
+    for (const p of this.data.players) {
+      if (p.guest && !p.left && p.ownerId === previousHost) p.ownerId = clientId;
+    }
+    this.data.hostId = clientId;
+    return this.touch();
   }
 
   handle(clientId: string | null, raw: unknown): HandleResult {
@@ -555,7 +662,7 @@ export class RoomCore {
       if (typeof msg.protocol === 'number' && msg.protocol !== ROOM_PROTOCOL_VERSION) {
         return fail('VERSION_MISMATCH', 'App version mismatch');
       }
-      return this.hello(msg.clientId, msg.profile, msg.token, msg.claimSeatId);
+      return this.hello(msg.clientId, msg.profile, msg.token, msg.claimSeatId, msg.inviteKey);
     }
     if (msg.t === 'syncHostRoster') {
       if (typeof msg.protocol === 'number' && msg.protocol !== ROOM_PROTOCOL_VERSION) {
@@ -589,6 +696,10 @@ export class RoomCore {
         const target = this.activePlayer(msg.playerId);
         return target?.guest && target.ownerId === clientId ? this.remove(msg.playerId, false) : hostOnly();
       }
+      case 'setCoasterPhoto':
+        return this.setCoasterPhoto(clientId, msg.playerId, msg.photo);
+      case 'unclaimSeat':
+        return isHost ? this.unclaimSeat(msg.playerId) : hostOnly();
       case 'quit':
         return isHost ? this.end() : me ? this.remove(me.id, false) : { changed: false };
       case 'end':
@@ -609,7 +720,7 @@ export class RoomCore {
   }
 
   private memberForClient(clientId: string): RoomPlayer | undefined {
-    return this.data.players.find((p) => !p.left && !p.guest && (p.ownerId === clientId || p.id === clientId));
+    return this.data.players.find((p) => !p.left && !p.guest && p.ownerId === clientId);
   }
 
   private activePlayer(id: string): RoomPlayer | undefined {
@@ -634,7 +745,7 @@ export class RoomCore {
 
   private runEngine(actions: Action[]): GameEvent[] | HandleResult {
     if (this.data.actions.length + actions.length > MAX_ROOM_ACTIONS) {
-      return fail('ENGINE', 'Room action limit reached');
+      return fail('ENGINE', ACTION_LIMIT_MESSAGE);
     }
     let state = this.engine;
     const events: GameEvent[] = [];
@@ -669,7 +780,14 @@ export class RoomCore {
     Object.assign(target, profile);
   }
 
-  private hello(clientId: unknown, rawProfile: unknown, rawToken?: unknown, rawClaimSeatId?: unknown): HandleResult {
+  private rememberInvited(clientId: string): boolean {
+    const list = (this.data.invited ??= []);
+    if (list.includes(clientId)) return false;
+    list.push(clientId);
+    return true;
+  }
+
+  private hello(clientId: unknown, rawProfile: unknown, rawToken?: unknown, rawClaimSeatId?: unknown, rawInviteKey?: unknown): HandleResult {
     if (typeof clientId !== 'string' || clientId.length < 8 || clientId.length > 64) {
       return fail('BAD_MESSAGE', 'Invalid client id');
     }
@@ -679,13 +797,18 @@ export class RoomCore {
     if (this.data.kicked.includes(clientId)) return fail('KICKED', 'You were removed from this room');
 
     this.data.tokens ??= {};
-    const existing = this.data.players.find((p) => !p.guest && (p.ownerId === clientId || p.id === clientId));
     const expectedToken = ownGet(this.data.tokens, clientId);
-    if (existing && expectedToken) {
-      if (typeof rawToken !== 'string' || rawToken !== expectedToken) {
-        return fail('AUTH_FAILED', 'Invalid session token');
-      }
+    if (expectedToken && !sameSecret(rawToken, expectedToken)) {
+      return fail('AUTH_FAILED', 'Invalid session token');
     }
+    if (!expectedToken && clientId === this.data.hostId) {
+      return fail('AUTH_FAILED', 'The host must present a session token');
+    }
+    if (this.data.players.some((p) => p.id === clientId && p.ownerId !== clientId)) {
+      return fail('AUTH_FAILED', 'That player belongs to another phone');
+    }
+    const existing = this.data.players.find((p) => !p.guest && p.ownerId === clientId);
+    const inviteOk = sameSecret(rawInviteKey, this.data.inviteKey);
 
     const taken = this.takenColors(existing?.id);
     if (existing && !existing.left) {
@@ -694,7 +817,8 @@ export class RoomCore {
       const existingToken = ownGet(this.data.tokens, clientId);
       const hasToken = !!existingToken;
       const profileChanged = !sameProfile(existing, nextProfile);
-      if (!profileChanged && hasToken) {
+      const newlyInvited = inviteOk && this.rememberInvited(clientId);
+      if (!profileChanged && hasToken && !newlyInvited) {
         return { changed: false, welcome: true, token: existingToken };
       }
       this.applyProfile(existing, nextProfile);
@@ -706,6 +830,7 @@ export class RoomCore {
     if (this.data.phase === 'ended') return fail('ROOM_ENDED', 'This game has ended');
 
     if (!existing && typeof rawClaimSeatId === 'string' && rawClaimSeatId.length > 0) {
+      if (!inviteOk) return fail('SEAT_TAKEN', 'A valid invite link is needed to claim that seat');
       const claimTarget = this.data.players.find(
         (p) => p.id === rawClaimSeatId && !p.left && p.guest && p.ownerId === this.data.hostId,
       );
@@ -713,12 +838,20 @@ export class RoomCore {
       const seatTaken = this.takenColors(claimTarget.id);
       const colorFree = !seatTaken.includes(profile.color);
       const nextProfile: ProfileSpec = { ...profile, color: colorFree ? profile.color : claimTarget.color };
+      const previous = profileOf(claimTarget);
       this.applyProfile(claimTarget, nextProfile);
       claimTarget.ownerId = clientId;
       claimTarget.guest = false;
+      ownSet((this.data.seatClaims ??= {}), claimTarget.id, { previous, notified: false });
+      this.rememberInvited(clientId);
       const token = ownGet(this.data.tokens, clientId) ?? this.deps.newToken();
       ownSet(this.data.tokens, clientId, token);
-      return { ...this.touch(), welcome: true, token };
+      return {
+        ...this.touch(),
+        welcome: true,
+        token,
+        seatClaimed: { seatId: claimTarget.id, name: claimTarget.name, previousName: previous.name },
+      };
     }
 
     if (taken.includes(profile.color)) {
@@ -756,6 +889,7 @@ export class RoomCore {
     }
     const token = ownGet(this.data.tokens, clientId) ?? this.deps.newToken();
     ownSet(this.data.tokens, clientId, token);
+    if (inviteOk) this.rememberInvited(clientId);
     this.seatNewPlayer(seatId);
     if (this.data.phase === 'playing' && !this.data.pendingSeats.includes(seatId)) this.data.pendingSeats.push(seatId);
     return { ...this.touch(events), welcome: true, token };
@@ -772,8 +906,11 @@ export class RoomCore {
     }
     this.data.tokens ??= {};
     const expectedToken = ownGet(this.data.tokens, clientId);
-    if (expectedToken && (typeof rawToken !== 'string' || rawToken !== expectedToken)) {
+    if (expectedToken && !sameSecret(rawToken, expectedToken)) {
       return fail('AUTH_FAILED', 'Invalid session token');
+    }
+    if (!expectedToken && this.data.hostId === clientId) {
+      return fail('AUTH_FAILED', 'The host must present a session token');
     }
 
     const remotePlayers = this.data.players.filter((p) => !p.left && p.ownerId !== clientId);
@@ -790,6 +927,13 @@ export class RoomCore {
       return next;
     };
 
+    const keepKnownPhoto = (id: string, rawProfile: unknown, profile: ProfileSpec): ProfileSpec => {
+      const tag = (rawProfile as { coasterTag?: unknown }).coasterTag;
+      const known = this.data.players.find((p) => p.id === id && p.ownerId === clientId)?.coasterPhoto;
+      if (profile.coasterPhoto || typeof tag !== 'string' || !known || coasterTagOf(known) !== tag) return profile;
+      return { ...profile, coasterPhoto: known };
+    };
+
     const nextHostOwned: RoomPlayer[] = [];
     if (rawHost !== null && rawHost !== undefined) {
       if (typeof rawHost !== 'object') return fail('BAD_MESSAGE', 'Invalid host entry');
@@ -802,7 +946,7 @@ export class RoomCore {
       if (!remoteIds.has(hostId)) {
         usedIds.add(hostId);
         nextHostOwned.push({
-          ...hostProfile,
+          ...keepKnownPhoto(hostId, hostEntry.profile, hostProfile),
           color: pickColor(hostProfile.color),
           id: hostId,
           ownerId: clientId,
@@ -824,7 +968,7 @@ export class RoomCore {
       if (remoteIds.has(gId) || usedIds.has(gId)) continue;
       usedIds.add(gId);
       nextHostOwned.push({
-        ...gProfile,
+        ...keepKnownPhoto(gId, g.profile, gProfile),
         color: pickColor(gProfile.color),
         id: gId,
         ownerId: clientId,
@@ -1047,7 +1191,15 @@ export class RoomCore {
     const guests = target.guest
       ? []
       : this.data.players.filter((p) => p.guest && !p.left && p.ownerId === target.ownerId).map((p) => p.id);
-    const ids = [playerId, ...guests];
+    const r = this.dropPlayers([playerId, ...guests]);
+    if (!Array.isArray(r)) return r;
+    if (this.data.phase === 'lobby' && !target.guest) ownDelete(this.data.tokens, target.ownerId);
+    const kick = byHost && !target.guest ? [target.ownerId] : [];
+    if (kick.length) this.data.kicked.push(target.ownerId);
+    return { ...this.touch(r), ...(kick.length ? { kick } : {}) };
+  }
+
+  private dropPlayers(ids: string[]): GameEvent[] | HandleResult {
     let events: GameEvent[] = [];
     if (this.data.phase !== 'lobby') {
       const quitActions: Action[] = ids
@@ -1064,12 +1216,10 @@ export class RoomCore {
     }
     const idSet = new Set(ids);
     this.data.pendingSeats = this.data.pendingSeats.filter((x) => !idSet.has(x));
+    for (const id of ids) ownDelete(this.data.seatClaims, id);
     if (this.data.phase === 'lobby') {
       this.data.players = this.data.players.filter((p) => !idSet.has(p.id));
-      for (const id of ids) {
-        ownDelete(this.data.table.seats, id);
-      }
-      if (!target.guest) ownDelete(this.data.tokens, target.ownerId);
+      for (const id of ids) ownDelete(this.data.table.seats, id);
     } else {
       for (const id of ids) {
         const player = this.activePlayer(id);
@@ -1079,9 +1229,39 @@ export class RoomCore {
         }
       }
     }
-    const kick = byHost && !target.guest ? [target.ownerId] : [];
-    if (kick.length) this.data.kicked.push(target.ownerId);
-    return { ...this.touch(events), ...(kick.length ? { kick } : {}) };
+    return events;
+  }
+
+  private setCoasterPhoto(clientId: string, rawPlayerId: unknown, rawPhoto: unknown): HandleResult {
+    const player = typeof rawPlayerId === 'string' ? this.activePlayer(rawPlayerId) : undefined;
+    if (!player || player.ownerId !== clientId) return fail('BAD_MESSAGE', 'That player is not on this phone');
+    const photo = parseCoasterPhoto(rawPhoto);
+    if (!photo) return fail('BAD_MESSAGE', 'Invalid coaster photo');
+    if (player.coasterPhoto === photo) return { changed: false };
+    player.coasterPhoto = photo;
+    return this.touch();
+  }
+
+  private unclaimSeat(rawPlayerId: unknown): HandleResult {
+    const hostId = this.data.hostId;
+    const seat = typeof rawPlayerId === 'string' ? this.activePlayer(rawPlayerId) : undefined;
+    const claim = seat ? ownGet(this.data.seatClaims, seat.id) : undefined;
+    if (!hostId || !seat || !claim || seat.guest || seat.ownerId === hostId) {
+      return fail('BAD_MESSAGE', 'That seat was not claimed');
+    }
+    const claimantId = seat.ownerId;
+    const extraGuests = this.data.players.filter((p) => p.guest && !p.left && p.ownerId === claimantId).map((p) => p.id);
+    const r = this.dropPlayers(extraGuests);
+    if (!Array.isArray(r)) return r;
+    const taken = this.takenColors(seat.id);
+    const color = taken.includes(claim.previous.color) ? seat.color : claim.previous.color;
+    this.applyProfile(seat, { ...claim.previous, color });
+    seat.ownerId = hostId;
+    seat.guest = true;
+    ownDelete(this.data.seatClaims, seat.id);
+    ownDelete(this.data.tokens, claimantId);
+    this.data.invited = this.data.invited?.filter((id) => id !== claimantId) ?? [];
+    return { ...this.touch(r), kick: [claimantId] };
   }
 
   private end(): HandleResult {

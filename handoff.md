@@ -17,6 +17,38 @@ _Last updated: 1 Jan 2027_
   - Vibration across Android devices with system haptics on remains a separate low-priority investigation track.
   - Duplicate Rapier WASM is eliminated; the single remaining `vendor-rapier` chunk is `2,236.40 kB` (`842.22 kB` gzip) with `vendor-three` at `956.61 kB` (`255.58 kB` gzip).
 
+## Wave A + Wave B (1 Jan 2027, in review, not on `main`)
+
+Built on `002476a`, on branch `review/wave-a-b`, for review. Source: the verified pre-launch audit of 1 Jan 2027 and the 30 Dec feedback. Task list and locked decisions: `docs/roadmap.md`. Protocol details: `docs/multiplayer.md`.
+
+**Wave A: rooms and server**
+- `packages/room` (`protocol.ts`, `core.ts`): `ROOM_PROTOCOL_VERSION = 4`; host token minted at creation; stored tokens always enforced; `hello` no longer matches players by public id; `inviteKey`, `unclaimSeat`, `transferHost`, `coasterTag`, `coasterPhotos()`.
+- `apps/worker` (`index.ts`, `helpers.ts`): token in `POST /api/rooms`; names only with `X-Room-Invite`; `roomLookup` and `admin` rate limits; PBKDF2-only admin check when a verifier is set; `coasters` and `seatClaimed` messages; `hostOfflineSince` and `claimHost`; no room traffic to sockets without a `hello`.
+- `apps/web`: invite key through `roomLink()`, `App.tsx`, `reload.ts` and `InviteJoinSheet.tsx`; `RoomNotices.tsx` shows the seat claim, host takeover and action limit notices in the game, the lobby and the play screen.
+
+**Wave B: 3D, HUD and feedback**
+- `three/glassShape.ts` (new) holds the glass shape and the beer physics numbers. `BeerGlasses.tsx` builds 8 staves, a base and a liquid sensor. `DiceRig.tsx` splashes on entry and lets the die sink.
+- Gravity inside the beer is scaled to `0.055`. With the requested damping alone a die reached the bottom in about 50 ms, too fast to see.
+- `HAND_DISTANCE = 2.95` only changes framing. Swipe strength still uses the old reference distance (`2.5`), so throws feel the same.
+- Nameplates hide when they would land behind the top HUD (`TableMesh.tsx`), also in the zoomed watch view.
+- HUD plaques, dice wells, hint pill, oak dock, compact tutorial card (`styles.css`); tutorial waits for `onPhysicsReady`; scorecard share moved to the top of the game detail; badge `B9` `daredevil`.
+
+**Tests added:** `packages/room/test/security.test.ts`, `apps/worker/test/room.test.ts` (runs the real Worker and Durable Object classes against fakes), `apps/web/test/beerGlass.test.ts` (drops dice into the real collider with the shipped Rapier build), `tests/e2e/room-security.mjs`.
+
+**Results:** lint and typecheck clean, 428 Vitest tests (152 engine, 87 room, 150 web, 39 worker), build ok (33 precache entries, 4,341 KiB), `wrangler deploy --dry-run` ok (119 KiB, gzip 28 KiB), 14/14 E2E suites, 3/3 chaos suites. After the last nameplate fix, the unit tests, four 3D-related E2E suites and the physics chaos suite were run again. 3D was checked at `361×720` in software-rendered Chrome, not on a real phone.
+
+**Second round (1 Jan 2027, answers from Bjorn)**
+- Undo on a seat claim no longer bans the phone. The friend can scan again; the remove button still bans.
+- After a takeover, friends who played on the old host's phone move to the new host's phone.
+- Silent phones: the room uses the last `ping` of each socket. No sign of life for 32 seconds (90 seconds when the app is hidden) counts as offline, for every player. A Durable Object alarm checks this while at least two phones are connected. The same alarm still deletes a room 24 hours after its last change.
+- `GET /api/rooms/:code/ws` is rate limited, and only attempts on missing rooms count.
+- `syncHostRoster` and `promote` send photo tags instead of photos. The phone uploads each missing photo with `setCoasterPhoto`, so many large photos no longer exceed the 64 KB message cap.
+- Quitting mid-game keeps the room token on the phone (`roomTokens`, newest 5), so rejoining works.
+
+**Known limits**
+- The new liveness alarm wakes an active room about two to four times a minute, which counts toward Cloudflare usage.
+- A hidden host app that Android pauses for more than 90 seconds counts as offline, so a friend can take over while that phone is in a pocket.
+
 ## M3 multi-device: status
 
 **On `main` (live):** server side.

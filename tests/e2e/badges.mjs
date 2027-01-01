@@ -117,7 +117,7 @@ await withServer(async (baseUrl) => {
     const annaTrigger = page.getByRole('button', { name: 'Bekijk medailles van Anna' });
     await annaTrigger.waitFor({ state: 'visible' });
     const rowText = await annaTrigger.textContent();
-    assert(rowText?.includes('1/8'), `Expected Anna to show 1/8 badges retroactively, got "${rowText}"`);
+    assert(rowText?.includes('1/9'), `Expected Anna to show 1/9 badges retroactively, got "${rowText}"`);
 
     const pillCheck = await page.evaluate(() => {
       const el = document.querySelector('.profile-badge-count');
@@ -135,7 +135,7 @@ await withServer(async (baseUrl) => {
     const sheet = page.locator('dialog[open]');
     await sheet.waitFor({ state: 'visible' });
     const sheetText = await sheet.textContent();
-    assert(sheetText?.includes('1 van 8 ontgrendeld'), `Expected 1 van 8 ontgrendeld, got "${sheetText}"`);
+    assert(sheetText?.includes('1 van 9 ontgrendeld'), `Expected 1 van 9 ontgrendeld, got "${sheetText}"`);
     const medaillesCount = (sheetText?.match(/Medailles/g) ?? []).length;
     assert(medaillesCount === 1, `Expected Medailles heading once in ProfileTrophySheet, got ${medaillesCount}`);
     assert(sheetText?.includes('Pechvogel'), 'Expected Pechvogel medallion in trophy case');

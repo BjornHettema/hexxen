@@ -2,12 +2,18 @@ import { DurableObject } from 'cloudflare:workers';
 import {
   CODE_ALPHABET,
   CODE_PATTERN,
+  HOST_TAKEOVER_MS,
   ROOM_PROTOCOL_VERSION,
   RoomCore,
+  SILENT_HIDDEN_MS,
+  SILENT_MS,
+  sameSecret,
   seatOrderOf,
+  type HostPresence,
   type PushSubData,
   type RoomData,
   type RoomInfo,
+  type RoomSnapshot,
   type ServerMessage,
 } from '@hexxen/room';
 import { nextRoundStarter, type GameEvent } from '@hexxen/engine';
@@ -16,6 +22,7 @@ import {
   allowIpRequest,
   allocateRecoveryCode,
   buildPushPayload,
+  changedCoasters,
   checkAdminKey,
   checkUtf8ByteLimit,
   consumeRateToken,
@@ -26,6 +33,7 @@ import {
   normalizeRecoveryCode,
   randomCode,
   readBoundedJsonBody,
+  refundIpRequest,
   sanitizeBadges,
   splitRoomForStorage,
   upgradeLegacyRecordIfNeeded,
@@ -47,6 +55,7 @@ export interface Env {
 interface Attachment {
   clientId: string | null;
   hidden?: boolean;
+  joinedAt?: number;
 }
 
 interface StoredPushSub {
@@ -64,6 +73,7 @@ interface FeedbackItem {
 }
 
 const ROOM_TTL_MS = 24 * 60 * 60 * 1000;
+const MIN_LIVENESS_CHECK_MS = 5_000;
 const POKE_COOLDOWN_MS = 15_000;
 const FEEDBACK_PREFIX = 'feedback:';
 const FEEDBACK_CATS = new Set(['bug', 'idea', 'text']);
@@ -227,6 +237,7 @@ async function handleCreateFeedback(request: Request, env: Env): Promise<Respons
 async function handleListFeedback(request: Request, env: Env): Promise<Response> {
   if (!env.PLAYERS) return Response.json({ error: 'Feedback storage unavailable' }, { status: 503 });
   if (!(await checkAdminKey(request, env))) return Response.json({ error: 'Unauthorized' }, { status: 401 });
+  refundIpRequest(request, 'admin');
   const params = new URL(request.url).searchParams;
   const rawLimit = Number(params.get('limit'));
   const limit = Number.isFinite(rawLimit) && rawLimit >= 1 ? Math.min(MAX_FEEDBACK_LIST, Math.floor(rawLimit)) : MAX_FEEDBACK_LIST;
@@ -248,6 +259,7 @@ async function handleListFeedback(request: Request, env: Env): Promise<Response>
 async function handleDeleteFeedback(id: string, request: Request, env: Env): Promise<Response> {
   if (!env.PLAYERS) return Response.json({ error: 'Feedback storage unavailable' }, { status: 503 });
   if (!(await checkAdminKey(request, env))) return Response.json({ error: 'Unauthorized' }, { status: 401 });
+  refundIpRequest(request, 'admin');
   if (!/^\d{13}-[0-9a-f]{8}$/.test(id)) return Response.json({ error: 'Invalid id' }, { status: 400 });
   await env.PLAYERS.delete(`${FEEDBACK_PREFIX}${id}`);
   return Response.json({ ok: true });
@@ -288,11 +300,13 @@ export default {
     }
 
     if (url.pathname === '/api/feedback' && request.method === 'GET') {
+      if (!allowIpRequest(request, 'admin')) return rateLimited('/api/feedback');
       return handleListFeedback(request, env);
     }
 
     const fbMatch = url.pathname.match(/^\/api\/feedback\/(\d{13}-[0-9a-f]{8})$/);
     if (fbMatch && request.method === 'DELETE') {
+      if (!allowIpRequest(request, 'admin')) return rateLimited('/api/feedback/:id');
       return handleDeleteFeedback(fbMatch[1]!, request, env);
     }
 
@@ -314,7 +328,8 @@ export default {
         : undefined;
       for (let attempt = 0; attempt < 8; attempt++) {
         const code = randomCode(CODE_ALPHABET, 4);
-        if (await env.ROOMS.getByName(code).init(code, hostClientId)) return Response.json({ code });
+        const created = await env.ROOMS.getByName(code).init(code, hostClientId);
+        if (created) return Response.json({ code, ...(created.token ? { token: created.token } : {}) });
       }
       return Response.json({ error: 'No free room code' }, { status: 503 });
     }
@@ -335,16 +350,24 @@ export default {
 
     const match = url.pathname.match(/^\/api\/rooms\/([A-Za-z]{4})(\/ws)?$/);
     if (match) {
+      const isSocket = Boolean(match[2]);
+      if (!isSocket && !allowIpRequest(request, 'roomLookup')) return rateLimited('/api/rooms/:code');
       const code = match[1]!.toUpperCase();
       if (!CODE_PATTERN.test(code)) {
         return Response.json({ exists: false, protocol: ROOM_PROTOCOL_VERSION }, { status: 404, headers: { 'Cache-Control': 'no-store' } });
       }
       const stub = env.ROOMS.getByName(code);
-      if (match[2]) {
+      if (isSocket) {
         if (request.headers.get('Upgrade') !== 'websocket') return new Response('Expected Upgrade: websocket', { status: 426 });
-        return stub.fetch(request);
+        if (!allowIpRequest(request, 'roomSocket')) return rateLimited('/api/rooms/:code/ws');
+        const response = await stub.fetch(request);
+        if (response.status === 101) refundIpRequest(request, 'roomSocket');
+        return response;
       }
-      const [roomInfo, buildId] = await Promise.all([stub.info(), loadBuildId(request.url, env)]);
+      const [roomInfo, buildId] = await Promise.all([
+        stub.info(request.headers.get('X-Room-Invite')),
+        loadBuildId(request.url, env),
+      ]);
       const body: RoomInfo = {
         ...roomInfo,
         protocol: ROOM_PROTOCOL_VERSION,
@@ -365,7 +388,11 @@ export class Room extends DurableObject<Env> {
   private core: RoomCore | null = null;
   private pushSubs: Record<string, StoredPushSub> = {};
   private pokeMap = new Map<string, number>();
-  private lastCoastersJson = '';
+  private lastCoasters: Record<string, string> = {};
+  private sentCoasters: Record<string, string> = {};
+  private hostOfflineSince: number | null = null;
+  private lastMessageAt = new WeakMap<WebSocket, number>();
+  private lastPresenceKey = '';
   private socketLimits = new WeakMap<WebSocket, { relay: RateBucket; dismiss: RateBucket }>();
 
   private allowSocketEvent(ws: WebSocket, kind: 'relay' | 'dismiss'): boolean {
@@ -382,28 +409,36 @@ export class Room extends DurableObject<Env> {
     super(ctx, env);
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
     ctx.blockConcurrencyWhile(async () => {
-      const [data, coasters, subs] = await Promise.all([
+      const [data, coasters, subs, offlineSince] = await Promise.all([
         ctx.storage.get<RoomData>('room'),
         ctx.storage.get<Record<string, string>>('coasters'),
         ctx.storage.get<Record<string, StoredPushSub>>('pushSubs'),
+        ctx.storage.get<number>('hostOfflineSince'),
       ]);
-      if (data) this.core = new RoomCore(hydrateRoomFromStorage(data, coasters));
-      this.lastCoastersJson = JSON.stringify(coasters ?? {});
+      if (data) {
+        this.core = new RoomCore(hydrateRoomFromStorage(data, coasters));
+        this.sentCoasters = this.core.coasterPhotos();
+        if (!data.inviteKey) await ctx.storage.put('room', splitRoomForStorage(this.core.data).room);
+      }
+      this.lastCoasters = coasters ?? {};
+      this.hostOfflineSince = offlineSince ?? null;
       if (subs) this.pushSubs = subs;
     });
   }
 
-  async init(code: string, hostClientId?: string): Promise<boolean> {
-    if (this.core) return false;
+  async init(code: string, hostClientId?: string): Promise<{ token: string | null } | null> {
+    if (this.core) return null;
     const data = RoomCore.create(code, Date.now(), hostClientId ?? null);
     await this.ctx.storage.put('room', data);
     this.core = new RoomCore(data);
     this.pushSubs = {};
     this.pokeMap.clear();
-    this.lastCoastersJson = '{}';
+    this.lastCoasters = {};
+    this.sentCoasters = {};
+    this.hostOfflineSince = null;
     await this.ctx.storage.setAlarm(Date.now() + ROOM_TTL_MS);
     logEvent('room_created', { code, hasHost: Boolean(hostClientId) });
-    return true;
+    return { token: this.core.hostToken };
   }
 
   async promote(
@@ -429,7 +464,6 @@ export class Room extends DurableObject<Env> {
     });
     if ('error' in promoted) return { ok: false, reason: 'invalid', error: promoted.error };
     const { room, coasters } = splitRoomForStorage(promoted.data);
-    const coastersJson = JSON.stringify(coasters);
     const writes: Promise<void>[] = [
       this.ctx.storage.put('room', room),
       this.ctx.storage.setAlarm(Date.now() + ROOM_TTL_MS),
@@ -441,7 +475,9 @@ export class Room extends DurableObject<Env> {
     this.core = new RoomCore(promoted.data);
     this.pushSubs = {};
     this.pokeMap.clear();
-    this.lastCoastersJson = coastersJson;
+    this.lastCoasters = coasters;
+    this.sentCoasters = this.core.coasterPhotos();
+    this.hostOfflineSince = null;
     logEvent('room_promoted', {
       code,
       phase: promoted.data.phase,
@@ -451,21 +487,25 @@ export class Room extends DurableObject<Env> {
     return { ok: true, code, token: promoted.hostToken };
   }
 
-  async info(): Promise<Omit<RoomInfo, 'protocol' | 'buildId'>> {
+  async info(inviteKey: string | null): Promise<Omit<RoomInfo, 'protocol' | 'buildId'>> {
     if (!this.core) return { exists: false };
-    const hostId = this.core.data.hostId;
-    const active = this.core.data.players.filter((p) => !p.left);
-    const host = active.find((p) => !p.guest && (p.id === hostId || p.ownerId === hostId)) ?? active[0];
+    const { hostId, phase, location, players } = this.core.data;
+    const active = players.filter((p) => !p.left);
+    const open = {
+      exists: true,
+      phase,
+      players: active.length,
+      takenColors: active.map((p) => p.color),
+    };
+    if (!sameSecret(inviteKey, this.core.data.inviteKey)) return open;
+    const host = active.find((p) => !p.guest && p.ownerId === hostId) ?? active[0];
     const claimableSeats = active
       .filter((p) => p.guest && p.ownerId === hostId)
       .map((p) => ({ id: p.id, name: p.name, color: p.color }));
     return {
-      exists: true,
-      phase: this.core.data.phase,
-      players: active.length,
+      ...open,
       ...(host?.name ? { hostName: host.name } : {}),
-      ...(this.core.data.location ? { location: this.core.data.location } : {}),
-      takenColors: active.map((p) => p.color),
+      ...(location ? { location } : {}),
       ...(claimableSeats.length > 0 ? { claimableSeats } : {}),
     };
   }
@@ -494,11 +534,14 @@ export class Room extends DurableObject<Env> {
       this.send(ws, { t: 'error', code: 'BAD_MESSAGE', message: 'Invalid JSON' });
       return;
     }
+    this.lastMessageAt.set(ws, Date.now());
     const attachment = (ws.deserializeAttachment() as Attachment | null) ?? { clientId: null };
     const msgType = (parsed as { t?: unknown }).t;
     if (msgType === 'visibility') {
       const hidden = !!(parsed as { hidden?: unknown }).hidden;
       ws.serializeAttachment({ ...attachment, hidden } satisfies Attachment);
+      await this.announcePresenceChange();
+      await this.scheduleAlarm();
       return;
     }
     if (msgType === 'pushSubscribe') {
@@ -519,7 +562,7 @@ export class Room extends DurableObject<Env> {
     if (msgType === 'poke') {
       if (!attachment.clientId || this.core.data.phase !== 'playing') return;
       const poker = this.core.data.players.find(
-        (p) => !p.left && !p.guest && (p.id === attachment.clientId || p.ownerId === attachment.clientId),
+        (p) => !p.left && !p.guest && p.ownerId === attachment.clientId,
       );
       if (!poker) return;
       const round = this.core.game.round;
@@ -555,6 +598,10 @@ export class Room extends DurableObject<Env> {
     if (msgType === 'dismiss' && !this.allowSocketEvent(ws, 'dismiss')) {
       return;
     }
+    if (msgType === 'claimHost') {
+      await this.claimHost(ws, attachment.clientId);
+      return;
+    }
     const isWelcomeMsg = msgType === 'hello' || msgType === 'syncHostRoster';
     const prevPhase = this.core.data.phase;
     const result = this.core.handle(attachment.clientId, parsed);
@@ -565,14 +612,14 @@ export class Room extends DurableObject<Env> {
     }
     if (isWelcomeMsg && result.welcome) {
       const clientId = (parsed as { clientId: string }).clientId;
-      ws.serializeAttachment({ clientId, hidden: false } satisfies Attachment);
+      ws.serializeAttachment({ clientId, hidden: false, joinedAt: Date.now() } satisfies Attachment);
     }
     if (result.relay) {
       this.broadcast(result.relay, ws);
       return;
     }
     if (result.resync) {
-      this.send(ws, { t: 'snapshot', snapshot: this.core.snapshot(this.connectedIds()), events: [] });
+      this.send(ws, { t: 'snapshot', snapshot: this.snapshotFor(attachment.clientId), events: [] });
       return;
     }
     if (result.changed) {
@@ -583,17 +630,7 @@ export class Room extends DurableObject<Env> {
           actions: this.core.data.actions.length,
         });
       }
-      const { room, coasters } = splitRoomForStorage(this.core.data);
-      const coastersJson = JSON.stringify(coasters);
-      const writes: Promise<void>[] = [
-        this.ctx.storage.put('room', room),
-        this.ctx.storage.setAlarm(Date.now() + ROOM_TTL_MS),
-      ];
-      if (coastersJson !== this.lastCoastersJson) {
-        this.lastCoastersJson = coastersJson;
-        writes.push(this.ctx.storage.put('coasters', coasters));
-      }
-      await Promise.all(writes);
+      await this.persistRoom();
     }
     if (result.kick?.length) {
       for (const socket of this.ctx.getWebSockets()) {
@@ -604,17 +641,26 @@ export class Room extends DurableObject<Env> {
         }
       }
     }
+    if (isWelcomeMsg) await this.refreshHostPresence();
+    else await this.announcePresenceChange();
     if (isWelcomeMsg && result.welcome) {
-      const connected = this.connectedIds();
-      const snapshot = this.core.snapshot(connected);
+      const clientId = (parsed as { clientId: string }).clientId;
       this.send(ws, {
         t: 'welcome',
-        you: (parsed as { clientId: string }).clientId,
+        you: clientId,
         ...(result.token ? { token: result.token } : {}),
-        snapshot,
+        snapshot: this.snapshotFor(clientId),
       });
-      if (result.changed) this.broadcast({ t: 'snapshot', snapshot, events: result.events ?? [] }, ws);
-      else this.broadcast({ t: 'presence', connected }, ws);
+      const firstWelcome = attachment.clientId !== clientId;
+      if (firstWelcome) {
+        const photos = this.core.coasterPhotos();
+        if (Object.keys(photos).length > 0) this.send(ws, { t: 'coasters', photos });
+      }
+      if (result.changed) this.broadcastSnapshot(result.events ?? [], ws);
+      else this.broadcastPresence(ws);
+      this.broadcastCoasters(firstWelcome ? ws : null);
+      await this.sendSeatNotices();
+      await this.scheduleAlarm();
       return;
     }
     if (result.changed) {
@@ -633,12 +679,134 @@ export class Room extends DurableObject<Env> {
           null,
         );
       } else {
-        this.broadcast({ t: 'snapshot', snapshot: this.core.snapshot(this.connectedIds()), events: result.events ?? [] }, null);
+        this.broadcastSnapshot(result.events ?? [], null);
+        this.broadcastCoasters(null);
       }
       if (result.events?.length && Object.keys(this.pushSubs).length > 0) {
         this.ctx.waitUntil(this.notifyAwayPlayers(result.events));
       }
     }
+  }
+
+  private async persistRoom(): Promise<void> {
+    if (!this.core) return;
+    const { room, coasters } = splitRoomForStorage(this.core.data);
+    const writes: Promise<void>[] = [this.ctx.storage.put('room', room), this.scheduleAlarm()];
+    const removed = Object.keys(this.lastCoasters).some((id) => !Object.hasOwn(coasters, id));
+    if (removed || Object.keys(changedCoasters(this.lastCoasters, coasters)).length > 0) {
+      this.lastCoasters = coasters;
+      writes.push(this.ctx.storage.put('coasters', coasters));
+    }
+    await Promise.all(writes);
+  }
+
+  private hostPresence(): HostPresence {
+    return { hostOfflineSince: this.hostOfflineSince, serverNow: Date.now() };
+  }
+
+  private presenceMessage(exclude?: WebSocket): ServerMessage {
+    return { t: 'presence', connected: this.connectedIds(exclude), ...this.hostPresence() };
+  }
+
+  private broadcastPresence(except: WebSocket | null, exclude?: WebSocket): void {
+    this.lastPresenceKey = this.presenceKey(this.connectedIds(exclude));
+    this.broadcast(this.presenceMessage(exclude), except);
+  }
+
+  private presenceKey(connected: string[]): string {
+    return `${[...connected].sort().join()}|${this.hostOfflineSince ?? ''}`;
+  }
+
+  private async announcePresenceChange(): Promise<void> {
+    await this.refreshHostPresence();
+    if (this.presenceKey(this.connectedIds()) !== this.lastPresenceKey) this.broadcastPresence(null);
+  }
+
+  private lastSeen(ws: WebSocket, att: Attachment): number {
+    const pinged = this.ctx.getWebSocketAutoResponseTimestamp(ws)?.getTime() ?? 0;
+    return Math.max(pinged, this.lastMessageAt.get(ws) ?? 0, att.joinedAt ?? 0);
+  }
+
+  private silentAt(ws: WebSocket, att: Attachment): number {
+    return this.lastSeen(ws, att) + (att.hidden ? SILENT_HIDDEN_MS : SILENT_MS);
+  }
+
+  private members(): Array<{ socket: WebSocket; att: Attachment; clientId: string }> {
+    return this.ctx.getWebSockets().flatMap((socket) => {
+      const att = socket.deserializeAttachment() as Attachment | null;
+      return att?.clientId ? [{ socket, att, clientId: att.clientId }] : [];
+    });
+  }
+
+  private async scheduleAlarm(): Promise<void> {
+    if (!this.core) return;
+    const now = Date.now();
+    let next = this.core.data.updatedAt + ROOM_TTL_MS;
+    const members = this.members();
+    if (this.core.data.phase !== 'ended' && new Set(members.map((m) => m.clientId)).size > 1) {
+      for (const { socket, att } of members) {
+        const at = this.silentAt(socket, att);
+        if (at > now) next = Math.min(next, Math.max(at, now + MIN_LIVENESS_CHECK_MS));
+      }
+    }
+    await this.ctx.storage.setAlarm(next);
+  }
+
+  private async refreshHostPresence(exclude?: WebSocket): Promise<void> {
+    if (!this.core) return;
+    const { hostId, phase } = this.core.data;
+    const online = hostId === null || phase === 'ended' || this.connectedIds(exclude).includes(hostId);
+    if (online) {
+      if (this.hostOfflineSince === null) return;
+      this.hostOfflineSince = null;
+      await this.ctx.storage.delete('hostOfflineSince');
+      return;
+    }
+    if (this.hostOfflineSince !== null) return;
+    const seen = this.members()
+      .filter((m) => m.clientId === hostId && m.socket !== exclude)
+      .map((m) => this.lastSeen(m.socket, m.att));
+    this.hostOfflineSince = seen.length > 0 ? Math.max(...seen) : Date.now();
+    await this.ctx.storage.put('hostOfflineSince', this.hostOfflineSince);
+  }
+
+  private async claimHost(ws: WebSocket, clientId: string | null): Promise<void> {
+    if (!this.core || !clientId) {
+      this.send(ws, { t: 'error', code: 'NOT_JOINED', message: 'Say hello first' });
+      return;
+    }
+    await this.announcePresenceChange();
+    const since = this.hostOfflineSince;
+    if (since === null || Date.now() - since < HOST_TAKEOVER_MS) {
+      this.send(ws, { t: 'error', code: 'HOST_ACTIVE', message: 'The host can still come back' });
+      this.send(ws, this.presenceMessage());
+      return;
+    }
+    const result = this.core.transferHost(clientId);
+    if (result.error) {
+      this.send(ws, { t: 'error', ...result.error });
+      return;
+    }
+    if (!result.changed) return;
+    logEvent('host_claimed', { code: this.core.data.code });
+    await this.persistRoom();
+    await this.refreshHostPresence();
+    this.broadcastSnapshot([], null);
+  }
+
+  private async sendSeatNotices(): Promise<void> {
+    if (!this.core) return;
+    const hostId = this.core.data.hostId;
+    if (!hostId || !this.connectedIds().includes(hostId)) return;
+    const notices = this.core.pendingSeatNotices();
+    if (notices.length === 0) return;
+    for (const socket of this.ctx.getWebSockets()) {
+      const att = socket.deserializeAttachment() as Attachment | null;
+      if (att?.clientId !== hostId) continue;
+      for (const notice of notices) this.send(socket, { t: 'seatClaimed', ...notice });
+    }
+    for (const notice of notices) this.core.markSeatNotified(notice.seatId);
+    await this.persistRoom();
   }
 
   private async notifyAwayPlayers(events: GameEvent[]): Promise<void> {
@@ -751,7 +919,9 @@ export class Room extends DurableObject<Env> {
     } catch {
       void 0;
     }
-    if (this.core) this.broadcast({ t: 'presence', connected: this.connectedIds(ws) }, ws);
+    await this.refreshHostPresence(ws);
+    if (this.core) this.broadcastPresence(ws, ws);
+    await this.scheduleAlarm();
   }
 
   override async webSocketError(ws: WebSocket): Promise<void> {
@@ -762,13 +932,16 @@ export class Room extends DurableObject<Env> {
     } catch {
       void 0;
     }
-    if (this.core) this.broadcast({ t: 'presence', connected: this.connectedIds(ws) }, ws);
+    await this.refreshHostPresence(ws);
+    if (this.core) this.broadcastPresence(ws, ws);
+    await this.scheduleAlarm();
   }
 
   override async alarm(): Promise<void> {
     const updated = this.core?.data.updatedAt ?? 0;
-    if (Date.now() - updated < ROOM_TTL_MS && this.ctx.getWebSockets().length > 0) {
-      await this.ctx.storage.setAlarm(Date.now() + ROOM_TTL_MS);
+    if (Date.now() - updated < ROOM_TTL_MS) {
+      await this.announcePresenceChange();
+      await this.scheduleAlarm();
       return;
     }
     logEvent('room_expired', {
@@ -780,36 +953,68 @@ export class Room extends DurableObject<Env> {
     this.core = null;
     this.pushSubs = {};
     this.pokeMap.clear();
-    this.lastCoastersJson = '';
+    this.lastCoasters = {};
+    this.sentCoasters = {};
+    this.hostOfflineSince = null;
   }
 
   private connectedIds(exclude?: WebSocket): string[] {
-    const ids = new Set<string>();
-    for (const socket of this.ctx.getWebSockets()) {
-      if (socket === exclude) continue;
-      const att = socket.deserializeAttachment() as Attachment | null;
-      if (att?.clientId) ids.add(att.clientId);
-    }
-    return [...ids];
+    const now = Date.now();
+    const live = this.members().filter((m) => m.socket !== exclude && this.silentAt(m.socket, m.att) > now);
+    return [...new Set(live.map((m) => m.clientId))];
   }
 
-  private send(ws: WebSocket, msg: ServerMessage): void {
+  private snapshotFor(clientId: string | null): RoomSnapshot {
+    const snapshot = this.core!.snapshot(this.connectedIds(), this.hostPresence());
+    if (!this.core!.knowsInvite(clientId)) delete snapshot.inviteKey;
+    return snapshot;
+  }
+
+  private broadcastSnapshot(events: GameEvent[], except: WebSocket | null): void {
+    if (!this.core) return;
+    const connected = this.connectedIds();
+    this.lastPresenceKey = this.presenceKey(connected);
+    const { inviteKey, ...open } = this.core.snapshot(connected, this.hostPresence());
+    const openText = JSON.stringify({ t: 'snapshot', snapshot: open, events } satisfies ServerMessage);
+    const invitedText = JSON.stringify({
+      t: 'snapshot',
+      snapshot: { ...open, ...(inviteKey ? { inviteKey } : {}) },
+      events,
+    } satisfies ServerMessage);
+    for (const socket of this.ctx.getWebSockets()) {
+      if (socket === except) continue;
+      const att = socket.deserializeAttachment() as Attachment | null;
+      if (!att?.clientId) continue;
+      this.sendText(socket, this.core.knowsInvite(att.clientId) ? invitedText : openText);
+    }
+  }
+
+  private broadcastCoasters(except: WebSocket | null): void {
+    if (!this.core) return;
+    const photos = this.core.coasterPhotos();
+    const changed = changedCoasters(this.sentCoasters, photos);
+    this.sentCoasters = photos;
+    if (Object.keys(changed).length > 0) this.broadcast({ t: 'coasters', photos: changed }, except);
+  }
+
+  private sendText(ws: WebSocket, text: string): void {
     try {
-      ws.send(JSON.stringify(msg));
+      ws.send(text);
     } catch {
       return;
     }
+  }
+
+  private send(ws: WebSocket, msg: ServerMessage): void {
+    this.sendText(ws, JSON.stringify(msg));
   }
 
   private broadcast(msg: ServerMessage, except: WebSocket | null): void {
     const text = JSON.stringify(msg);
     for (const socket of this.ctx.getWebSockets()) {
       if (socket === except) continue;
-      try {
-        socket.send(text);
-      } catch {
-        continue;
-      }
+      const att = socket.deserializeAttachment() as Attachment | null;
+      if (att?.clientId) this.sendText(socket, text);
     }
   }
 }

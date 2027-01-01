@@ -1,3 +1,5 @@
+import { INVITE_KEY_PATTERN } from '@hexxen/room';
+
 const RELOAD_GUARD_KEY = 'hexxen:autoReloadAt';
 const RELOAD_GUARD_MS = 15_000;
 
@@ -60,7 +62,7 @@ export function reloadApp(targetUrl?: string): void {
     });
 }
 
-export function autoRefreshForBuildMismatch(roomCode?: string | null): boolean {
+export function autoRefreshForBuildMismatch(roomCode?: string | null, inviteKey?: string | null): boolean {
   if (typeof window === 'undefined') return false;
   try {
     const last = Number(sessionStorage.getItem(RELOAD_GUARD_KEY) ?? '0');
@@ -72,12 +74,13 @@ export function autoRefreshForBuildMismatch(roomCode?: string | null): boolean {
   const url = new URL(window.location.href);
   if (roomCode && /^[A-HJ-NP-Z]{4}$/.test(roomCode.toUpperCase())) {
     url.searchParams.set('room', roomCode.toUpperCase());
+    if (inviteKey && INVITE_KEY_PATTERN.test(inviteKey)) url.searchParams.set('k', inviteKey);
   }
   reloadApp(url.pathname + url.search + url.hash);
   return true;
 }
 
-export async function checkBuildFreshness(roomCode?: string | null): Promise<boolean> {
+export async function checkBuildFreshness(roomCode?: string | null, inviteKey?: string | null): Promise<boolean> {
   if (typeof window === 'undefined' || typeof fetch !== 'function') return false;
   try {
     const res = await fetch(`/version.json?t=${Date.now()}`, { cache: 'no-store' });
@@ -86,7 +89,7 @@ export async function checkBuildFreshness(roomCode?: string | null): Promise<boo
     if (!ct.includes('json')) return false;
     const data = (await res.json()) as { buildId?: unknown };
     if (typeof data.buildId === 'string' && data.buildId && data.buildId !== __APP_BUILD_ID__) {
-      return autoRefreshForBuildMismatch(roomCode);
+      return autoRefreshForBuildMismatch(roomCode, inviteKey);
     }
     return false;
   } catch {

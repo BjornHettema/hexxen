@@ -8,10 +8,12 @@ import { LinkIcon } from './BrassIcons.tsx';
 export function RoomInviteSheet({
   open,
   code,
+  inviteKey,
   onClose,
 }: {
   open: boolean;
   code: string;
+  inviteKey?: string | undefined;
   onClose: () => void;
 }) {
   const t = useT();
@@ -25,7 +27,7 @@ export function RoomInviteSheet({
     [],
   );
 
-  const link = roomLink(code);
+  const link = roomLink(code, inviteKey);
   const message = t('online.shareMessage', { url: link, code });
 
   const share = async () => {

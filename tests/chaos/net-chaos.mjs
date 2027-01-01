@@ -6,6 +6,7 @@ import {
   installRiggedRandom,
   launchBrowser,
   newMobilePage,
+  readShareLink,
   saveFailureScreenshot,
   setQualityOff,
   withServer,
@@ -137,7 +138,7 @@ async function testWsMessageCap(baseUrl) {
     body: JSON.stringify({ hostClientId: 'ws-cap-host-0001' }),
   });
   assert(createRes.status === 200, `Expected 200 creating room for WS cap test, got ${createRes.status}`);
-  const { code } = await createRes.json();
+  const { code, token } = await createRes.json();
   const wsUrl = `${baseUrl.replace(/^http/, 'ws')}/api/rooms/${code}/ws`;
 
   await new Promise((resolve, reject) => {
@@ -154,7 +155,8 @@ async function testWsMessageCap(baseUrl) {
         JSON.stringify({
           t: 'hello',
           clientId: 'ws-cap-host-0001',
-          protocol: 3,
+          protocol: 4,
+          token,
           profile: { name: 'CapHost', color: '#d9a441', diceStyle: 'standard', pipStyle: 'pips' },
         }),
       );
@@ -448,12 +450,13 @@ async function testMidTurnPromoteAndClaim(baseUrl) {
     await inviteSheet.waitFor({ state: 'visible', timeout: 10000 });
     const code = (await inviteSheet.locator('.room-code').textContent())?.trim() ?? '';
     assert(/^[A-Z]{4}$/.test(code), `Expected 4-letter promoted room code, got "${code}"`);
+    const inviteLink = await readShareLink(hostPage, inviteSheet.locator('.lobby-code button.btn.small'));
     await inviteSheet.locator('button.btn.primary.block', { hasText: 'Sluiten' }).click();
     await inviteSheet.waitFor({ state: 'detached', timeout: 5000 });
 
     await joinPage.goto(baseUrl);
     await setQualityOff(joinPage);
-    await joinPage.goto(`${baseUrl}/?room=${code}`);
+    await joinPage.goto(inviteLink);
     const joinInvite = joinPage.locator('dialog.sheet-dialog.invite-sheet[open]');
     await joinInvite.waitFor({ state: 'visible', timeout: 8000 });
 

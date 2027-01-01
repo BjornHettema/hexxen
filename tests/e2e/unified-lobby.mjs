@@ -6,6 +6,7 @@ import {
   installRiggedRandom,
   launchBrowser,
   newMobilePage,
+  readShareLink,
   setQualityOff,
   withServer,
 } from './helpers.mjs';
@@ -101,12 +102,13 @@ async function runUnifiedLobby(baseUrl) {
     const code = (await inviteSheet.locator('.room-code').textContent())?.trim() ?? '';
     assert(/^[A-Z]{4}$/.test(code), `Expected 4-letter promoted room code, got "${code}"`);
     assert((await inviteSheet.locator('svg').count()) > 0, 'Expected QR svg inside RoomInviteSheet');
+    const inviteLink = await readShareLink(hostPage, inviteSheet.locator('.lobby-code button.btn.small'));
     await inviteSheet.locator('button.btn.primary.block', { hasText: 'Sluiten' }).click();
     await inviteSheet.waitFor({ state: 'detached', timeout: 5000 });
 
     await joinPage.goto(baseUrl);
     await setQualityOff(joinPage);
-    await joinPage.goto(`${baseUrl}/?room=${code}`);
+    await joinPage.goto(inviteLink);
     const joinInvite = joinPage.locator('dialog.sheet-dialog.invite-sheet[open]');
     await joinInvite.waitFor({ state: 'visible', timeout: 5000 });
 

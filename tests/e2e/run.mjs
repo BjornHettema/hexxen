@@ -48,6 +48,7 @@ async function main() {
     'tests/e2e/ui-polish.mjs',
     'tests/e2e/badges.mjs',
     'tests/e2e/unified-lobby.mjs',
+    'tests/e2e/room-security.mjs',
     'tests/e2e/english-smoke.mjs',
   ];
 

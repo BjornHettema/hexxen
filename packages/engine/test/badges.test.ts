@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BADGE_IDS, badgesByPlayer, earnedBadgeEvents, isBadgeId, type GameEvent } from '../src/index.ts';
+import { BADGE_IDS, badgesByPlayer, earnedBadgeEvents, isBadgeId, replay, type Action, type DieFace, type GameEvent, type Score } from '../src/index.ts';
 
 describe('badges', () => {
   it('B1: ending a turn on 11 unlocks unlucky-11, excluding coward stops', () => {
@@ -216,5 +216,81 @@ describe('badges', () => {
     expect(BADGE_IDS).toContain('apprentice');
     expect(earnedBadgeEvents(events).some((e) => e.badgeId === 'apprentice')).toBe(false);
     expect(badgesByPlayer(events)).toEqual({});
+  });
+
+  describe('B9: daredevil', () => {
+    const start = (round: number, playerId: string): GameEvent => ({ type: 'turnStarted', round, playerId });
+    const thrown = (round: number, playerId: string, dice: [DieFace, DieFace], score: Score): GameEvent => ({
+      type: 'thrown',
+      round,
+      playerId,
+      dice,
+      score,
+      counted: true,
+      heldValue: null,
+      throwNumber: 1,
+    });
+    const ended = (round: number, playerId: string, score: Score): GameEvent => ({
+      type: 'turnEnded',
+      round,
+      playerId,
+      score,
+      coward: false,
+      reason: 'stopped',
+    });
+    const order: GameEvent = { type: 'roundStarted', round: 1, order: ['a', 'b'] };
+
+    it('B9: a second throw after a 21 in the same turn unlocks daredevil on that throw', () => {
+      const events = [order, start(1, 'a'), thrown(1, 'a', [2, 1], 21), thrown(1, 'a', [5, 3], 53), ended(1, 'a', 53)];
+      expect(earnedBadgeEvents(events)).toEqual([{ playerId: 'a', badgeId: 'daredevil', eventIndex: 3 }]);
+      expect(isBadgeId('daredevil')).toBe(true);
+      expect(BADGE_IDS).toHaveLength(9);
+    });
+
+    it('B9: an invalid or crooked throw after a 21 also counts', () => {
+      const after: GameEvent[] = [
+        { type: 'invalidThrow', round: 1, playerId: 'a' },
+        { type: 'cockedThrow', round: 1, playerId: 'a', cocked: [true, false] },
+      ];
+      for (const next of after) {
+        const events = [order, start(1, 'a'), thrown(1, 'a', [2, 1], 21), next];
+        expect(earnedBadgeEvents(events)).toEqual([{ playerId: 'a', badgeId: 'daredevil', eventIndex: 3 }]);
+      }
+    });
+
+    it('B9: keeping a 21, or throwing in a later turn, does not unlock daredevil', () => {
+      const events = [
+        order,
+        start(1, 'a'),
+        thrown(1, 'a', [2, 1], 21),
+        ended(1, 'a', 21),
+        start(1, 'b'),
+        thrown(1, 'b', [5, 3], 53),
+        ended(1, 'b', 53),
+        start(2, 'a'),
+        thrown(2, 'a', [6, 3], 63),
+        thrown(2, 'a', [2, 1], 21),
+        ended(2, 'a', 21),
+      ];
+      expect(earnedBadgeEvents(events)).toEqual([]);
+    });
+
+    it('B9: is awarded once per player per game and never in a solo game', () => {
+      const turn = [start(1, 'a'), thrown(1, 'a', [2, 1], 21), thrown(1, 'a', [2, 1], 21), thrown(1, 'a', [5, 3], 53), ended(1, 'a', 53)];
+      expect(earnedBadgeEvents([order, ...turn, ...turn])).toHaveLength(1);
+      expect(earnedBadgeEvents(turn)).toEqual([]);
+    });
+
+    it('B9: a real turn that throws on after 21 unlocks daredevil (T6)', () => {
+      const actions: Action[] = [
+        { type: 'addPlayer', id: 'a', name: 'A' },
+        { type: 'addPlayer', id: 'b', name: 'B' },
+        { type: 'setSeatOrder', seatOrder: ['a', 'b'] },
+        { type: 'startRound', starterId: 'a' },
+        { type: 'throw', dice: [2, 1] },
+        { type: 'throw', dice: [6, 4] },
+      ];
+      expect(badgesByPlayer(replay(actions).events)).toEqual({ a: ['daredevil'] });
+    });
   });
 });

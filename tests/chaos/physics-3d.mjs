@@ -15,7 +15,7 @@ const SCREENSHOT_DIR =
   process.env.E2E_ARTIFACTS_DIR ??
   path.join(REPO_ROOT, 'tests', 'chaos', 'artifacts');
 
-const GLASS_RADIUS = 0.43;
+const GLASS_RADIUS = 0.4;
 const GLASS_MIN_GAP = 1.05;
 const GLASS_SEAT_GAP = 0.68;
 const GLASS_RIM_MARGIN = 0.62;

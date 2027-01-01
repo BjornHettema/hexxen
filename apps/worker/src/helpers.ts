@@ -65,13 +65,6 @@ export async function checkAdminKey(
 ): Promise<boolean> {
   const headerKey = request.headers.get('X-Admin-Key');
   if (!headerKey) return false;
-  if (env.FEEDBACK_ADMIN_KEY) {
-    const [bufA, bufB] = await Promise.all([
-      crypto.subtle.digest('SHA-256', enc.encode(headerKey)),
-      crypto.subtle.digest('SHA-256', enc.encode(env.FEEDBACK_ADMIN_KEY)),
-    ]);
-    if (constantTimeEqual(new Uint8Array(bufA), new Uint8Array(bufB))) return true;
-  }
   if (env.FEEDBACK_ADMIN_VERIFIER) {
     const match = PBKDF2_VERIFIER_RE.exec(env.FEEDBACK_ADMIN_VERIFIER);
     if (!match) return false;
@@ -87,29 +80,38 @@ export async function checkAdminKey(
     );
     return constantTimeEqual(new Uint8Array(bits), expected);
   }
+  if (env.FEEDBACK_ADMIN_KEY) {
+    const [bufA, bufB] = await Promise.all([
+      crypto.subtle.digest('SHA-256', enc.encode(headerKey)),
+      crypto.subtle.digest('SHA-256', enc.encode(env.FEEDBACK_ADMIN_KEY)),
+    ]);
+    if (constantTimeEqual(new Uint8Array(bufA), new Uint8Array(bufB))) return true;
+  }
   return false;
+}
+
+const CLAIM_PHOTO_PREFIX = 'claim:';
+
+function setOwn<T>(map: Record<string, T>, key: string, value: T): void {
+  Object.defineProperty(map, key, { value, writable: true, enumerable: true, configurable: true });
 }
 
 export function splitRoomForStorage(data: RoomData): { room: RoomData; coasters: Record<string, string> } {
   const coasters: Record<string, string> = {};
   const players = data.players.map((p) => {
     if (!p.coasterPhoto) return p;
-    if (!p.left) {
-      if (p.id === '__proto__') {
-        Object.defineProperty(coasters, p.id, {
-          value: p.coasterPhoto,
-          writable: true,
-          enumerable: true,
-          configurable: true,
-        });
-      } else {
-        coasters[p.id] = p.coasterPhoto;
-      }
-    }
+    if (!p.left) setOwn(coasters, p.id, p.coasterPhoto);
     const { coasterPhoto: _photo, ...rest } = p;
     return rest;
   });
-  return { room: { ...data, players }, coasters };
+  if (!data.seatClaims) return { room: { ...data, players }, coasters };
+  const seatClaims: NonNullable<RoomData['seatClaims']> = {};
+  for (const [seatId, claim] of Object.entries(data.seatClaims)) {
+    const { coasterPhoto, ...previous } = claim.previous;
+    if (coasterPhoto) setOwn(coasters, `${CLAIM_PHOTO_PREFIX}${seatId}`, coasterPhoto);
+    setOwn(seatClaims, seatId, { ...claim, previous });
+  }
+  return { room: { ...data, players, seatClaims }, coasters };
 }
 
 export function hydrateRoomFromStorage(
@@ -117,12 +119,30 @@ export function hydrateRoomFromStorage(
   coasters: Record<string, string> | undefined,
 ): RoomData {
   if (!coasters) return room;
+  const photoFor = (key: string): string | undefined => (Object.hasOwn(coasters, key) ? coasters[key] : undefined);
   const players = room.players.map((p) => {
-    const photo = !p.left && Object.hasOwn(coasters, p.id) ? coasters[p.id] : undefined;
+    const photo = p.left ? undefined : photoFor(p.id);
     if (!photo) return p;
     return { ...p, coasterPhoto: photo };
   });
-  return { ...room, players };
+  if (!room.seatClaims) return { ...room, players };
+  const seatClaims: NonNullable<RoomData['seatClaims']> = {};
+  for (const [seatId, claim] of Object.entries(room.seatClaims)) {
+    const photo = photoFor(`${CLAIM_PHOTO_PREFIX}${seatId}`);
+    setOwn(seatClaims, seatId, photo ? { ...claim, previous: { ...claim.previous, coasterPhoto: photo } } : claim);
+  }
+  return { ...room, players, seatClaims };
+}
+
+export function changedCoasters(
+  before: Record<string, string>,
+  after: Record<string, string>,
+): Record<string, string> {
+  const changed: Record<string, string> = {};
+  for (const [id, photo] of Object.entries(after)) {
+    if (!Object.hasOwn(before, id) || before[id] !== photo) setOwn(changed, id, photo);
+  }
+  return changed;
 }
 
 export interface RateBucket {
@@ -306,15 +326,23 @@ export async function readBoundedJsonBody(
 const MAX_IP_BUCKETS = 2048;
 const ipBuckets = new Map<string, RateBucket>();
 
-export function allowIpRequest(
-  request: Request,
-  scope: 'write' | 'claim',
-  now = Date.now(),
-): boolean {
-  const ip = request.headers.get('CF-Connecting-IP')?.trim() || 'local';
-  const key = `${scope}:${ip}`;
-  const capacity = scope === 'claim' ? 10 : 40;
-  const refillPerSec = scope === 'claim' ? 0.25 : 2;
+type IpScope = 'write' | 'claim' | 'roomLookup' | 'roomSocket' | 'admin';
+
+const IP_LIMITS: Record<IpScope, { capacity: number; refillPerSec: number }> = {
+  write: { capacity: 40, refillPerSec: 2 },
+  claim: { capacity: 10, refillPerSec: 0.25 },
+  roomLookup: { capacity: 20, refillPerSec: 0.5 },
+  roomSocket: { capacity: 20, refillPerSec: 0.5 },
+  admin: { capacity: 5, refillPerSec: 1 / 12 },
+};
+
+function ipBucketKey(request: Request, scope: IpScope): string {
+  return `${scope}:${request.headers.get('CF-Connecting-IP')?.trim() || 'local'}`;
+}
+
+export function allowIpRequest(request: Request, scope: IpScope, now = Date.now()): boolean {
+  const key = ipBucketKey(request, scope);
+  const { capacity, refillPerSec } = IP_LIMITS[scope];
   let bucket = ipBuckets.get(key);
   if (!bucket) {
     if (ipBuckets.size >= MAX_IP_BUCKETS) {
@@ -325,6 +353,11 @@ export function allowIpRequest(
     ipBuckets.set(key, bucket);
   }
   return consumeRateToken(bucket, capacity, refillPerSec, now);
+}
+
+export function refundIpRequest(request: Request, scope: IpScope): void {
+  const bucket = ipBuckets.get(ipBucketKey(request, scope));
+  if (bucket) bucket.tokens = Math.min(IP_LIMITS[scope].capacity, bucket.tokens + 1);
 }
 
 export function resetWorkerRateLimits(): void {

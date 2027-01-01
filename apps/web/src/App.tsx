@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
-import { CODE_PATTERN } from '@hexxen/room';
+import { CODE_PATTERN, INVITE_KEY_PATTERN } from '@hexxen/room';
 import { getPendingScreen, initNavigation, useApp, type Screen } from './store/app.ts';
 import { useData } from './store/data.ts';
 import { useGame } from './store/game.ts';
@@ -43,14 +43,19 @@ function ScreenFallback() {
   );
 }
 
-function readRoomParam(): string | null {
+function readRoomParam(): { code: string | null; key: string | null } {
   const url = new URL(location.href);
   const code = url.searchParams.get('room')?.toUpperCase() ?? null;
+  const key = url.searchParams.get('k')?.toUpperCase() ?? null;
   if (url.searchParams.has('room')) {
     url.searchParams.delete('room');
+    url.searchParams.delete('k');
     history.replaceState(null, '', url.pathname + url.search + url.hash);
   }
-  return code && CODE_PATTERN.test(code) ? code : null;
+  return {
+    code: code && CODE_PATTERN.test(code) ? code : null,
+    key: key && INVITE_KEY_PATTERN.test(key) ? key : null,
+  };
 }
 
 export function App() {
@@ -71,7 +76,7 @@ export function App() {
   useScreenWakeLock(wakeLock && (screen === 'game' || screen === 'onlineGame' || screen === 'lobby' || screen === 'play' || screen === 'tutorial'));
 
   useEffect(() => {
-    const linked = readRoomParam();
+    const { code: linked, key: linkedKey } = readRoomParam();
     initNavigation();
     void Promise.all([useData.getState().load(), useHistory.getState().load()]).then(() => {
       void reconcileBadgesFromHistory();
@@ -81,7 +86,7 @@ export function App() {
       .getState()
       .init()
       .then(async (saved) => {
-        if (await checkBuildFreshness(linked ?? saved?.code ?? null)) return;
+        if (await checkBuildFreshness(linked ?? saved?.code ?? null, linkedKey)) return;
         const app = useApp.getState();
         if (linked) {
           if (saved && saved.code === linked) {
@@ -89,7 +94,7 @@ export function App() {
             app.go('lobby', 'none');
             return;
           }
-          app.setInviteCode(linked);
+          app.setInviteCode(linked, linkedKey);
           return;
         }
         if (saved) {
@@ -116,7 +121,8 @@ export function App() {
       if (useData.getState().settings.sound) resumeAudio();
       const cur = useApp.getState().screen;
       if (cur === 'home' || cur === 'play') {
-        void checkBuildFreshness(useApp.getState().inviteCode ?? null);
+        const { inviteCode: pendingCode, inviteKey } = useApp.getState();
+        void checkBuildFreshness(pendingCode, inviteKey);
       }
     };
     document.addEventListener('visibilitychange', onVis);

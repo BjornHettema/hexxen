@@ -8,7 +8,8 @@ export type BadgeId =
   | 'iron-witch'
   | 'high-roller'
   | 'need-glasses'
-  | 'apprentice';
+  | 'apprentice'
+  | 'daredevil';
 
 export const BADGE_IDS: readonly BadgeId[] = [
   'unlucky-11',
@@ -19,6 +20,7 @@ export const BADGE_IDS: readonly BadgeId[] = [
   'high-roller',
   'need-glasses',
   'apprentice',
+  'daredevil',
 ];
 
 const BADGE_SET = new Set<string>(BADGE_IDS);
@@ -65,6 +67,7 @@ export function earnedBadgeEvents(events: readonly GameEvent[]): EarnedBadgeEven
   let witch: WitchState | null = null;
   let activeTurnPlayer: PlayerId | null = null;
   let activeTurn32s = 0;
+  let holding21: PlayerId | null = null;
   const witchOwnDoubles = new Map<PlayerId, number>();
   const totalSips = new Map<PlayerId, number>();
   const streak21 = new Map<PlayerId, number>();
@@ -75,18 +78,26 @@ export function earnedBadgeEvents(events: readonly GameEvent[]): EarnedBadgeEven
     switch (e.type) {
       case 'roundStarted':
         roundInvalids.clear();
+        holding21 = null;
         break;
       case 'turnStarted':
         activeTurnPlayer = e.playerId;
         activeTurn32s = 0;
+        holding21 = null;
+        break;
+      case 'cockedThrow':
+        if (holding21 === e.playerId) award(e.playerId, 'daredevil', i);
         break;
       case 'invalidThrow': {
+        if (holding21 === e.playerId) award(e.playerId, 'daredevil', i);
         const next = (roundInvalids.get(e.playerId) ?? 0) + 1;
         roundInvalids.set(e.playerId, next);
         if (next >= 3) award(e.playerId, 'need-glasses', i);
         break;
       }
       case 'thrown':
+        if (holding21 === e.playerId) award(e.playerId, 'daredevil', i);
+        if (e.score === 21) holding21 = e.playerId;
         if (e.score === 32) {
           if (activeTurnPlayer !== e.playerId) {
             activeTurnPlayer = e.playerId;
@@ -102,6 +113,7 @@ export function earnedBadgeEvents(events: readonly GameEvent[]): EarnedBadgeEven
           activeTurnPlayer = null;
           activeTurn32s = 0;
         }
+        holding21 = null;
         break;
       case 'witchAppointed':
         if (!witch || witch.playerId !== e.playerId) {
