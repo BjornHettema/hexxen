@@ -17,9 +17,9 @@ _Last updated: 1 Jan 2027_
   - Vibration across Android devices with system haptics on remains a separate low-priority investigation track.
   - Duplicate Rapier WASM is eliminated; the single remaining `vendor-rapier` chunk is `2,236.40 kB` (`842.22 kB` gzip) with `vendor-three` at `956.61 kB` (`255.58 kB` gzip).
 
-## Wave A + Wave B (1 Jan 2027, in review, not on `main`)
+## Wave A + Wave B (1 Jan 2027)
 
-Built on `002476a`, on branch `review/wave-a-b`, for review. Source: the verified pre-launch audit of 1 Jan 2027 and the 30 Dec feedback. Task list and locked decisions: `docs/roadmap.md`. Protocol details: `docs/multiplayer.md`.
+Built on `002476a` and merged to `main` via `review/wave-a-b` (`b4adfd2`, `1d55d1d`). Source: the verified pre-launch audit of 1 Jan 2027 and the 30 Dec feedback. Task list and locked decisions: `docs/roadmap.md`. Protocol details: `docs/multiplayer.md`.
 
 **Wave A: rooms and server**
 - `packages/room` (`protocol.ts`, `core.ts`): `ROOM_PROTOCOL_VERSION = 4`; host token minted at creation; stored tokens always enforced; `hello` no longer matches players by public id; `inviteKey`, `unclaimSeat`, `transferHost`, `coasterTag`, `coasterPhotos()`.
@@ -35,7 +35,9 @@ Built on `002476a`, on branch `review/wave-a-b`, for review. Source: the verifie
 
 **Tests added:** `packages/room/test/security.test.ts`, `apps/worker/test/room.test.ts` (runs the real Worker and Durable Object classes against fakes), `apps/web/test/beerGlass.test.ts` (drops dice into the real collider with the shipped Rapier build), `tests/e2e/room-security.mjs`.
 
-**Results:** lint and typecheck clean, 428 Vitest tests (152 engine, 87 room, 150 web, 39 worker), build ok (33 precache entries, 4,341 KiB), `wrangler deploy --dry-run` ok (119 KiB, gzip 28 KiB), 14/14 E2E suites, 3/3 chaos suites. After the last nameplate fix, the unit tests, four 3D-related E2E suites and the physics chaos suite were run again. 3D was checked at `361×720` in software-rendered Chrome, not on a real phone.
+**Review fixes (`1d55d1d`):** added pure `pruneSentPhotos` in `onlineSync.ts` (called in `online.ts` `sendDraftPayload` and `uploadMissingPhotos`) so re-adding a removed coaster photo on one socket resends properly; filtered `player.ownerId !== this.data.hostId` in `pendingSeatNotices()` and cleared own `seatClaims` entries on `transferHost()` (`packages/room/src/core.ts`).
+
+**Results (final, on `1d55d1d`):** lint and typecheck clean, 430/430 Vitest tests (152 engine, 88 room, 151 web, 39 worker), build ok (33 precache entries, 4,341.01 KiB), `wrangler deploy --dry-run` ok (118.85 KiB, gzip 28.10 KiB), 14/14 E2E suites (`history-stats.mjs` timed out once waiting for `'Scorekaart opgeslagen!'` and passed immediately on standalone rerun), 3/3 chaos suites (`net-chaos`, `physics-3d` with `defects: []` and `0 FPS` idle, `storage-pwa`). 3D was checked at `361×720` in software-rendered Chrome, not on a real phone.
 
 **Second round (1 Jan 2027, answers from Bjorn)**
 - Undo on a seat claim no longer bans the phone. The friend can scan again; the remove button still bans.

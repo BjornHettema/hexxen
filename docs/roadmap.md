@@ -2,7 +2,7 @@
 
 The single task list for this project. Any assistant picking up work should read this file, then `CLAUDE.md` (conventions, checks, deploy), `docs/v1-plan.md` (V1 master plan), `docs/v2-research.md` (6-track V1.0 → V2 research dossier), and `handoff.md` (detailed log of what changed and why).
 
-Last updated: 1 Jan 2027 (Wave A + Wave B built on branch `review/wave-a-b`, waiting for review).
+Last updated: 1 Jan 2027.
 
 ## How to use this file
 
@@ -203,9 +203,9 @@ On 29 Dec 2026, Bjorn approved building **V1.0**, **V1.2**, **V1.3** (staying on
 
 ## Waves (current plan, 1 Jan 2027)
 
-Source: the verified pre-launch audit of 1 Jan 2027 (baseline `002476a`) plus the 30 Dec 2026 feedback. Waves A and B are built and waiting for review. Waves C, D and E are planned, not built yet.
+Source: the verified pre-launch audit of 1 Jan 2027 (baseline `002476a`) plus the 30 Dec 2026 feedback. Waves A and B are shipped on `main` (1 Jan 2027). Waves C, D and E are planned, not built yet.
 
-### Wave A — Security Blockers, Host Resilience & Room Hardening *(built 1 Jan 2027, in review)*
+### Wave A — Security Blockers, Host Resilience & Room Hardening *(Done 1 Jan 2027)*
 - [x] **`S-2` host token theft:** `POST /api/rooms` mints and returns the host token, `hello` always enforces a stored token, an unauthenticated `hello` or `syncHostRoster` for the host id fails with `AUTH_FAILED`, and a `hello` that reuses another player's public id is refused. `ROOM_PROTOCOL_VERSION = 4`.
 - [x] **`S-1` seat claiming:** per-room 8-character `inviteKey` in QR and share links (`/?room=CODE&k=KEY`), public lookups without names, seats or location, host notice with **Undo** (`unclaimSeat`). Members who joined with only the code do not receive the key.
 - [x] **`S-4` / `S-5` rate limits:** room lookup burst 20 (`0.5/s`), admin burst 5 (`1/12s`, only failed keys cost a token), PBKDF2 verifier is the only accepted admin check when configured.
@@ -214,7 +214,7 @@ Source: the verified pre-launch audit of 1 Jan 2027 (baseline `002476a`) plus th
 - [x] **Follow-ups picked by Bjorn:** rejoin after quitting mid-game, large coaster photos uploaded one by one, silent phones noticed without a closed connection, rate limit on the room socket address.
 - [x] **`G-2` action limit:** host banner from 3800 actions with a one-tap save and fresh room.
 
-### Wave B — 3D Craft, Anti-"Vibecoding" HUD & 30 Dec Feedback *(built 1 Jan 2027, in review)*
+### Wave B — 3D Craft, Anti-"Vibecoding" HUD & 30 Dec Feedback *(Done 1 Jan 2027)*
 - [x] **`V-4` hollow beer glasses:** open tumbler with compound collider and liquid sensor; dice splash, sink and settle inside amber beer under a cream foam collar.
 - [x] **`V-1`, `V-2` / `U-1`, `V-3`, `V-6` table and HUD:** oak and brass plaques, framed dice wells, higher and smaller aiming dice, hint pill, calmer table print, lower nameplates.
 - [x] **`V-5` Play Lobby dock:** opaque oak dock with scroll clearance and a one-sentence table hint.
